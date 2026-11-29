@@ -1,6 +1,6 @@
 extends Control
 ## L'entrepôt vu de dessus, dessiné sur une grille de cases : pelouse et décor autour, murs, couloir
-## (c'est le rail), petites salles pleines d'étagères, portes, robots et intrus.
+## (c'est le rail), petites salles pleines d'étagères, fenêtres, robots et intrus.
 ## La nuit est tombée : tout est assombri, sauf ce qu'éclaire la lampe de poche du vigile (un faisceau
 ## qui couvre la case devant lui) et la pelouse autour des lampadaires.
 ## Pour l'instant c'est purement graphique : la logique du jeu reste celle du rail (world.gd).
@@ -29,10 +29,8 @@ var _press_pos := Vector2.ZERO
 var _pressing := false
 var _dragging := false
 
-const ROWS := 11
-const RAIL_ROW := 5  # rangée du couloir
-const B_EXTRA := 3  # rangées ajoutées en dessous quand le niveau a un second couloir (mur, couloir, mur)
-const MARGIN := 3  # colonnes avant la première case du rail : pelouse, pelouse, mur et porte
+const MX := 2  # colonnes de pelouse de chaque côté de l'entrepôt
+const MY := 1  # rangées de pelouse au-dessus et en dessous
 const MOVE_FRACTION := 0.55  # part du tick consacrée au glissement ; le reste est la pause
 # aux vitesses rapides, le robot glisse pendant tout le tick, à vitesse constante (pas d'à-coups)
 var move_fraction := MOVE_FRACTION
@@ -49,7 +47,8 @@ const C_ROBOT := Color(0.25, 0.60, 0.95)
 const CRATES := [Color(0.65, 0.48, 0.30), Color(0.50, 0.58, 0.64), Color(0.72, 0.60, 0.34), Color(0.40, 0.55, 0.47)]
 
 var _brain_tex: Texture2D = null
-var _gate_angle := [0.0, 0.0]  # angle d'ouverture affiché des deux portes (animé)
+var _mask_world = null  # monde pour lequel le masque de l'intérieur (nuit) a été calculé
+var _mask_tex: ImageTexture = null
 var _night: ColorRect = null  # calque d'obscurité (shader) posé sur l'entrepôt
 var _fg: Control = null  # calque des robots, au-dessus de la nuit
 var _ci: CanvasItem = null  # surface sur laquelle on dessine (soi-même, ou _fg pour les robots)
@@ -58,9 +57,9 @@ var _hud: Control = null  # calque des noms et de la bulle de pensée, au-dessus
 
 const NIGHT_SHADER := """
 shader_type canvas_item;
-uniform vec4 skip_a;         // demi-case extérieure de la porte de gauche (traitée comme dehors)
-uniform vec4 skip_b;         // idem, porte de droite
-uniform vec4 box;            // zone intérieure de l'entrepôt : x, y, largeur, hauteur (pixels)
+uniform sampler2D inside_tex : filter_nearest;  // une texture par case de la grille : blanc = intérieur de l'entrepôt
+uniform vec2 grid_origin;    // coin haut-gauche de la grille (pixels)
+uniform vec2 grid_px;        // taille de la grille (pixels)
 uniform float out_alpha = 0.30;
 uniform float in_alpha = 0.55;
 uniform float cell = 48.0;
@@ -74,9 +73,8 @@ varying vec2 vpos;
 void vertex() { vpos = VERTEX; }
 void fragment() {
 	vec2 p = vpos;
-	bool inside = p.x >= box.x && p.x <= box.x + box.z && p.y >= box.y && p.y <= box.y + box.w;
-	if (p.x >= skip_a.x && p.x <= skip_a.x + skip_a.z && p.y >= skip_a.y && p.y <= skip_a.y + skip_a.w) { inside = false; }
-	if (p.x >= skip_b.x && p.x <= skip_b.x + skip_b.z && p.y >= skip_b.y && p.y <= skip_b.y + skip_b.w) { inside = false; }
+	vec2 g = (p - grid_origin) / grid_px;
+	bool inside = g.x >= 0.0 && g.x < 1.0 && g.y >= 0.0 && g.y < 1.0 && texture(inside_tex, g).r > 0.5;
 	float a = inside ? in_alpha : out_alpha;
 	float light = 0.0;
 	for (int i = 0; i < 8; i++) {
@@ -127,24 +125,22 @@ func _ready() -> void:
 	add_child(_hud)
 
 
-## Géométrie de la grille, commune au dessin et aux clics.
-## Le rail occupe les colonnes k, k+1, ... ; les portes sont dans les murs, de part et d'autre.
-## Nombre de rangées affichées (le second couloir ajoute une bande sous l'entrepôt).
-func _rows() -> int:
-	return ROWS + (B_EXTRA if world != null and world.has_b() else 0)
-
-
+## Géométrie de la grille, commune au dessin et aux clics. La case (x, y) du monde est dessinée
+## en colonne ox + x, rangée oy + y ; la grille entoure l'entrepôt d'un peu de pelouse.
 func _layout() -> Dictionary:
-	var l: int = world.length if world != null else 6
-	var cols := l + 2 * MARGIN
+	var b := Rect2i(Vector2i(-1, -4), Vector2i(8, 9))  # sans monde : couloir droit de 6 cases
+	if world != null:
+		b = world.bounds
+	var cols := b.size.x + 2 * MX
+	var rows := b.size.y + 2 * MY
 	var avail_w := size.x  # l'échelle ne dépend ni de l'éditeur ni des sorties : ouvrir un panneau ne dézoome pas
 	var avail_h := size.y - inset_top - inset_bottom
-	var cell: float = minf(avail_w / float(cols), avail_h / float(_rows())) * zoom
+	var cell: float = minf(avail_w / float(cols), avail_h / float(rows)) * zoom
 	return {
-		"l": l, "cols": cols, "cell": cell,
+		"cols": cols, "rows": rows, "cell": cell,
 		"x0": (avail_w - cell * cols) / 2.0 + pan.x,
-		"y0": inset_top + (avail_h - cell * _rows()) / 2.0 + pan.y,
-		"k": MARGIN,
+		"y0": inset_top + (avail_h - cell * rows) / 2.0 + pan.y,
+		"ox": MX - b.position.x, "oy": MY - b.position.y,
 	}
 
 
@@ -224,7 +220,7 @@ func _manual_move() -> void:
 func _clamp_pan() -> void:
 	var lay := _layout()
 	var w: float = lay.cell * lay.cols
-	var h: float = lay.cell * _rows()
+	var h: float = lay.cell * lay.rows
 	var avail_w := size.x
 	var avail_h := size.y - inset_top - inset_bottom
 	var lim_x := (avail_w + w) / 2.0 - 40.0
@@ -291,8 +287,8 @@ func _smooth_t() -> float:
 
 
 func _robot_center(lay: Dictionary, rb: Dictionary) -> Vector2:
-	var col: float = lay.k + _smooth(rb.prev, rb.pos)
-	var row: float = RAIL_ROW + _smooth(rb.pry, rb.ry)
+	var col: float = lay.ox + _smooth(rb.prev, rb.pos)
+	var row: float = lay.oy + _smooth(rb.pry, rb.ry)
 	return Vector2(lay.x0 + (col + 0.5) * lay.cell, lay.y0 + (row + 0.5) * lay.cell)
 
 
@@ -401,15 +397,19 @@ func _hash(c: int, r: int) -> int:
 	return absi((c * 73856093) ^ (r * 19349663) ^ 83492791) % 1000003
 
 
+## La case (colonne, rangée) de la grille fait-elle partie de l'entrepôt (murs compris) ?
 func _inside(lay: Dictionary, c: int, r: int) -> bool:
-	return c >= 2 and c <= lay.k + lay.l and r >= 1 and r <= _rows() - 2
+	return world != null and world.cells.has(Vector2i(c - lay.ox, r - lay.oy))
 
 
-## Salles : de part et d'autre du couloir, séparées par un mur d'une colonne.
-func _rooms(l: int) -> Array:
-	var out: Array = []
-	for r in world.rooms():
-		out.append({"c0": MARGIN + r.c0, "w": r.w})
+## Cases de pelouse où passent les voleurs pour arriver à une fenêtre : pas d'arbre dessus.
+func _approach(lay: Dictionary) -> Dictionary:
+	var out := {}
+	if world != null:
+		for w in world.windows:
+			for k in range(1, world.START_OUT + 2):
+				var p: Vector2i = w.pos + w.out * k
+				out[Vector2i(lay.ox + p.x, lay.oy + p.y)] = true
 	return out
 
 
@@ -476,13 +476,13 @@ func _draw_hud() -> void:
 			tcells.append(_thief_cell(it))
 	for tc in tcells:
 		var only: Array = [0, 1, 2, 3] if not rcells.has(tc) else [0, 3]  # case partagée : voleur sur l'autre diagonale
-		_marker(_cell_rect(lay, lay.k + tc.x, RAIL_ROW + tc.y), Color(1.0, 0.40, 0.32, 0.65 if only.size() < 4 else 0.50), only)
+		_marker(_cell_rect(lay, lay.ox + tc.x, lay.oy + tc.y), Color(1.0, 0.40, 0.32, 0.65 if only.size() < 4 else 0.50), only)
 	for rc in rcells:
 		if rc.x == -999:
 			continue
 		var shared: bool = tcells.has(rc)
 		# case partagée avec un voleur : coins alternés (robot sur la diagonale haut-droit / bas-gauche)
-		_marker(_cell_rect(lay, lay.k + rc.x, RAIL_ROW + rc.y), Color(0.45, 0.85, 1.0, 0.65 if shared else 0.50), [1, 2] if shared else [0, 1, 2, 3])
+		_marker(_cell_rect(lay, lay.ox + rc.x, lay.oy + rc.y), Color(0.45, 0.85, 1.0, 0.65 if shared else 0.50), [1, 2] if shared else [0, 1, 2, 3])
 	for i in world.robots.size():
 		var rb: Dictionary = world.robots[i]
 		var sl: Dictionary = _slot(slots, "r" + str(rb.id))
@@ -502,14 +502,17 @@ func _draw_outside(lay: Dictionary, lamps: Array) -> void:
 	var cell: float = lay.cell
 	var c_min: int = floori(-lay.x0 / cell) - 1
 	var c_max: int = ceili((size.x - lay.x0) / cell) + 1
-	for r in range(-1, _rows() + 1):
+	var lane := _approach(lay)
+	for r in range(-1, lay.rows + 1):
 		for c in range(c_min, c_max + 1):
 			if _inside(lay, c, r):
 				continue
 			var rc := _cell_rect(lay, c, r)
 			var h := _hash(c, r)
 			var ctr := rc.get_center()
-			if (r == 0 or r == _rows() - 1) and posmod(c, 5) == 0:
+			if lane.has(Vector2i(c, r)):
+				h = 3  # chemin des voleurs : seulement de l'herbe
+			if (r == 0 or r == lay.rows - 1) and posmod(c, 5) == 0 and not lane.has(Vector2i(c, r)):
 				_draw_lamp(ctr, cell)
 				lamps.append(ctr + Vector2(0, -cell * 0.42))
 			elif h % 6 == 0:
@@ -552,117 +555,28 @@ func _draw_lamp(ctr: Vector2, cell: float) -> void:
 	draw_circle(ctr + Vector2(0, -cell * 0.42), cell * 0.075, Color(1.0, 0.93, 0.60))
 
 
-## L'entrepôt : sol, couloir, salles, étagères pleines de marchandises, murs et portes.
+## L'entrepôt, dessiné case par case d'après la grille du monde : sols, seuils, étagères pleines
+## de marchandises, murs et fenêtres.
 func _draw_warehouse(lay: Dictionary, font: Font) -> void:
-	var l: int = lay.l
-	var k: int = lay.k
-	var cell: float = lay.cell
-	var right: int = k + l  # colonne du mur de droite
-	var rooms := _rooms(l)
-	var door_cols: Array = []
-	var sep_cols: Array = []
-	for i in rooms.size():
-		door_cols.append(rooms[i].c0)
-		if i < rooms.size() - 1:
-			sep_cols.append(rooms[i].c0 + rooms[i].w)
-	# sol de tout l'intérieur
-	for r in range(2, ROWS - 2):
-		for c in range(k, right):
-			var rc := _cell_rect(lay, c, r)
+	if world == null:
+		return
+	for p in world.cells:
+		var kind: String = world.cells[p]
+		var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+		if kind == "couloir" or kind == "sol" or kind == "etagere":
 			draw_rect(rc, C_FLOOR)
 			draw_rect(rc, C_TILE, false, 1.0)
-	# étagères au fond de chaque salle (rangée du haut et du bas)
-	for room in rooms:
-		for j in room.w:
-			var rel: int = room.c0 + j - k
-			_draw_shelf(_cell_rect(lay, room.c0 + j, 2), room.c0 + j, 2, world != null and world.taken.has(Vector2i(rel, -3)))
-			_draw_shelf(_cell_rect(lay, room.c0 + j, ROWS - 3), room.c0 + j, ROWS - 3, world != null and world.taken.has(Vector2i(rel, 3)))
-	var walls: Dictionary = {}
-	# murs : pourtour, cloisons du couloir (avec une ouverture par salle) et séparations de salles
-	for c in range(2, right + 1):
-		_add_wall(walls, c, 1)
-		_add_wall(walls, c, ROWS - 2)
-	for r in range(1, ROWS - 1):
-		if r != RAIL_ROW:
-			_add_wall(walls, 2, r)
-			_add_wall(walls, right, r)
-	for c in range(k, right):
-		for r in [RAIL_ROW - 1, RAIL_ROW + 1]:
-			if door_cols.has(c):
-				_draw_doorway(_cell_rect(lay, c, r))
-			else:
-				_add_wall(walls, c, r)
-	for c in sep_cols:
-		for r in [2, 3, ROWS - 4, ROWS - 3]:
-			_add_wall(walls, c, r)
-	_draw_walls(lay, walls)
-	# portes aux extrémités du couloir
-	for gc in [k - 1, right]:
-		_draw_gate(_cell_rect(lay, gc, RAIL_ROW), gc == k - 1, font, 0 if gc == k - 1 else 1)
-	# second couloir (niveaux de test) : une bande fermée sous l'entrepôt
-	if world != null and world.has_b():
-		var br: int = RAIL_ROW + world.COR_B
-		var walls2: Dictionary = {}
-		for c in range(k, right):
-			var rc2 := _cell_rect(lay, c, br)
-			draw_rect(rc2, C_FLOOR)
-			draw_rect(rc2, C_TILE, false, 1.0)
-		for c in range(2, right + 1):
-			_add_wall(walls2, c, br - 1)
-			_add_wall(walls2, c, br + 1)
-		_add_wall(walls2, 2, br)
-		_add_wall(walls2, right, br)
-		_draw_walls(lay, walls2)
-
-
-## Style des murs : true = traits fins (la case reste non marchable, mais le mur est dessiné étroit),
-## false = cases de mur pleines (ancien style).
-const THIN_WALLS := false
-const WALL_T := 0.34  # épaisseur d'un mur fin, en fraction de case
-
-
-func _add_wall(walls: Dictionary, c: int, r: int) -> void:
-	walls[Vector2i(c, r)] = true
-
-
-func _draw_walls(lay: Dictionary, walls: Dictionary) -> void:
-	for key in walls:
-		var rc := _cell_rect(lay, key.x, key.y)
-		if not THIN_WALLS:
-			_draw_wall(rc)
-			continue
-		var cell: float = lay.cell
-		var t := cell * WALL_T
-		var ctr := rc.get_center()
-		# la case de mur est du sol, sauf en bordure de l'entrepôt (pelouse dehors)
-		var outer: bool = key.y == 1 or key.y == ROWS - 2 or key.x == 2 or key.x == lay.k + lay.l
-		# en bordure, le mur se colle au bord intérieur de sa case (côté entrepôt)
-		if key.y == 1:
-			ctr.y = rc.end.y - t / 2.0
-		elif key.y == ROWS - 2:
-			ctr.y = rc.position.y + t / 2.0
-		if key.x == 2:
-			ctr.x = rc.end.x - t / 2.0
-		elif key.x == lay.k + lay.l:
-			ctr.x = rc.position.x + t / 2.0
-		if not outer:
-			draw_rect(rc, C_FLOOR)
-			draw_rect(rc, C_TILE, false, 1.0)
-		var parts: Array = [Rect2(ctr - Vector2(t, t) / 2.0, Vector2(t, t))]
-		if walls.has(key + Vector2i(1, 0)):
-			parts.append(Rect2(ctr.x, ctr.y - t / 2.0, rc.end.x - ctr.x, t))
-		if walls.has(key + Vector2i(-1, 0)):
-			parts.append(Rect2(rc.position.x, ctr.y - t / 2.0, ctr.x - rc.position.x, t))
-		if walls.has(key + Vector2i(0, 1)):
-			parts.append(Rect2(ctr.x - t / 2.0, ctr.y, t, rc.end.y - ctr.y))
-		if walls.has(key + Vector2i(0, -1)):
-			parts.append(Rect2(ctr.x - t / 2.0, rc.position.y, t, ctr.y - rc.position.y))
-		for pr in parts:
-			draw_rect(pr, C_WALL)
-		for pr in parts:  # arête claire en haut
-			draw_rect(Rect2(pr.position, Vector2(pr.size.x, minf(3.0, pr.size.y * 0.25))), C_WALL.lightened(0.22))
-		if parts.size() == 1:  # pilier isolé : contour
-			draw_rect(parts[0], C_MORTAR.darkened(0.2), false, 1.0)
+		elif kind == "seuil":
+			# passage dans un mur : montants du côté des murs voisins
+			var across: bool = world.cells.get(p + Vector2i(1, 0), "") == "mur" and world.cells.get(p + Vector2i(-1, 0), "") == "mur"
+			_draw_doorway(rc, across)
+	for p in world.shelves:
+		_draw_shelf(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y), lay.ox + p.x, lay.oy + p.y, world.taken.has(p))
+	for p in world.cells:
+		if world.cells[p] == "mur":
+			_draw_wall(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y))
+	for i in world.windows.size():
+		_draw_window(lay, i)
 
 
 func _draw_wall(rc: Rect2) -> void:
@@ -679,67 +593,103 @@ func _draw_wall(rc: Rect2) -> void:
 	draw_rect(rc, C_MORTAR.darkened(0.2), false, 1.0)
 
 
-## Porte de l'entrepôt : fine plaque dorée au milieu de la case, herbe côté extérieur, poignées
-## des deux côtés et petit tapis d'accueil devant.
-func _draw_gate(rc: Rect2, left_side: bool, font: Font, gate_i := 0) -> void:
-	var sgn := -1.0 if left_side else 1.0  # direction de l'extérieur
-	var cx := rc.get_center().x
-	var out_rc := Rect2(rc.position.x if left_side else cx, rc.position.y, rc.size.x / 2.0, rc.size.y)
-	var in_rc := Rect2(cx if left_side else rc.position.x, rc.position.y, rc.size.x / 2.0, rc.size.y)
-	draw_rect(in_rc, C_FLOOR)
-	draw_rect(in_rc, C_TILE, false, 1.0)
-	draw_rect(out_rc, C_GRASS)
-	# tapis d'accueil, sur l'herbe, juste devant la porte
-	var w := rc.size.x * 0.20
-	var cell := rc.size.x
-	var mat_x := cx - w / 2.0 - cell * 0.95 if left_side else cx + w / 2.0
-	var mat := Rect2(mat_x, rc.get_center().y - cell * 0.30, cell * 0.95, cell * 0.60)
-	draw_rect(mat, Color(0.55, 0.20, 0.18))
-	draw_rect(mat.grow(-3.0), Color(0.40, 0.14, 0.14), false, 1.5)
-	draw_string(font, Vector2(mat.position.x, mat.get_center().y + 3.5), "WELCOME", HORIZONTAL_ALIGNMENT_CENTER, mat.size.x, 8, Color(0.95, 0.85, 0.65))
-	# plaque : pivote autour de sa charnière et s'ouvre vers l'extérieur. Charnière en haut pour la
-	# porte de gauche, en bas pour celle de droite ; la poignée est du côté opposé (bout libre).
-	var state := "ferme"
-	if world != null:
-		state = String(world.gates[gate_i].state)
-	var forced: bool = world != null and world.gates[gate_i].forced
-	var gx: float = -1.0 if gate_i == 0 else float(world.length) if world != null else 0.0
-	var target := deg_to_rad(26.0) if forced else 0.0  # déverrouillée : se referme, mais reste entrouverte
-	var near := false
-	if world != null:
-		for it in world.intruders:
-			if it.state == "actif":
-				var vp := _thief_visual(it)
-				if absf(vp.x - gx) < 0.75 and absf(vp.y) < 0.5:
-					near = true  # un voleur est à la porte : elle s'ouvre en grand devant lui
-	var wobble := 0.0
-	if near:
-		target = deg_to_rad(88.0)
-	elif state == "force":
-		wobble = deg_to_rad(5.0) * sin(Time.get_ticks_msec() / 60.0) + deg_to_rad(5.0)  # elle résiste, secouée
-	var speed := 0.35 if target > _gate_angle[gate_i] else 0.06  # ouverture vive, fermeture lente
-	_gate_angle[gate_i] = move_toward(_gate_angle[gate_i], target, speed)
-	var shown: float = _gate_angle[gate_i] + wobble
-	var hinge_top := left_side
-	var hinge := Vector2(cx, rc.position.y if hinge_top else rc.end.y)
-	draw_set_transform(hinge, shown, Vector2.ONE)
-	var slab := Rect2(-w / 2.0, 0.0 if hinge_top else -rc.size.y, w, rc.size.y)
-	draw_rect(slab, C_DOOR)
-	draw_rect(Rect2(slab.position, Vector2(slab.size.x * 0.4, slab.size.y)), C_DOOR.lightened(0.25))
-	draw_rect(slab, C_DOOR.darkened(0.55), false, 2.0)
-	var hy := (rc.size.y * 0.78 if hinge_top else -rc.size.y * 0.78) - 4.0
-	draw_rect(Rect2(slab.position.x - 3.0, hy, 3.0, 8.0), Color(0.30, 0.22, 0.10))
-	draw_rect(Rect2(slab.end.x, hy, 3.0, 8.0), Color(0.30, 0.22, 0.10))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if _gate_angle[gate_i] != target or state == "force":
-		queue_redraw()  # on continue d'animer jusqu'à la position voulue
+## Fenêtre (une case du mur extérieur), vue de dessus : cadre en bois et deux carreaux dans
+## l'épaisseur du mur. Intacte, puis fissurée et secouée pendant qu'un voleur la force, enfin brisée :
+## il ne reste que des pointes de verre dans le cadre, et des éclats sur le sol, à l'intérieur.
+func _draw_window(lay: Dictionary, i: int) -> void:
+	var w: Dictionary = world.windows[i]
+	var p: Vector2i = w.pos
+	var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+	var cell: float = lay.cell
+	var vertical: bool = w.out.x != 0  # fenêtre dans un mur vertical (bout d'un couloir est-ouest)
+	_draw_wall(rc)
+	var forcing: bool = w.state == "force"
+	var broken: bool = w.forced
+	var shake := Vector2.ZERO
+	if forcing:
+		var t := Time.get_ticks_msec() / 45.0
+		shake = Vector2(sin(t), cos(t * 1.3)) * cell * 0.015
+	var long := cell * 0.86
+	var thick := cell * 0.36
+	var fr := Rect2(rc.get_center() - (Vector2(thick, long) if vertical else Vector2(long, thick)) / 2.0, Vector2(thick, long) if vertical else Vector2(long, thick))
+	fr.position += shake
+	# appui de fenêtre, côté dehors
+	var out_v := Vector2(w.out)
+	var sill_c := rc.get_center() + out_v * (thick / 2.0 + cell * 0.05)
+	var sill := Rect2(sill_c - (Vector2(cell * 0.06, long * 0.95) if vertical else Vector2(long * 0.95, cell * 0.06)) / 2.0, Vector2(cell * 0.06, long * 0.95) if vertical else Vector2(long * 0.95, cell * 0.06))
+	draw_rect(sill, Color(0.78, 0.76, 0.72))
+	draw_rect(fr, Color(0.30, 0.23, 0.18))
+	var bar := cell * 0.05
+	var glass_col := Color(0.62, 0.82, 0.92)
+	for k in 2:  # deux carreaux, séparés par une traverse
+		var g: Rect2
+		if vertical:
+			var gh := (fr.size.y - 3.0 * bar) / 2.0
+			g = Rect2(fr.position.x + bar, fr.position.y + bar + k * (gh + bar), fr.size.x - 2.0 * bar, gh)
+		else:
+			var gw := (fr.size.x - 3.0 * bar) / 2.0
+			g = Rect2(fr.position.x + bar + k * (gw + bar), fr.position.y + bar, gw, fr.size.y - 2.0 * bar)
+		if broken:
+			draw_rect(g, Color(0.07, 0.09, 0.13))
+			# pointes de verre restées dans le cadre, des deux côtés
+			var h := _hash(p.x * 5 + k, p.y * 3)
+			for j in 3:
+				var f0 := float(j) / 3.0
+				var f1 := float(j + 1) / 3.0
+				for side in 2:
+					var depth := (0.30 + 0.12 * float((h >> (j * 2 + side)) % 3))
+					var a: Vector2
+					var b2: Vector2
+					var tip: Vector2
+					if vertical:
+						var x_edge := g.position.x if side == 0 else g.end.x
+						var sgn := 1.0 if side == 0 else -1.0
+						a = Vector2(x_edge, g.position.y + g.size.y * f0)
+						b2 = Vector2(x_edge, g.position.y + g.size.y * f1)
+						tip = Vector2(x_edge + sgn * g.size.x * depth, (a.y + b2.y) / 2.0)
+					else:
+						var y_edge := g.position.y if side == 0 else g.end.y
+						var sgn2 := 1.0 if side == 0 else -1.0
+						a = Vector2(g.position.x + g.size.x * f0, y_edge)
+						b2 = Vector2(g.position.x + g.size.x * f1, y_edge)
+						tip = Vector2((a.x + b2.x) / 2.0, y_edge + sgn2 * g.size.y * depth)
+					draw_colored_polygon(PackedVector2Array([a, tip, b2]), glass_col)
+		else:
+			draw_rect(g, glass_col)
+			# reflet
+			draw_line(g.position + g.size * Vector2(0.2, 0.8), g.position + g.size * Vector2(0.8, 0.2), Color(1, 1, 1, 0.55), 1.5)
+			if forcing:  # fissures en étoile
+				var ctr := g.get_center()
+				for j in 5:
+					var ang := float(j) * TAU / 5.0 + 0.4
+					var r1 := minf(g.size.x, g.size.y) * 0.55
+					draw_line(ctr, ctr + Vector2(cos(ang), sin(ang)) * r1, Color(0.15, 0.20, 0.25, 0.9), 1.2)
+	draw_rect(fr, Color(0.16, 0.12, 0.10), false, 1.5)
+	if broken:  # éclats sur le sol, à l'intérieur, devant la fenêtre
+		var inside_c := rc.get_center() - out_v * cell
+		for j in 9:
+			var h2 := _hash(p.x * 31 + j, p.y * 17 + j)
+			var along := (float(h2 % 100) / 100.0 - 0.5) * cell * 0.8
+			var depth2 := cell * (0.10 + 0.32 * float((h2 / 100) % 100) / 100.0)
+			var c2 := inside_c + out_v * (cell * 0.5 - depth2) + (Vector2(0, along) if vertical else Vector2(along, 0))
+			var r2 := cell * (0.025 + 0.02 * float((h2 / 7) % 3))
+			var a0 := float(h2 % 628) / 100.0
+			draw_colored_polygon(PackedVector2Array([c2 + Vector2(cos(a0), sin(a0)) * r2, c2 + Vector2(cos(a0 + 2.2), sin(a0 + 2.2)) * r2, c2 + Vector2(cos(a0 + 4.1), sin(a0 + 4.1)) * r2]), Color(0.75, 0.90, 0.97, 0.9))
+	if forcing:
+		queue_redraw()  # la fenêtre tremble tant qu'on la force
 
 
-func _draw_doorway(rc: Rect2) -> void:
+## Passage dans un mur : sol, avec les montants des murs voisins (à gauche et à droite si
+## `across`, sinon en haut et en bas).
+func _draw_doorway(rc: Rect2, across := true) -> void:
 	draw_rect(rc, C_FLOOR)
 	draw_rect(rc, C_TILE, false, 1.0)
-	draw_rect(Rect2(rc.position, Vector2(rc.size.x * 0.12, rc.size.y)), C_WALL.darkened(0.25))
-	draw_rect(Rect2(rc.position + Vector2(rc.size.x * 0.88, 0), Vector2(rc.size.x * 0.12, rc.size.y)), C_WALL.darkened(0.25))
+	if across:
+		draw_rect(Rect2(rc.position, Vector2(rc.size.x * 0.12, rc.size.y)), C_WALL.darkened(0.25))
+		draw_rect(Rect2(rc.position + Vector2(rc.size.x * 0.88, 0), Vector2(rc.size.x * 0.12, rc.size.y)), C_WALL.darkened(0.25))
+	else:
+		draw_rect(Rect2(rc.position, Vector2(rc.size.x, rc.size.y * 0.12)), C_WALL.darkened(0.25))
+		draw_rect(Rect2(rc.position + Vector2(0, rc.size.y * 0.88), Vector2(rc.size.x, rc.size.y * 0.12)), C_WALL.darkened(0.25))
 
 
 ## Une étagère (une case) : montants, deux niveaux, caisses et tonneaux.
@@ -900,7 +850,7 @@ func _draw_thief(lay: Dictionary, it: Dictionary, slot := {"off": Vector2.ZERO, 
 	var u: float = lay.cell * 1.12 * slot.sc
 	var cell: float = lay.cell
 	var vp := _thief_visual(it)
-	var c: Vector2 = Vector2(lay.x0 + (lay.k + vp.x + 0.5) * cell, lay.y0 + (RAIL_ROW + vp.y + 0.5) * cell) + slot.off * cell
+	var c: Vector2 = Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * cell, lay.y0 + (lay.oy + vp.y + 0.5) * cell) + slot.off * cell
 	var f: float = float(it.face)
 	var moving: bool = it.state == "actif" and it.wt != Vector2i(it.x, it.ry) or (it.state == "actif" and it.pwt != it.pwf and _t_now() < float(it.ws))
 	var b := -absf(sin(_t_now() * PI * 0.7)) * u * 0.04 if moving else 0.0
@@ -939,13 +889,17 @@ func _draw_thief(lay: Dictionary, it: Dictionary, slot := {"off": Vector2.ZERO, 
 func _update_night(lay: Dictionary, lamps: Array, slots: Dictionary) -> void:
 	var cell: float = lay.cell
 	var mat: ShaderMaterial = _night.material
-	var box := Rect2(_cell_rect(lay, 2, 1).position, Vector2(cell * (lay.l + 2), cell * (_rows() - 2)))
-	mat.set_shader_parameter("box", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
+	if world != _mask_world:  # masque de l'intérieur : une texture d'un pixel par case
+		_mask_world = world
+		var img := Image.create(lay.cols, lay.rows, false, Image.FORMAT_L8)
+		if world != null:
+			for p in world.cells:
+				img.set_pixel(lay.ox + p.x, lay.oy + p.y, Color.WHITE)
+		_mask_tex = ImageTexture.create_from_image(img)
+		mat.set_shader_parameter("inside_tex", _mask_tex)
+	mat.set_shader_parameter("grid_origin", Vector2(lay.x0, lay.y0))
+	mat.set_shader_parameter("grid_px", Vector2(lay.cols, lay.rows) * cell)
 	mat.set_shader_parameter("cell", cell)
-	var ga := _cell_rect(lay, lay.k - 1, RAIL_ROW)
-	var gb := _cell_rect(lay, lay.k + lay.l, RAIL_ROW)
-	mat.set_shader_parameter("skip_a", Vector4(ga.position.x, ga.position.y, ga.size.x / 2.0, ga.size.y))
-	mat.set_shader_parameter("skip_b", Vector4(gb.get_center().x, gb.position.y, gb.size.x / 2.0, gb.size.y))
 	var pos := PackedVector2Array()
 	var dirs := PackedVector2Array()
 	var bodies := PackedVector2Array()

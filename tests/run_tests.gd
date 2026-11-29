@@ -23,6 +23,7 @@ func _init() -> void:
 	test_tuto()
 	test_noms_inconnus()
 	test_mur()
+	test_plan()
 	test_debug_couloirs()
 	print("")
 	print("=== %d tests réussis, %d échecs ===" % [passed, fails])
@@ -226,7 +227,7 @@ func test_levels() -> void:
 
 ## Une erreur ne stoppe pas le jeu : le robot est hors service (HS) et n'arrête plus personne.
 func test_hs() -> void:
-	var lv := load_level("niveau_03")
+	var lv := load_level("niveau_01")
 	# programme qui ne compile pas : code null = HS dès le départ, la partie se joue quand même
 	var w := play(lv, {"garde": null}, 5)
 	ok(w.robots[0].hs and w.status == "defaite", "hs/code null : robot HS, la partie va à son terme", w.status)
@@ -236,7 +237,7 @@ func test_hs() -> void:
 			wins += 1
 	ok(wins == 0, "hs/un robot HS n'arrête aucun intrus", "(%d victoires)" % wins)
 	# erreur d'exécution : le robot tombe en panne, la partie continue
-	var res := Interp.compile("avancer()\nattendre(-1)\n", lv.syntaxe, lv.api, lv.builtins)
+	var res := Interp.compile("avancer()\ntourner(\"haut\")\n", lv.syntaxe, lv.api, lv.builtins)
 	ok(res.ok, "hs/programme à erreur d'exécution compile")
 	var w2 := World.new(lv, {"garde": res.code}, 5)
 	var guard := 0
@@ -250,7 +251,8 @@ func test_hs() -> void:
 ## La réflexion est gratuite si elle est légère ; trop longue, elle compte comme une action.
 func test_reflexion() -> void:
 	var lv1 := load_level("niveau_01")
-	var lv3 := load_level("niveau_03")
+	var lv3 := load_level("niveau_02")
+	lv3.syntaxe = lv3.syntaxe + ["variables", "arithmetique"]  # pour tester une boucle qui calcule
 	# une boucle infinie sans action ne bloque rien, dès le premier niveau (et avec variables ensuite)
 	for case in [[lv1, "while True:\n    pass\n"], [lv3, "i = 0\nwhile True:\n    i = i + 1\n"]]:
 		var res := Interp.compile(case[1], case[0].syntaxe, case[0].api, case[0].builtins)
@@ -345,6 +347,32 @@ func test_debug_couloirs() -> void:
 		w2.tick()
 		xs[w2.intruders[0].x] = true
 	ok(xs.size() == 4 and not w2.intruders[0].loot, "debug/le voleur fait les cent pas sur les 4 cases", str(xs.keys()))
+
+
+func test_plan() -> void:
+	# niveau dessiné en texte : le couloir en L
+	var lv := load_level("niveau_02")
+	var w := World.new(lv, {}, 1)
+	var outs := w.windows.map(func(x): return [x.pos, x.out])
+	ok(outs == [[Vector2i(6, 0), Vector2i(0, -1)], [Vector2i(0, 7), Vector2i(-1, 0)]], "plan/fenêtres et leur côté extérieur", str(outs))
+	ok(w.walkable(1, 7) and w.walkable(6, 1) and w.walkable(7, 5) and not w.walkable(0, 7) and not w.walkable(7, 7) and not w.walkable(2, 2),
+		"plan/cases praticables (couloir, seuil) et non praticables (fenêtre, mur, dehors)")
+	ok(w.robots[0].pos == 1 and w.robots[0].ry == 7, "plan/départ du robot sur une case [x, y]")
+	# chaque voleur va voler dans la réserve de sa fenêtre
+	var rooms_ok := true
+	for sd in range(1, 21):
+		var w2 := World.new(lv, {}, sd)
+		var guard := 0
+		while w2.status == "en_cours" and guard < 400:
+			w2.tick()
+			guard += 1
+		for it in w2.intruders:
+			if it.target != Vector2i.ZERO:
+				var expect_right: bool = it.side == 0  # fenêtre du nord -> réserve de droite (x 8-9)
+				if (it.target.x >= 8) != expect_right:
+					rooms_ok = false
+	ok(rooms_ok, "plan/chaque voleur vole dans la réserve la plus proche de sa fenêtre")
+	ok(World.new(load_level("niveau_01"), {}, 1).windows.size() == 2, "plan/niveau 1 : deux fenêtres")
 
 
 func test_mur() -> void:

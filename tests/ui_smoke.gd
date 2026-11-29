@@ -36,6 +36,14 @@ func _init() -> void:
 		if main.modal_kind != "resultat":
 			print("ÉCHEC : la fenêtre de résultat devrait s'ouvrir en fin de partie")
 			fails += 1
+		# après une victoire suivie d'un autre niveau : pas de bouton « Fermer », on passe à la suite
+		var has_close := false
+		for c in main.modal_box.get_children():
+			if c is Button and c.text == "Fermer":
+				has_close = true
+		if st == "victoire" and bool(main.result_info.get("next", false)) and has_close:
+			print("ÉCHEC : après une victoire, la fenêtre ne doit pas proposer « Fermer »")
+			fails += 1
 		main._close_modal()
 		if st != "victoire":
 			fails += 1

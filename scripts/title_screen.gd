@@ -265,9 +265,14 @@ func _draw_warehouse(inner: Rect2, c: float, lay: Dictionary) -> void:
 			draw_rect(rc.grow(-1.0), Color(0.18, 0.19, 0.22))
 			var h := _hash(i, int(yy))
 			_crate(Rect2(rc.position + Vector2(c * 0.12, c * 0.18), Vector2(c * 0.76, c * 0.64)), CRATES[h % CRATES.size()])
-	# portes dorées à gauche et à droite
+	# fenêtres dans les murs de gauche et de droite (cadre en bois, deux carreaux)
 	for x in [outer.position.x, inner.end.x]:
-		draw_rect(Rect2(x + wall * 0.35, inner.get_center().y - c, wall * 0.3, c * 2.0), Color(0.80, 0.62, 0.22))
+		for yy in [inner.position.y + inner.size.y * 0.30, inner.position.y + inner.size.y * 0.62]:
+			var fr := Rect2(x + wall * 0.25, yy - c * 0.9, wall * 0.5, c * 1.8)
+			draw_rect(fr, Color(0.30, 0.23, 0.18))
+			var gh := (fr.size.y - wall * 0.3) / 2.0
+			for k in 2:
+				draw_rect(Rect2(fr.position.x + wall * 0.1, fr.position.y + wall * 0.1 + k * (gh + wall * 0.1), fr.size.x - wall * 0.2, gh), Color(0.62, 0.82, 0.92))
 	# le nom du jeu en caisses
 	var tx := inner.position.x + 2.0 * c
 	var ty := inner.position.y + 2.0 * c  # rangée 0 de l'accent ; les lettres commencent 2 rangées plus bas

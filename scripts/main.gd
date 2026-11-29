@@ -960,7 +960,7 @@ func _show_modal(kind: String) -> void:
 		"scenario":
 			var lv_s: Dictionary = levels[cur]
 			_modal_title("%s — %s" % [_tag(cur), lv_s.titre], false)
-			var l := _label(String(lv_s.get("enonce", "")) if lv_s.has("etiquette") else "Scénario à venir.")  # les textes des autres niveaux sont encore des brouillons
+			var l := _label(String(lv_s.get("enonce", "")) if String(lv_s.get("enonce", "")) != "" else "Scénario à venir.")
 			l.add_theme_font_size_override("font_size", 17)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.custom_minimum_size = Vector2(MODAL_W - 20, 0)
@@ -1029,7 +1029,7 @@ func _show_modal(kind: String) -> void:
 				modal_box.add_child(body)
 			if result_info.next:
 				modal_box.add_child(_modal_button("Suite" if levels[cur + 1].has("etiquette") else "Niveau suivant", func(): _select_level(cur + 1)))
-			if not _modal_locked():
+			if not result_info.next:  # après une victoire suivie d'un autre niveau, on passe obligatoirement à la suite
 				modal_box.add_child(_modal_button("Fermer", _close_modal))
 		"nouvelle_partie":
 			_modal_title("Nouvelle partie", true)
@@ -1109,7 +1109,7 @@ func _help_text(tab: String) -> String:
 	var t := ""
 	match tab:
 		"interface":
-			t += "[b]L'entrepôt[/b]\nTon robot circule dans le couloir. Des voleurs forcent une porte, volent un objet dans une salle puis essaient de ressortir avec : il doit les arrêter avant qu'ils ne sortent.\n\n"
+			t += "[b]L'entrepôt[/b]\nTon robot circule dans le couloir. Des voleurs forcent une fenêtre, volent un objet dans une salle puis essaient de ressortir avec : il doit les arrêter avant qu'ils ne sortent.\n\n"
 			t += "[b]Programmer un robot[/b]\nClique sur un robot : son éditeur s'ouvre à gauche. Chaque robot a son propre programme. la petite boîte à outils déplie un rappel des fonctions du robot (un clic sur l'une d'elles l'insère dans ton code), ↻ remet le code de départ (après confirmation), ✕ ferme l'éditeur.\n\n"
 			t += "[b]Lancer[/b]\n▶ Lancer démarre l'attaque. La petite flèche ▲ permet de choisir une nouvelle attaque, ou de rejouer une ancienne (Attaque 1, 2, 3…) pour déboguer : un rejeu ne valide pas le niveau. ■ Arrêter interrompt la simulation.\n\n"
 			t += "[b]Vitesse[/b]\nLe bouton compteur règle la vitesse. La simulation est en pause tant qu'on n'a pas choisi.\n\n"

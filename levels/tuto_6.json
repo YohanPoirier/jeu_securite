@@ -2,7 +2,7 @@
  "id": "tuto_6",
  "etiquette": "Tuto 6/6",
  "titre": "Veiller en continu",
- "enonce": "Tu gardes la porte de l'entrepôt, tourné vers elle. Des voleurs vont arriver, à des moments imprévisibles : il faut surveiller sans arrêt. while True: répète indéfiniment le bloc qui suit. Assomme-les tous !",
+ "enonce": "Tu gardes la fenêtre de l'entrepôt, tourné vers elle. Des voleurs vont arriver, à des moments imprévisibles : il faut surveiller sans arrêt. while True: répète indéfiniment le bloc qui suit. Assomme-les tous !",
  "longueur": 6,
  "salles": 1,
  "reflexion": 200,

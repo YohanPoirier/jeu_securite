@@ -1,11 +1,15 @@
 extends RefCounted
-## Le monde d'un niveau : un couloir dans un entrepôt, un ou plusieurs robots, des voleurs.
-## Un voleur arrive de l'extérieur par l'une des deux portes (aux extrémités du couloir), la force,
-## entre, va vers l'objet le plus proche (sur une étagère, dans une salle), le prend, puis essaie
-## de ressortir par la porte la plus proche. Simulation par ticks, déterministe pour une graine.
+## Le monde d'un niveau : un entrepôt dessiné sur une grille, un ou plusieurs robots, des voleurs.
+## Un voleur arrive de l'extérieur par une fenêtre, la force, entre, va vers l'objet le plus proche
+## (sur une étagère), le prend, puis essaie de ressortir par la fenêtre la plus proche.
+## Simulation par ticks, déterministe pour une graine.
 ##
-## Coordonnées d'un voleur : x = numéro de case du couloir (les portes sont en -1 et length),
-## ry = décalage vertical (0 = couloir, ±1 = seuil de salle, ±2 = sol de la salle, ±3 = étagère).
+## La grille (`cells`) associe à chaque case (x, y) son type : couloir, sol (d'une salle), seuil
+## (passage entre deux pièces), étagere, mur ou fenetre. Les cases absentes sont dehors.
+## Elle vient soit d'un plan dessiné en texte dans le niveau (`plan`), soit, pour les niveaux
+## « couloir droit », de la longueur et du nombre de salles : le couloir est alors la rangée y = 0
+## (x de 0 à longueur - 1), les fenêtres en x = -1 et x = longueur, et les salles de part et d'autre
+## (y = ±1 : seuil, ±2 : sol, ±3 : étagères). Par habitude, la coordonnée verticale s'appelle `ry`.
 ##
 ## Ordre d'un tick : 1) chaque robot exécute son programme (dans l'ordre de la liste)
 ##                   2) les voleurs avancent  3) interceptions.
@@ -38,9 +42,13 @@ var events: Array = []  # robots tombés en panne (HS) pendant un tick : {id, no
 var message := ""
 var seed_used := 0
 var rng := RandomNumberGenerator.new()
-var taken: Dictionary = {}  # étagères déjà vidées : Vector2i(colonne, ±3) -> true
-var gates: Array = [{"state": "ferme", "forced": false}, {"state": "ferme", "forced": false}]  # porte gauche, porte droite ; state : ferme | force ; forced : déjà déverrouillée
+var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
+var cells: Dictionary = {}  # Vector2i -> "couloir" | "sol" | "seuil" | "etagere" | "mur" | "fenetre"
+var shelves: Array = []  # cases des étagères, dans un ordre fixe
+var windows: Array = []  # {pos, out (vers l'extérieur), state : ferme | force, forced : déjà forcée}
+var bounds := Rect2i()  # rectangle qui contient toutes les cases de l'entrepôt
 var _reserved: Dictionary = {}
+const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
 const START_OUT := 4
 const COR_B := 6  # décalage vertical du second couloir (niveaux avec "couloir2")
@@ -53,11 +61,16 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 	level = p_level
 	seed_used = p_seed
 	rng.seed = p_seed
-	var l = level.get("longueur", 6)
-	if l is Array:
-		length = rng.randi_range(int(l[0]), int(l[1]))
+	if level.has("plan"):
+		_build_from_plan(level.plan)
 	else:
-		length = int(l)
+		var l = level.get("longueur", 6)
+		if l is Array:
+			length = rng.randi_range(int(l[0]), int(l[1]))
+		else:
+			length = int(l)
+		_build_straight()
+	_compute_bounds()
 	var cfg: Dictionary = level.get("intrus", {})
 	var cnt = cfg.get("nombre", 1)
 	var n: int = rng.randi_range(int(cnt[0]), int(cnt[1])) if cnt is Array else int(cnt)
@@ -67,16 +80,24 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 	var forcer := int(cfg.get("forcer", 4))
 	for i in n:
 		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + i * gap
-		var rnd_side := 1 if rng.randi_range(0, 1) == 1 else -1  # côté par lequel il arrive (le tirage est toujours fait : les graines gardent le même sens)
-		var side: int = int(cfg["cote"]) if cfg.has("cote") else rnd_side
-		var x0 := -START_OUT if side == 1 else length - 1 + START_OUT
+		# fenêtre par laquelle il arrive (le tirage est toujours fait : les graines gardent le même sens).
+		# « cote » : 1 = la première fenêtre (à gauche du couloir droit), -1 = la seconde ; ou un numéro de fenêtre (« fenetre »).
+		var nw := windows.size()
+		var win := nw - 1 - rng.randi_range(0, nw - 1)
+		if cfg.has("cote"):
+			win = 0 if int(cfg["cote"]) == 1 else mini(1, nw - 1)
+		if cfg.has("fenetre"):
+			win = int(cfg["fenetre"])
+		var w: Dictionary = windows[win]
+		var p0: Vector2i = w.pos + w.out * (START_OUT - 1)
+		var face0 := -int(w.out.x) if w.out.x != 0 else 1
 		intruders.append({
-			"spawn": spawn, "side": side, "dir": side, "periode": periode, "t0": 0, "forcer": forcer,
-			"x": x0, "ry": 0, "px": x0, "py": 0, "pos": x0, "prev": x0,
+			"spawn": spawn, "side": win, "dir": face0, "periode": periode, "t0": 0, "forcer": forcer,
+			"x": p0.x, "ry": p0.y, "px": p0.x, "py": p0.y, "pos": p0.x, "prev": p0.x,
 			"state": "attente", "phase": "arrivee", "path": [], "loot": false, "target": Vector2i.ZERO,
-			"face": side, "escaped": false, "exit_gate": 0,
-			"until": 0, "wf": Vector2i(x0, 0), "wt": Vector2i(x0, 0), "ws": 0,
-			"pwf": Vector2i(x0, 0), "pwt": Vector2i(x0, 0), "pws": 0,
+			"face": face0, "escaped": false, "exit_gate": win, "exit_cell": p0,
+			"until": 0, "wf": p0, "wt": p0, "ws": 0,
+			"pwf": p0, "pwt": p0, "pws": 0,
 		})
 	# voleurs « figés » (tuto) : déjà là au départ, immobiles jusqu'à ce qu'on les assomme.
 	# "fixes" : cases données ; "fixes_alea" : [nombre, case min, case max] tirées au hasard (toutes différentes).
@@ -91,7 +112,7 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 			"spawn": 0, "side": 1, "dir": 1, "periode": periode, "t0": 0, "forcer": forcer,
 			"x": int(cx), "ry": 0, "px": int(cx), "py": 0, "pos": int(cx), "prev": int(cx),
 			"state": "actif", "phase": "fixe", "path": [], "loot": false, "target": Vector2i.ZERO,
-			"face": -1, "escaped": false, "exit_gate": 0,
+			"face": -1, "escaped": false, "exit_gate": 0, "exit_cell": Vector2i.ZERO,
 			"until": 1 << 30, "wf": Vector2i(int(cx), 0), "wt": Vector2i(int(cx), 0), "ws": 0,
 			"pwf": Vector2i(int(cx), 0), "pwt": Vector2i(int(cx), 0), "pws": 0,
 		})
@@ -103,17 +124,24 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 			"spawn": 0, "side": rdir, "dir": rdir, "periode": int(rd.get("periode", periode)), "t0": 0, "forcer": forcer,
 			"x": rx, "ry": 0, "px": rx, "py": 0, "pos": rx, "prev": rx,
 			"state": "actif", "phase": "ronde", "path": [], "loot": false, "target": Vector2i.ZERO,
-			"face": rdir, "escaped": false, "exit_gate": 0,
+			"face": rdir, "escaped": false, "exit_gate": 0, "exit_cell": Vector2i.ZERO,
 			"until": 0, "wf": Vector2i(rx, 0), "wt": Vector2i(rx, 0), "ws": 0,
 			"pwf": Vector2i(rx, 0), "pwt": Vector2i(rx, 0), "pws": 0,
 		})
 	var specs: Array = level.get("robots", [{"id": "robot", "nom": "Robot", "depart": 0}])
 	for spec in specs:
-		var start := clampi(int(spec.get("depart", 0)), 0, length - 1)
+		var dep = spec.get("depart", 0)
+		var start: int
+		var ry0: int
+		if dep is Array:  # case [x, y] du plan
+			start = int(dep[0])
+			ry0 = int(dep[1])
+		else:  # case du couloir droit (et, pour les niveaux de test, du second couloir)
+			start = clampi(int(dep), 0, length - 1)
+			ry0 = COR_B if (has_b() and int(spec.get("couloir", 1)) == 2) else 0
 		var code = codes.get(spec.id, [])
 		var face: Vector2i = DIRS.get(spec.get("orientation", "est"), Vector2i(1, 0))
-		var ry0 := COR_B if (has_b() and int(spec.get("couloir", 1)) == 2) else 0
-		var rb := {"id": spec.id, "nom": spec.get("nom", spec.id), "pos": start, "prev": start, "ry": ry0, "pry": ry0, "dir": face, "vm": null, "hs": code == null, "facing": 1 if face.x >= 0 else -1, "stun": false}
+		var rb := {"id": spec.id, "nom": spec.get("nom", spec.id), "pos": start, "prev": start, "ry": ry0, "pry": ry0, "dir": face, "vm": null, "hs": code == null, "facing": -1 if face.x < 0 else 1, "stun": false}
 		var vm := VM.new(code if code != null else [], self, level.get("builtins", []))
 		vm.robot_ref = rb
 		vm.budget = int(level.get("reflexion", 200))
@@ -167,7 +195,7 @@ func call_api(name: String, args: Array, rb: Dictionary):
 
 # ---------- simulation ----------
 
-## Les salles (identiques à l'affichage) : colonne de départ (case du couloir) et largeur.
+## Les salles d'un couloir droit : colonne de départ (case du couloir) et largeur.
 func rooms() -> Array:
 	var n := clampi(int(level.get("salles", (length + 1) / 3)), 1, maxi(1, (length + 1) / 3))
 	var free := length - (n - 1)
@@ -182,102 +210,166 @@ func rooms() -> Array:
 	return out
 
 
-func _room_of(col: int) -> Dictionary:
+## Grille d'un couloir droit : couloir en y = 0, salles au nord et au sud, fenêtres aux deux bouts.
+func _build_straight() -> void:
 	for r in rooms():
-		if col >= r.c0 and col < r.c0 + r.w:
-			return r
-	return rooms()[0]
+		for sgn in [-1, 1]:
+			cells[Vector2i(r.c0, sgn)] = "seuil"
+			for j in r.w:
+				cells[Vector2i(r.c0 + j, 2 * sgn)] = "sol"
+				cells[Vector2i(r.c0 + j, 3 * sgn)] = "etagere"
+	for x in length:
+		cells[Vector2i(x, 0)] = "couloir"
+	for x in range(-1, length + 1):
+		for y in range(-4, 5):
+			if not cells.has(Vector2i(x, y)):
+				cells[Vector2i(x, y)] = "mur"
+	if has_b():  # second couloir, fermé, sous l'entrepôt (niveaux de test)
+		for x in range(-1, length + 1):
+			for y in [COR_B - 1, COR_B, COR_B + 1]:
+				cells[Vector2i(x, y)] = "couloir" if (y == COR_B and x >= 0 and x < length) else "mur"
+	for e in [[Vector2i(-1, 0), Vector2i(-1, 0)], [Vector2i(length, 0), Vector2i(1, 0)]]:
+		cells[e[0]] = "fenetre"
+		windows.append({"pos": e[0], "out": e[1], "state": "ferme", "forced": false})
+	# étagères : d'abord celles du nord puis du sud, salle par salle (ordre fixe pour les tirages)
+	for r in rooms():
+		for j in r.w:
+			for sgn in [-1, 1]:
+				shelves.append(Vector2i(r.c0 + j, 3 * sgn))
 
 
-## Chemin (liste de cases (x, ry)) du couloir en `x` jusqu'au sol devant l'étagère `item`.
-func _path_to(x: int, item: Vector2i) -> Array:
-	var room := _room_of(item.x)
-	var sgn := 1 if item.y > 0 else -1
+## Grille dessinée en texte : une chaîne par rangée.
+## #  mur        .  couloir     ,  sol d'une salle     _  seuil (passage)
+## E  étagère    F  fenêtre     (espace) dehors
+func _build_from_plan(rows: Array) -> void:
+	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre"}
+	length = 0
+	for y in rows.size():
+		var row: String = rows[y]
+		length = maxi(length, row.length())
+		for x in row.length():
+			var ch := row[x]
+			if kinds.has(ch):
+				cells[Vector2i(x, y)] = kinds[ch]
+				if ch == "E":
+					shelves.append(Vector2i(x, y))
+	for y in rows.size():
+		for x in String(rows[y]).length():
+			if String(rows[y])[x] == "F":
+				var p := Vector2i(x, y)
+				var out := Vector2i.ZERO
+				for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+					if not cells.has(p + d):
+						out = d
+				windows.append({"pos": p, "out": out, "state": "ferme", "forced": false})
+
+
+func _compute_bounds() -> void:
+	var first := true
+	for c in cells:
+		if first:
+			bounds = Rect2i(c, Vector2i.ONE)
+			first = false
+		else:
+			bounds = bounds.expand(c).merge(Rect2i(c, Vector2i.ONE))
+
+
+func window_at(p: Vector2i) -> int:
+	for i in windows.size():
+		if windows[i].pos == p:
+			return i
+	return -1
+
+
+## Parcours en largeur sur les cases praticables, depuis `start` : distances et prédécesseurs.
+func _bfs(start: Vector2i) -> Dictionary:
+	var dist := {start: 0}
+	var prev := {}
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if not dist.has(n) and walkable(n.x, n.y):
+				dist[n] = dist[c] + 1
+				prev[n] = c
+				queue.append(n)
+	return {"dist": dist, "prev": prev}
+
+
+## Chemin (sans la case de départ) jusqu'à `goal`, d'après un parcours en largeur.
+func _path_from(bfs: Dictionary, goal: Vector2i) -> Array:
 	var out: Array = []
-	var cx := x
-	while cx != room.c0:
-		cx += 1 if room.c0 > cx else -1
-		out.append(Vector2i(cx, 0))
-	out.append(Vector2i(room.c0, sgn))
-	out.append(Vector2i(room.c0, sgn * 2))
-	var fx: int = room.c0
-	while fx != item.x:
-		fx += 1 if item.x > fx else -1
-		out.append(Vector2i(fx, sgn * 2))
+	var c := goal
+	while bfs.prev.has(c):
+		out.push_front(c)
+		c = bfs.prev[c]
 	return out
 
 
-## L'objet disponible le plus proche (en nombre de pas) d'une porte.
-func _nearest_item(x: int) -> Vector2i:
-	var best := Vector2i(-99, -99)
+## L'objet disponible le plus proche (en nombre de pas) : {shelf, stand} (case devant l'étagère).
+func _nearest_item(from: Vector2i) -> Dictionary:
+	var bfs := _bfs(from)
+	var best := {}
 	var best_len := 1 << 30
 	var ties := 0
-	for room in rooms():
-		for j in room.w:
-			for sgn in [-1, 1]:
-				var item := Vector2i(room.c0 + j, 3 * sgn)
-				if taken.has(item) or _reserved.has(item):
-					continue
-				var d := _path_to(x, item).size()
-				if d < best_len:
-					best_len = d
-					best = item
-					ties = 1
-				elif d == best_len:
-					ties += 1
-					if rng.randi_range(1, ties) == 1:  # départage au hasard (déterministe : graine)
-						best = item
+	for item in shelves:
+		if taken.has(item) or _reserved.has(item):
+			continue
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			var stand: Vector2i = item + d
+			if not bfs.dist.has(stand):
+				continue
+			var dl: int = bfs.dist[stand]
+			if dl < best_len:
+				best_len = dl
+				best = {"shelf": item, "stand": stand, "bfs": bfs}
+				ties = 1
+			elif dl == best_len:
+				ties += 1
+				if rng.randi_range(1, ties) == 1:  # départage au hasard (déterministe : graine)
+					best = {"shelf": item, "stand": stand, "bfs": bfs}
+			break  # une seule case devant chaque étagère
 	return best
 
 
-## Chemin retour : de la case (x, ry) jusqu'à la porte la plus proche (case -1 ou length).
-func _path_out(x: int, ry: int, prefer: int) -> Array:  # prefer = côté d'entrée (+1 : porte gauche, -1 : porte droite)
-	var out: Array = []
-	var sgn := 0 if ry == 0 else (1 if ry > 0 else -1)
-	var room := _room_of(x)
-	var cx := x
-	var cy := ry
-	if cy != 0:
-		# on remonte le sol jusqu'au seuil, puis au couloir
-		while cx != room.c0:
-			cx += 1 if room.c0 > cx else -1
-			out.append(Vector2i(cx, cy))
-		while cy != 0:
-			cy -= sgn
-			out.append(Vector2i(cx, cy))
-	# il ressort par la porte la plus proche (à égalité : celle par laquelle il est entré)
-	var left_cost := cx + 1
-	var right_cost := length - cx
-	var go_left := left_cost < right_cost or (left_cost == right_cost and prefer == 1)
-	var gate := -1 if go_left else length
-	while cx != gate:
-		cx += 1 if gate > cx else -1
-		out.append(Vector2i(cx, 0))
-	out.append(Vector2i(gate - 1 if go_left else gate + 1, 0))  # puis dehors
-	return out
+## Chemin de sortie : jusqu'à la fenêtre la plus proche (à égalité : celle par laquelle il est entré),
+## puis sur la fenêtre et dehors. Renvoie le numéro de la fenêtre choisie.
+func _path_out(it: Dictionary) -> int:
+	var bfs := _bfs(Vector2i(it.x, it.ry))
+	var best := -1
+	var best_len := 1 << 30
+	for i in windows.size():
+		var inside: Vector2i = windows[i].pos - windows[i].out
+		if not bfs.dist.has(inside):
+			continue
+		var dl: int = bfs.dist[inside]
+		if dl < best_len or (dl == best_len and i == it.side):
+			best_len = dl
+			best = i
+	if best < 0:
+		best = it.side
+	var w: Dictionary = windows[best]
+	it.path = _path_from(bfs, w.pos - w.out)
+	it.path.append(w.pos)
+	it.path.append(w.pos + w.out)
+	it.exit_cell = w.pos + w.out
+	return best
 
 
 func _gate_index(it: Dictionary) -> int:
-	return 0 if it.side == 1 else 1
+	return it.side
 
 
-## Cases praticables par les robots : le couloir, le seuil de chaque salle (au nord et au sud de sa
-## première colonne) et le sol des salles. Les étagères et les murs ne le sont pas.
+## Cases praticables par les robots (et par les voleurs, à l'intérieur) : couloir, sol des salles et seuils.
 func has_b() -> bool:
 	return bool(level.get("couloir2", false))
 
 
 func walkable(x: int, ry: int) -> bool:
-	if ry == COR_B:
-		return has_b() and x >= 0 and x < length
-	if ry == 0:
-		return x >= 0 and x < length
-	for r in rooms():
-		if absi(ry) == 1 and x == r.c0:
-			return true
-		if absi(ry) == 2 and x >= r.c0 and x < r.c0 + r.w:
-			return true
-	return false
+	return WALK.has(cells.get(Vector2i(x, ry), ""))
 
 
 ## Ce que voit un robot : la lampe n'éclaire que la case devant lui (un voleur sur sa propre case
@@ -315,36 +407,47 @@ func _pause(it: Dictionary, duration: int) -> void:
 
 
 ## Fin de l'activité en cours : arrivée sur la case visée, puis décision de la suite.
-## Les portes : case « porte » en -1 et length ; juste devant (dehors) en -2 et length+1.
+## Une fenêtre est une case du mur ; le voleur la force depuis la case juste dehors.
 func _finish(it: Dictionary) -> void:
 	var arrived: bool = it.wt != Vector2i(it.x, it.ry)
 	if arrived:
 		it.x = it.wt.x
 		it.ry = it.wt.y
 		it.pos = it.x
+	var here := Vector2i(it.x, it.ry)
+	var w: Dictionary = windows[it.side] if it.side < windows.size() else {}
 	match it.phase:
 		"arrivee":
-			if (it.side == 1 and it.x == -2) or (it.side == -1 and it.x == length + 1):
-				it.phase = "force"  # il force la porte, depuis l'extérieur
-				gates[_gate_index(it)].state = "force"
+			if here == w.pos + w.out:
+				it.phase = "force"  # il force la fenêtre, depuis l'extérieur
+				w.state = "force"
 				_pause(it, it.forcer)
 			else:
-				_walk(it, Vector2i(it.x + it.side, 0))
+				_walk(it, here - w.out)
 		"force":
-			gates[_gate_index(it)].state = "ferme"
-			gates[_gate_index(it)].forced = true
-			it.phase = "porte"
-			_walk(it, Vector2i(it.x + it.side, 0))  # sur la porte
-		"porte":
+			w.state = "ferme"
+			w.forced = true
+			it.phase = "fenetre"
+			_walk(it, w.pos)  # sur la fenêtre
+		"fenetre":
 			it.phase = "entree"
-			_walk(it, Vector2i(it.x + it.side, 0))  # dans le couloir
+			_walk(it, w.pos - w.out)  # à l'intérieur
 		"entree":
-			var item := _nearest_item(it.x)
-			it.target = item
-			_reserved[item] = true
-			it.path = _path_to(it.x, item)
+			var found := _nearest_item(here)
+			if found.is_empty():  # plus rien à voler : il repart
+				it.exit_gate = _path_out(it)
+				it.phase = "fuite"
+				_continue_out(it)
+				return
+			it.target = found.shelf
+			_reserved[found.shelf] = true
+			it.path = _path_from(found.bfs, found.stand)
 			it.phase = "va"
-			_walk(it, it.path.pop_front())
+			if it.path.is_empty():
+				it.phase = "vol"
+				_pause(it, STEAL_TICKS)
+			else:
+				_walk(it, it.path.pop_front())
 		"va":
 			if it.path.is_empty():
 				it.phase = "vol"
@@ -354,37 +457,36 @@ func _finish(it: Dictionary) -> void:
 		"vol":
 			taken[it.target] = true
 			it.loot = true
-			it.path = _path_out(it.x, it.ry, it.side)
+			it.exit_gate = _path_out(it)
 			it.phase = "fuite"
 			_continue_out(it)
 		"force_sortie":
-			gates[it.exit_gate].state = "ferme"
-			gates[it.exit_gate].forced = true
+			windows[it.exit_gate].state = "ferme"
+			windows[it.exit_gate].forced = true
 			it.phase = "fuite"
 			_walk(it, it.path.pop_front())
 		"ronde":
-			if it.x + it.dir < 0 or it.x + it.dir > length - 1:
+			if not walkable(it.x + it.dir, it.ry):
 				it.dir = -it.dir
-			_walk(it, Vector2i(it.x + it.dir, 0))
+			_walk(it, Vector2i(it.x + it.dir, it.ry))
 		"fuite":
-			if it.x == -2 or it.x == length + 1:
+			if here == it.exit_cell:
 				it.escaped = true  # jugé après les coups de matraque du même tick
 			else:
 				_continue_out(it)
 
 
-## Suite de la fuite : si la prochaine case est une porte encore verrouillée, il la force d'abord ;
-## une porte déjà déverrouillée s'ouvre sans délai.
+## Suite de la fuite : si la prochaine case est une fenêtre encore intacte, il la force d'abord ;
+## une fenêtre déjà forcée se franchit sans délai.
 func _continue_out(it: Dictionary) -> void:
 	var nxt: Vector2i = it.path[0]
-	if (nxt.x == -1 or nxt.x == length) and nxt.y == 0:
-		var g := 0 if nxt.x == -1 else 1
-		if not gates[g].forced:
-			it.exit_gate = g
-			it.phase = "force_sortie"
-			gates[g].state = "force"
-			_pause(it, it.forcer)
-			return
+	var g := window_at(nxt)
+	if g >= 0 and not windows[g].forced:
+		it.exit_gate = g
+		it.phase = "force_sortie"
+		windows[g].state = "force"
+		_pause(it, it.forcer)
+		return
 	_walk(it, it.path.pop_front())
 
 
@@ -421,7 +523,8 @@ func tick() -> void:
 			it.t0 = tick_n
 			it.ws = tick_n
 			it.pws = tick_n
-			_walk(it, Vector2i(it.x + it.side, 0))
+			var w0: Dictionary = windows[it.side]
+			_walk(it, Vector2i(it.x, it.ry) - w0.out)
 		elif it.state == "actif" and tick_n >= it.until:
 			_finish(it)
 		# à mi-chemin de son pas, le voleur compte déjà comme étant dans la case suivante

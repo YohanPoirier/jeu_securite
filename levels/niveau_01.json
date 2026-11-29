@@ -1,16 +1,24 @@
 {
  "id": "niveau_01",
- "titre": "Premier garde",
- "enonce": "Le couloir fait 6 cases. Ton robot est tourné vers l'est ; tourner(ouest) le retourne, avancer() le fait avancer d'une case dans sa direction. Écris une patrouille qui boucle indéfiniment : va jusqu'au mur, fais demi-tour, et assomme les voleurs que tu vois. regarder() décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\". assommer() assomme le voleur qui est devant toi. Les voleurs forcent une porte, prennent un objet dans une salle puis essaient de ressortir. Un voleur sur ta case est dans ton dos : tu ne le vois pas.",
- "longueur": 6,
+ "titre": "Deux fenêtres",
+ "enonce": "Cet entrepôt a une fenêtre à chaque bout du couloir, et une réserve près de chacune. Les voleurs peuvent entrer d'un côté comme de l'autre, parfois deux à la fois : ils forcent une fenêtre, filent vers la réserve la plus proche, prennent un objet, puis repartent par où ils sont venus. Ton robot doit patrouiller sans fin d'un bout à l'autre du couloir et assommer tous ceux qu'il croise.\n\nregarder() décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\" (une fenêtre compte comme un mur, sauf si un voleur l'escalade). tourner(ouest) et tourner(est) font demi-tour. Attention : un voleur sur ta propre case est dans ton dos, tu ne le vois pas.",
+ "plan": [
+  "################",
+  "#EEEEEE##EEEEEE#",
+  "#,,,,,,##,,,,,,#",
+  "######_##_######",
+  "F..............F",
+  "################"
+ ],
  "reflexion": 200,
  "intrus": {
-  "nombre": 1,
+  "nombre": 2,
   "apparition": [
    3,
-   12
+   30
   ],
-  "periode": 6
+  "periode": 5,
+  "forcer": 4
  },
  "syntaxe": [
   "boucle_while",
@@ -27,16 +35,19 @@
   "print",
   "range"
  ],
- "code_initial": "# tourner(ouest) : se tourner vers l'ouest. avancer() : avancer d'une case.\n# if regarder() == \"voleur\": agir seulement si un voleur est devant toi.\nwhile True:\n    avancer()\n",
+ "code_initial": "# Patrouille : va jusqu'au bout du couloir, fais demi-tour, recommence.\n# regarder() == \"mur\" : tu es au bout. regarder() == \"voleur\" : assomme-le !\nwhile True:\n    avancer()\n",
  "robots": [
   {
    "id": "garde",
    "nom": "Garde",
-   "depart": 0
+   "depart": [
+    1,
+    4
+   ],
+   "orientation": "est"
   }
  ],
  "solutions": {
-  "garde": "tourner(est)\nwhile True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
- },
- "salles": 1
+  "garde": "while True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
+ }
 }

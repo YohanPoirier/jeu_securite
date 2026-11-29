@@ -1,31 +1,36 @@
 {
  "id": "niveau_02",
- "titre": "Couloir de longueur variable",
- "enonce": "La longueur du couloir change à chaque essai (entre 6 et 10 cases) : ton programme doit marcher quelle que soit sa longueur. Un mur indique le bout. regarder() décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\". assommer() assomme le voleur qui est devant toi. Les voleurs forcent une porte, prennent un objet dans une salle puis essaient de ressortir. Un voleur sur ta case est dans ton dos : tu ne le vois pas.",
- "longueur": [
-  6,
-  10
+ "titre": "Le couloir en L",
+ "enonce": "Cet entrepôt a la forme d'un L : le couloir part de la fenêtre de l'ouest, puis tourne vers le nord jusqu'à une seconde fenêtre. Chaque fenêtre a sa réserve, près du coude. Ta patrouille doit parcourir les deux branches du couloir, aller et retour.\n\ntourner(nord) et tourner(sud) te font prendre le coude. Comme au niveau précédent, regarder() te dit quand tu arrives au bout d'une branche (\"mur\") et quand un voleur est devant toi (\"voleur\").",
+ "plan": [
+  "     #F#   ",
+  "     #.#   ",
+  "     #.#   ",
+  "######.####",
+  "#EEEE#.#EE#",
+  "#,,,,#._,,#",
+  "####_#.#,,#",
+  "F......####",
+  "########   "
  ],
  "reflexion": 200,
  "intrus": {
-  "nombre": 1,
+  "nombre": 2,
   "apparition": [
    3,
-   12
+   30
   ],
-  "periode": 8
+  "periode": 6,
+  "forcer": 4
  },
  "syntaxe": [
   "boucle_while",
   "conditions",
-  "variables",
-  "arithmetique",
   "boucle_for"
  ],
  "api": [
   "avancer",
   "tourner",
-  "attendre",
   "regarder",
   "assommer"
  ],
@@ -33,16 +38,19 @@
   "print",
   "range"
  ],
- "code_initial": "while True:\n    # va jusqu'au mur, puis reviens\n    pass\n",
+ "code_initial": "# Le couloir tourne : est, puis nord. Pense au chemin du retour !\nwhile True:\n    avancer()\n",
  "robots": [
   {
    "id": "garde",
    "nom": "Garde",
-   "depart": 0
+   "depart": [
+    1,
+    7
+   ],
+   "orientation": "est"
   }
  ],
  "solutions": {
-  "garde": "tourner(est)\nwhile True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
- },
- "salles": 2
+  "garde": "while True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(nord)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(sud)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
+ }
 }
