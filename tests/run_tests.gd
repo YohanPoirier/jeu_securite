@@ -355,8 +355,8 @@ func test_plan() -> void:
 	var w := World.new(lv, {}, 1)
 	var outs := w.windows.map(func(x): return [x.pos, x.out])
 	ok(outs == [[Vector2i(6, 0), Vector2i(0, -1)], [Vector2i(0, 7), Vector2i(-1, 0)]], "plan/fenêtres et leur côté extérieur", str(outs))
-	ok(w.walkable(1, 7) and w.walkable(6, 1) and w.walkable(7, 5) and not w.walkable(0, 7) and not w.walkable(7, 7) and not w.walkable(2, 2),
-		"plan/cases praticables (couloir, seuil) et non praticables (fenêtre, mur, dehors)")
+	ok(w.walkable(1, 7) and w.walkable(6, 1) and not w.walkable(7, 1) and not w.walkable(0, 7) and not w.walkable(7, 7) and not w.walkable(2, 2),
+		"plan/cases praticables (couloir) et non praticables (porte verrouillée, fenêtre, mur, dehors)")
 	ok(w.robots[0].pos == 1 and w.robots[0].ry == 7, "plan/départ du robot sur une case [x, y]")
 	# chaque voleur va voler dans la réserve de sa fenêtre
 	var rooms_ok := true
@@ -373,6 +373,44 @@ func test_plan() -> void:
 					rooms_ok = false
 	ok(rooms_ok, "plan/chaque voleur vole dans la réserve la plus proche de sa fenêtre")
 	ok(World.new(load_level("niveau_01"), {}, 1).windows.size() == 2, "plan/niveau 1 : deux fenêtres")
+	# portes : le voleur crochète pendant `crochetage` ticks, devant la porte ; ensuite elle reste ouverte
+	var lv1 := load_level("niveau_01")
+	var w3 := World.new(lv1, {}, 4)
+	var start := -1
+	var opened := -1
+	var door := Vector2i.ZERO
+	var guard2 := 0
+	while w3.status == "en_cours" and guard2 < 400:
+		w3.tick()
+		guard2 += 1
+		for it in w3.intruders:
+			if it.phase == "crochete" and start < 0:
+				start = w3.tick_n
+				door = it.path[0]
+		if start >= 0 and opened < 0 and w3.doors[door].state == "ouverte":
+			opened = w3.tick_n
+	ok(start > 0 and opened - start == int(lv1.crochetage), "porte/le crochetage dure %d ticks" % int(lv1.crochetage), "%d -> %d" % [start, opened])
+	ok(opened > 0 and w3.walkable(door.x, door.y) and w3._look({"pos": door.x, "ry": door.y + 1, "dir": Vector2i(0, -1)}) != "mur",
+		"porte/une fois crochetée, la porte reste ouverte (le robot peut passer)")
+	# assommé pendant qu'il crochète : la porte reste verrouillée
+	var sol1 := compile_all(lv1, lv1.solutions)
+	var caught_picking := 0
+	var stuck := 0
+	for sd in range(1, 41):
+		var w5 := World.new(lv1, sol1, sd)
+		var g5 := 0
+		while w5.status == "en_cours" and g5 < 400:
+			w5.tick()
+			g5 += 1
+		for it in w5.intruders:
+			if it.state == "arrete" and it.phase == "crochete":
+				caught_picking += 1
+		for d in w5.doors:
+			if w5.doors[d].state == "crochetage":
+				stuck += 1
+	ok(caught_picking > 0 and stuck == 0, "porte/voleur assommé en plein crochetage : la porte reste verrouillée", "%d assommés en crochetant, %d portes bloquées" % [caught_picking, stuck])
+	var w4 := World.new(lv1, {}, 4)
+	ok(not w4.walkable(1, 3) and w4._look({"pos": 1, "ry": 4, "dir": Vector2i(0, -1)}) == "mur", "porte/verrouillée : un mur pour le robot")
 
 
 func test_mur() -> void:

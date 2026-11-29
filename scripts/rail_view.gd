@@ -483,6 +483,18 @@ func _draw_hud() -> void:
 		var shared: bool = tcells.has(rc)
 		# case partagée avec un voleur : coins alternés (robot sur la diagonale haut-droit / bas-gauche)
 		_marker(_cell_rect(lay, lay.ox + rc.x, lay.oy + rc.y), Color(0.45, 0.85, 1.0, 0.65 if shared else 0.50), [1, 2] if shared else [0, 1, 2, 3])
+	# barre de progression au-dessus d'un voleur qui force une fenêtre ou crochète une porte
+	for it in world.intruders:
+		if it.state != "actif" or not (it.phase in ["force", "force_sortie", "crochete"]):
+			continue
+		var span := float(it.until - it.ws)
+		var frac := clampf((_t_now() - float(it.ws)) / maxf(1.0, span), 0.0, 1.0)
+		var vp := _thief_visual(it)
+		var tc := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * cell, lay.y0 + (lay.oy + vp.y + 0.5) * cell)
+		var bar := Rect2(tc + Vector2(-cell * 0.40, -cell * 0.78), Vector2(cell * 0.80, maxf(5.0, cell * 0.10)))
+		_hud.draw_rect(bar.grow(1.5), Color(0.05, 0.05, 0.08, 0.85))
+		_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), Color(1.0, 0.62, 0.18) if it.phase == "crochete" else Color(0.95, 0.35, 0.30))
+		_hud.draw_rect(bar.grow(1.5), Color(1, 1, 1, 0.35), false, 1.0)
 	for i in world.robots.size():
 		var rb: Dictionary = world.robots[i]
 		var sl: Dictionary = _slot(slots, "r" + str(rb.id))
@@ -566,10 +578,12 @@ func _draw_warehouse(lay: Dictionary, font: Font) -> void:
 		if kind == "couloir" or kind == "sol" or kind == "etagere":
 			draw_rect(rc, C_FLOOR)
 			draw_rect(rc, C_TILE, false, 1.0)
-		elif kind == "seuil":
+		elif kind == "seuil" or kind == "porte":
 			# passage dans un mur : montants du côté des murs voisins
 			var across: bool = world.cells.get(p + Vector2i(1, 0), "") == "mur" and world.cells.get(p + Vector2i(-1, 0), "") == "mur"
 			_draw_doorway(rc, across)
+			if kind == "porte":
+				_draw_door(lay, p, rc, across)
 	for p in world.shelves:
 		_draw_shelf(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y), lay.ox + p.x, lay.oy + p.y, world.taken.has(p))
 	for p in world.cells:
@@ -677,6 +691,41 @@ func _draw_window(lay: Dictionary, i: int) -> void:
 			draw_colored_polygon(PackedVector2Array([c2 + Vector2(cos(a0), sin(a0)) * r2, c2 + Vector2(cos(a0 + 2.2), sin(a0 + 2.2)) * r2, c2 + Vector2(cos(a0 + 4.1), sin(a0 + 4.1)) * r2]), Color(0.75, 0.90, 0.97, 0.9))
 	if forcing:
 		queue_redraw()  # la fenêtre tremble tant qu'on la force
+
+
+## Porte d'une salle, dans un passage : verrouillée (battant fermé et cadenas), en cours de crochetage
+## (le cadenas tremble), puis ouverte (battant rabattu contre le montant).
+func _draw_door(lay: Dictionary, p: Vector2i, rc: Rect2, across: bool) -> void:
+	var st: String = world.doors[p].state
+	var cell: float = lay.cell
+	var wood := Color(0.50, 0.36, 0.24)
+	var t := cell * 0.16
+	if st == "ouverte":
+		# battant ouvert, plaqué contre le montant de gauche (ou du haut), côté salle
+		var r: Rect2
+		if across:
+			r = Rect2(rc.position.x + cell * 0.12, rc.position.y + cell * 0.06, t, cell * 0.80)
+		else:
+			r = Rect2(rc.position.x + cell * 0.06, rc.position.y + cell * 0.12, cell * 0.80, t)
+		draw_rect(r, wood.darkened(0.15))
+		draw_rect(r, Color(0.20, 0.14, 0.10), false, 1.0)
+		return
+	var slab := Rect2(rc.position.x + cell * 0.12, rc.get_center().y - t / 2.0, cell * 0.76, t) if across \
+		else Rect2(rc.get_center().x - t / 2.0, rc.position.y + cell * 0.12, t, cell * 0.76)
+	draw_rect(slab, wood)
+	draw_rect(Rect2(slab.position, slab.size * (Vector2(1.0, 0.35) if across else Vector2(0.35, 1.0))), wood.lightened(0.18))
+	draw_rect(slab, Color(0.20, 0.14, 0.10), false, 1.5)
+	# cadenas au milieu du battant
+	var c := slab.get_center()
+	if st == "crochetage":
+		var tt := Time.get_ticks_msec() / 70.0
+		c += Vector2(sin(tt), cos(tt * 1.7)) * cell * 0.02
+		queue_redraw()
+	var body := Rect2(c - Vector2(cell * 0.09, cell * 0.05), Vector2(cell * 0.18, cell * 0.14))
+	draw_arc(c + Vector2(0, -cell * 0.05), cell * 0.06, PI, TAU, 10, Color(0.75, 0.75, 0.80), 2.0)
+	draw_rect(body, Color(0.95, 0.78, 0.25))
+	draw_rect(body, Color(0.45, 0.32, 0.08), false, 1.0)
+	draw_circle(body.get_center(), cell * 0.018, Color(0.25, 0.18, 0.05))
 
 
 ## Passage dans un mur : sol, avec les montants des murs voisins (à gauche et à droite si

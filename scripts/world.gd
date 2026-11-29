@@ -43,7 +43,9 @@ var message := ""
 var seed_used := 0
 var rng := RandomNumberGenerator.new()
 var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
-var cells: Dictionary = {}  # Vector2i -> "couloir" | "sol" | "seuil" | "etagere" | "mur" | "fenetre"
+var cells: Dictionary = {}  # Vector2i -> "couloir" | "sol" | "seuil" | "porte" | "etagere" | "mur" | "fenetre"
+var doors: Dictionary = {}  # portes des salles : case -> {state : fermee | crochetage | ouverte}
+var lock_ticks := 20  # durée du crochetage d'une porte (ticks)
 var shelves: Array = []  # cases des étagères, dans un ordre fixe
 var windows: Array = []  # {pos, out (vers l'extérieur), state : ferme | force, forced : déjà forcée}
 var bounds := Rect2i()  # rectangle qui contient toutes les cases de l'entrepôt
@@ -71,6 +73,7 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 			length = int(l)
 		_build_straight()
 	_compute_bounds()
+	lock_ticks = int(level.get("crochetage", lock_ticks))
 	var cfg: Dictionary = level.get("intrus", {})
 	var cnt = cfg.get("nombre", 1)
 	var n: int = rng.randi_range(int(cnt[0]), int(cnt[1])) if cnt is Array else int(cnt)
@@ -240,9 +243,10 @@ func _build_straight() -> void:
 
 ## Grille dessinée en texte : une chaîne par rangée.
 ## #  mur        .  couloir     ,  sol d'une salle     _  seuil (passage)
-## E  étagère    F  fenêtre     (espace) dehors
+## E  étagère    F  fenêtre     P  porte verrouillée (le voleur la crochète, puis elle reste ouverte)
+## (espace) dehors
 func _build_from_plan(rows: Array) -> void:
-	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre"}
+	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre", "P": "porte"}
 	length = 0
 	for y in rows.size():
 		var row: String = rows[y]
@@ -253,6 +257,8 @@ func _build_from_plan(rows: Array) -> void:
 				cells[Vector2i(x, y)] = kinds[ch]
 				if ch == "E":
 					shelves.append(Vector2i(x, y))
+				if ch == "P":
+					doors[Vector2i(x, y)] = {"state": "fermee"}
 	for y in rows.size():
 		for x in String(rows[y]).length():
 			if String(rows[y])[x] == "F":
@@ -281,7 +287,8 @@ func window_at(p: Vector2i) -> int:
 	return -1
 
 
-## Parcours en largeur sur les cases praticables, depuis `start` : distances et prédécesseurs.
+## Parcours en largeur, depuis `start` : distances et prédécesseurs. Ce sont les voleurs qui cherchent
+## leur chemin : ils passent par les portes, même verrouillées (ils savent les crocheter).
 func _bfs(start: Vector2i) -> Dictionary:
 	var dist := {start: 0}
 	var prev := {}
@@ -292,7 +299,7 @@ func _bfs(start: Vector2i) -> Dictionary:
 		head += 1
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var n: Vector2i = c + d
-			if not dist.has(n) and walkable(n.x, n.y):
+			if not dist.has(n) and (walkable(n.x, n.y) or doors.has(n)):
 				dist[n] = dist[c] + 1
 				prev[n] = c
 				queue.append(n)
@@ -369,7 +376,10 @@ func has_b() -> bool:
 
 
 func walkable(x: int, ry: int) -> bool:
-	return WALK.has(cells.get(Vector2i(x, ry), ""))
+	var p := Vector2i(x, ry)
+	if doors.has(p):
+		return doors[p].state == "ouverte"  # une porte verrouillée bloque le robot comme un mur
+	return WALK.has(cells.get(p, ""))
 
 
 ## Ce que voit un robot : la lampe n'éclaire que la case devant lui (un voleur sur sa propre case
@@ -443,17 +453,14 @@ func _finish(it: Dictionary) -> void:
 			_reserved[found.shelf] = true
 			it.path = _path_from(found.bfs, found.stand)
 			it.phase = "va"
-			if it.path.is_empty():
-				it.phase = "vol"
-				_pause(it, STEAL_TICKS)
-			else:
-				_walk(it, it.path.pop_front())
+			_go_on(it)
 		"va":
-			if it.path.is_empty():
-				it.phase = "vol"
-				_pause(it, STEAL_TICKS)
-			else:
-				_walk(it, it.path.pop_front())
+			_go_on(it)
+		"crochete":
+			var dp: Vector2i = it.path[0]
+			doors[dp].state = "ouverte"
+			it.phase = "va"
+			_go_on(it)
 		"vol":
 			taken[it.target] = true
 			it.loot = true
@@ -474,6 +481,22 @@ func _finish(it: Dictionary) -> void:
 				it.escaped = true  # jugé après les coups de matraque du même tick
 			else:
 				_continue_out(it)
+
+
+## Suite du trajet vers l'étagère : vol une fois arrivé ; une porte verrouillée sur le chemin se
+## crochète d'abord (le voleur reste devant, dans le couloir, pendant `lock_ticks` ticks).
+func _go_on(it: Dictionary) -> void:
+	if it.path.is_empty():
+		it.phase = "vol"
+		_pause(it, STEAL_TICKS)
+		return
+	var nxt: Vector2i = it.path[0]
+	if doors.has(nxt) and doors[nxt].state != "ouverte":
+		it.phase = "crochete"
+		doors[nxt].state = "crochetage"
+		_pause(it, lock_ticks)
+		return
+	_walk(it, it.path.pop_front())
 
 
 ## Suite de la fuite : si la prochaine case est une fenêtre encore intacte, il la force d'abord ;
@@ -540,6 +563,8 @@ func tick() -> void:
 		for it in intruders:
 			if it.state == "actif" and it.px == cell.x and it.py == cell.y:
 				it.state = "arrete"
+				if it.phase == "crochete" and not it.path.is_empty() and doors.has(it.path[0]):
+					doors[it.path[0]].state = "fermee"  # assommé en plein crochetage : la porte reste verrouillée
 	for it in intruders:
 		if it.state != "arrete":
 			if it.escaped:

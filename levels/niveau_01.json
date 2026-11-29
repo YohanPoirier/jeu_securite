@@ -1,12 +1,12 @@
 {
  "id": "niveau_01",
  "titre": "Deux fenêtres",
- "enonce": "Cet entrepôt a une fenêtre à chaque bout du couloir, et une réserve près de chacune. Les voleurs peuvent entrer d'un côté comme de l'autre, parfois deux à la fois : ils forcent une fenêtre, filent vers la réserve la plus proche, prennent un objet, puis repartent par où ils sont venus. Ton robot doit patrouiller sans fin d'un bout à l'autre du couloir et assommer tous ceux qu'il croise.\n\nregarder() décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\" (une fenêtre compte comme un mur, sauf si un voleur l'escalade). tourner(ouest) et tourner(est) font demi-tour. Attention : un voleur sur ta propre case est dans ton dos, tu ne le vois pas.",
+ "enonce": "Cet entrepôt a une fenêtre à chaque bout du couloir, et juste à côté de chacune, la porte verrouillée d'une réserve. Les voleurs peuvent entrer d'un côté comme de l'autre, parfois deux à la fois : ils forcent la fenêtre, puis restent devant la porte le temps de la crocheter (une barre montre leur progression) avant d'aller voler. Ton robot doit patrouiller sans fin d'un bout à l'autre du couloir pour les surprendre à temps.\n\nregarder() décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\" (une fenêtre ou une porte fermée compte comme un mur). tourner(ouest) et tourner(est) font demi-tour. Attention : un voleur sur ta propre case est dans ton dos, tu ne le vois pas.",
  "plan": [
   "################",
   "#EEEEEE##EEEEEE#",
   "#,,,,,,##,,,,,,#",
-  "######_##_######",
+  "#P############P#",
   "F..............F",
   "################"
  ],
@@ -49,5 +49,6 @@
  ],
  "solutions": {
   "garde": "while True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
- }
+ },
+ "crochetage": 30
 }

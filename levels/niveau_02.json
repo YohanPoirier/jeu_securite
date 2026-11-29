@@ -1,17 +1,17 @@
 {
  "id": "niveau_02",
  "titre": "Le couloir en L",
- "enonce": "Cet entrepôt a la forme d'un L : le couloir part de la fenêtre de l'ouest, puis tourne vers le nord jusqu'à une seconde fenêtre. Chaque fenêtre a sa réserve, près du coude. Ta patrouille doit parcourir les deux branches du couloir, aller et retour.\n\ntourner(nord) et tourner(sud) te font prendre le coude. Comme au niveau précédent, regarder() te dit quand tu arrives au bout d'une branche (\"mur\") et quand un voleur est devant toi (\"voleur\").",
+ "enonce": "Cet entrepôt a la forme d'un L : le couloir part de la fenêtre de l'ouest, puis tourne vers le nord jusqu'à une seconde fenêtre. Près de chaque fenêtre, une réserve fermée à clé. Ta patrouille doit parcourir les deux branches du couloir, aller et retour, pour surprendre les voleurs pendant qu'ils crochètent une porte.\n\ntourner(nord) et tourner(sud) te font prendre le coude. Comme au niveau précédent, regarder() te dit quand tu arrives au bout d'une branche (\"mur\") et quand un voleur est devant toi (\"voleur\").",
  "plan": [
-  "     #F#   ",
-  "     #.#   ",
-  "     #.#   ",
-  "######.####",
-  "#EEEE#.#EE#",
-  "#,,,,#._,,#",
-  "####_#.#,,#",
-  "F......####",
-  "########   "
+  "     #F####",
+  "     #.P,E#",
+  "     #.#,E#",
+  "######.#,E#",
+  "#EEE##.####",
+  "#,,,##.#",
+  "#P####.#",
+  "F......#",
+  "########"
  ],
  "reflexion": 200,
  "intrus": {
@@ -20,7 +20,7 @@
    3,
    30
   ],
-  "periode": 6,
+  "periode": 5,
   "forcer": 4
  },
  "syntaxe": [
@@ -52,5 +52,6 @@
  ],
  "solutions": {
   "garde": "while True:\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(nord)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(sud)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if regarder() == \"voleur\":\n            assommer()\n        else:\n            avancer()\n    tourner(est)\n"
- }
+ },
+ "crochetage": 30
 }
