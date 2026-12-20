@@ -1159,7 +1159,7 @@ func _help_text(tab: String) -> String:
 		"interface":
 			t += "[b]L'entrepôt[/b]\nTon robot circule dans le couloir. Des voleurs forcent une fenêtre, volent un objet dans une salle puis essaient de ressortir avec : il doit les arrêter avant qu'ils ne sortent.\n\n"
 			t += "[b]Programmer un robot[/b]\nClique sur un robot : son éditeur s'ouvre à gauche. Chaque robot a son propre programme. la petite boîte à outils déplie un rappel des fonctions du robot (un clic sur l'une d'elles l'insère dans ton code), ↻ remet le code de départ (après confirmation), ✕ ferme l'éditeur.\n\n"
-			t += "[b]Lancer[/b]\n▶ Lancer démarre la journée. La petite flèche ▲ permet de choisir une nouvelle journée, ou de rejouer une ancienne (Journée 1, 2, 3…) pour déboguer : un rejeu ne valide pas le niveau. ■ Arrêter interrompt la simulation.\n\n"
+			t += "[b]Lancer[/b]\n▶ Lancer (ou Ouverture, quand le magasin accueille des clients) démarre la journée. La petite flèche ▲ permet de choisir une nouvelle journée, ou de rejouer une ancienne (Journée 1, 2, 3…) pour déboguer : un rejeu ne valide pas le niveau. ■ Arrêter interrompt la simulation.\n\n"
 			t += "[b]Vitesse[/b]\nLe bouton compteur règle la vitesse. La simulation est en pause tant qu'on n'a pas choisi.\n\n"
 			t += "[b]Réflexion[/b]\nSi le programme calcule trop longtemps avant d'agir, le robot perd son tour : une bulle de pensée s'affiche au-dessus de lui.\n\n"
 			t += "[b]Sorties[/b]\nLa fenêtre de droite affiche les print et les erreurs, toujours avec le nom du robot concerné.\n\n"
@@ -1207,6 +1207,8 @@ func _select_level(idx: int) -> void:
 	cur = idx
 	var lv: Dictionary = levels[cur]
 	title_label.text = "Tutoriel" if String(lv.get("etiquette", "")).begins_with("Tuto") else _tag(cur)
+	# magasin ouvert aux clients : on lance la journée en ouvrant les portes
+	btn_run.text = "▶  Ouverture" if int(lv.get("clients", {}).get("nombre", 0)) > 0 else "▶  Lancer"
 	# un éditeur par robot
 	for id in editors:
 		editors[id].queue_free()
@@ -1389,6 +1391,11 @@ func _stop() -> void:
 
 
 func _process(delta: float) -> void:
+	if world != null and world.store:  # les passants marchent toujours, même avant l'ouverture
+		var live := running and not sim_paused and modal_kind == ""
+		view.deco_t += delta * (float(tps) if live else 1.0)
+		if not live:
+			view.queue_redraw()
 	if not running or world == null or sim_paused or modal_kind != "":
 		return
 	var interval := 1.0 / float(tps)

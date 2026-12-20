@@ -1223,12 +1223,14 @@ func _draw_sidewalk(lay: Dictionary) -> void:
 		draw_rect(Rect2(base + Vector2(-1.5, -cell * 0.85), Vector2(3, cell * 0.85)), Color("#3a3f4b"))
 		draw_circle(base + Vector2(0, -cell * 0.88), cell * 0.07, Color("#fff3c4") if on else Color("#9aa2b0"))
 	# passants
+	# ils marchent en boucle, sur une horloge de décor qui tourne même avant l'ouverture
+	var span := float(world.sidewalk_x.y - world.sidewalk_x.x + 8)
 	for ps in world.passersby:
-		var t := _t_now() - float(ps.t0)
-		if t < 0.0:
-			continue
-		var xs: float = float(world.sidewalk_x.x - 3) if ps.dir > 0 else float(world.sidewalk_x.y + 3)
-		var px2: float = xs + float(ps.dir) * t / float(ps.per)
+		var per := float(ps.per)
+		var cycle := span * per * 1.6  # un passage, puis une pause hors de l'écran
+		var t := fposmod(deco_t - float(ps.t0), cycle)
+		var xs: float = float(world.sidewalk_x.x - 4) if ps.dir > 0 else float(world.sidewalk_x.y + 4)
+		var px2: float = xs + float(ps.dir) * t / per
 		if px2 < world.sidewalk_x.x - 4 or px2 > world.sidewalk_x.y + 4:
 			continue
 		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) - 0.05), int(ps.dir), int(ps.look), false, true, light)
@@ -1265,8 +1267,20 @@ func _draw_facade_front(lay: Dictionary) -> void:
 	var font := ThemeDB.fallback_font
 	for col in doors:
 		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.08, top + cell * 0.24), Vector2(cell * 0.84, cell * 0.66))
-		draw_rect(dr, Color("#cfe6f5") * light)
-		draw_line(Vector2(dr.get_center().x, dr.position.y), Vector2(dr.get_center().x, dr.end.y), Color("#5a6070"), 2.0)
+		# portes coulissantes : elles s'ouvrent quand un client approche (à moins d'une case et demie)
+		var door_c := Vector2(float(col - lay.ox), float(world.sidewalk_y - 1))
+		var near := 99.0
+		for cl in world.clients:
+			if cl.state == "actif":
+				near = minf(near, _thief_visual(cl).distance_to(door_c))
+		var op := clampf(1.6 - near, 0.0, 1.0)
+		op = op * op * (3.0 - 2.0 * op)
+		draw_rect(dr, Color("#3a3f4b"))  # l'ouverture (l'intérieur, sombre)
+		var pw := dr.size.x / 2.0 * (1.0 - 0.85 * op)
+		for side in [0, 1]:
+			var pr := Rect2(Vector2(dr.position.x if side == 0 else dr.end.x - pw, dr.position.y), Vector2(pw, dr.size.y))
+			draw_rect(pr, Color("#cfe6f5") * light)
+			draw_rect(pr, Color("#5a6070"), false, 1.5)
 		draw_rect(dr, Color("#5a6070"), false, 2.0)
 		var fs := int(clampf(cell * 0.15, 8, 13))
 		var sign := Rect2(Vector2(dr.get_center().x - cell * 0.6, top + cell * 0.01), Vector2(cell * 1.2, cell * 0.14))
@@ -2268,6 +2282,7 @@ func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool
 
 
 var modulate_person := Color.WHITE
+var deco_t := 0.0  # horloge du décor (passants), en ticks : avance aussi avant l'ouverture
 ## Autres façons de montrer une tache sous le robot (essais, via la variable d'environnement TACHE_VISU) :
 ## « ecran » (goutte sur l'écran du robot), « haut » (robot dessiné plus haut dans sa case).
 ## Par défaut : les taches sont larges et dépassent de chaque côté du robot.

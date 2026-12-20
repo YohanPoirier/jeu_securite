@@ -386,7 +386,8 @@ func _client_next(cl: Dictionary) -> void:
 		cl.phase = "paie"  # il passe en caisse
 		_pause(cl, rng.randi_range(3, 5))
 		return
-	if cl.phase == "marche" and cl.step > 0 and rng.randf() < cl.pause_p:
+	var above: String = cells.get(Vector2i(cl.x, cl.ry - 1), "")
+	if cl.phase == "marche" and cl.step > 0 and (above == "rayon" or above == "frigo") and rng.randf() < cl.pause_p:
 		cl.phase = "regarde"  # il s'arrête un instant devant le rayon
 		_pause(cl, rng.randi_range(2, 4))
 		return
