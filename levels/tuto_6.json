@@ -91,5 +91,9 @@
  "code_initial": "",
  "solutions": {
   "robo": "while regarder(nord) == \"mur\":\n    if sol() == \"sale\":\n        nettoyer()\n    avancer()\n"
- }
+ },
+ "heures": [
+  6.0,
+  7.5
+ ]
 }

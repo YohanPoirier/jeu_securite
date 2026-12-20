@@ -47,5 +47,9 @@
  "code_initial": "# Écris ton programme ici\n",
  "solutions": {
   "robo": "nettoyer()\n"
- }
+ },
+ "heures": [
+  6.0,
+  7.5
+ ]
 }

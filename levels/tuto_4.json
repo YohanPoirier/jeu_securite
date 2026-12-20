@@ -105,5 +105,9 @@
  "code_initial": "",
  "solutions": {
   "robo": "for i in range(14):\n    avancer()\n    nettoyer()\n"
- }
+ },
+ "heures": [
+  6.0,
+  7.5
+ ]
 }

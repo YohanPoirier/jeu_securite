@@ -35,12 +35,12 @@
   ]
  },
  "clients": {
-  "nombre": 8,
+  "nombre": 10,
   "apparition": [
    4,
    12
   ],
-  "ecart": 28,
+  "ecart": 24,
   "periode": 3,
   "renverse": 0.7,
   "pause": 0.15,
@@ -67,5 +67,9 @@
  "code_initial": "",
  "solutions": {
   "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
- }
+ },
+ "heures": [
+  8.0,
+  20.0
+ ]
 }

@@ -63,6 +63,7 @@ var help_tab := "interface"
 var result_info: Dictionary = {}
 var title_label: Label
 var mec_gauge: Control
+var clock_label: Label
 var btn_run: Button
 var btn_stop: Button
 var speed_btn: Button
@@ -251,6 +252,15 @@ func _build_menu() -> void:
 	menu_btn.pressed.connect(func(): _show_modal("menu"))
 	th.add_child(menu_btn)
 	th.add_child(_spacer())
+	# horloge du magasin (l'heure avance au fil de la partie)
+	clock_label = Label.new()
+	clock_label.add_theme_font_size_override("font_size", 15)
+	clock_label.add_theme_color_override("font_color", Color(0.85, 0.87, 0.91))
+	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clock_label.tooltip_text = "Heure au magasin"
+	clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	clock_label.visible = false
+	th.add_child(clock_label)
 	# jauge de mécontentement des clients (magasin) : une case par client mécontent, jusqu'au seuil
 	mec_gauge = Control.new()
 	mec_gauge.custom_minimum_size = Vector2(330, 0)
@@ -284,6 +294,17 @@ func _build_menu() -> void:
 	out_badge_label.add_theme_font_size_override("font_size", 12)
 	out_badge.add_child(out_badge_label)
 	out_btn.add_child(out_badge)
+
+
+func _update_clock() -> void:
+	if world == null or not world.store:
+		clock_label.visible = false
+		return
+	clock_label.visible = true
+	var h: float = world.heure(maxf(0.0, float(world.tick_n - 1) + view.alpha))
+	var hh := int(floor(h))
+	var mm := int(floor((h - hh) * 60.0 / 5.0)) * 5  # par pas de 5 minutes
+	clock_label.text = "🕗 %d h %02d" % [hh, mm]
 
 
 func _draw_mec_gauge() -> void:
@@ -1215,6 +1236,7 @@ func _select_level(idx: int) -> void:
 	view.queue_redraw()
 	mec_gauge.visible = world.mec_max > 0
 	mec_gauge.queue_redraw()
+	_update_clock()
 	_show_modal("scenario")  # le scénario s'affiche au début du niveau
 
 
@@ -1386,6 +1408,7 @@ func _process(delta: float) -> void:
 	view.alpha = clampf(timer / interval, 0.0, 1.0) if running else 1.0
 	view.queue_redraw()
 	mec_gauge.queue_redraw()
+	_update_clock()
 
 
 ## Échappe les crochets pour que le texte ne soit pas pris pour du BBCode.

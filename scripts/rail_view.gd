@@ -152,6 +152,7 @@ func _layout() -> Dictionary:
 ## Magasin « plein écran » : la vue est cadrée sur l'intérieur du magasin (les murs font le cadre) ;
 ## on ne voit jamais l'extérieur. La case (x, y) du monde est en colonne ox + x, rangée oy + y.
 const STORE_FRAME := 0.25  # marge (en cases) autour de l'intérieur, pour l'épaisseur des murs
+const SIDEWALK_H := 1.35  # hauteur visible du trottoir sous le mur du bas (en cases)
 
 
 func _interior_bounds() -> Rect2i:
@@ -159,7 +160,7 @@ func _interior_bounds() -> Rect2i:
 	var r := Rect2i()
 	for p in world.cells:
 		var kind: String = world.cells[p]
-		if kind == "mur" or kind == "entree":
+		if kind == "mur" or kind == "entree" or kind == "trottoir":
 			continue
 		if first:
 			r = Rect2i(p, Vector2i.ONE)
@@ -174,12 +175,12 @@ func _store_layout() -> Dictionary:
 	var avail_w := size.x
 	var avail_h := size.y - inset_top - inset_bottom
 	var cw := float(b.size.x) + 2.0 * STORE_FRAME
-	var ch := float(b.size.y) + 2.0 * STORE_FRAME
+	var ch := float(b.size.y) + STORE_FRAME + SIDEWALK_H
 	var cell: float = minf(avail_w / cw, avail_h / ch) * zoom
 	return {
 		"cols": b.size.x, "rows": b.size.y, "cell": cell,
 		"x0": (avail_w - cell * b.size.x) / 2.0 + pan.x,
-		"y0": inset_top + (avail_h - cell * b.size.y) / 2.0 + pan.y,
+		"y0": inset_top + (avail_h - cell * ch) / 2.0 + cell * STORE_FRAME + pan.y,
 		"ox": -b.position.x, "oy": -b.position.y,
 	}
 
@@ -196,7 +197,7 @@ func _store_pan_limits(p: Vector2) -> Vector2:
 	var L: float = lay.x0 - m
 	var R: float = lay.x0 + lay.cols * cell + m
 	var T: float = lay.y0 - m
-	var B: float = lay.y0 + lay.rows * cell + m
+	var B: float = lay.y0 + lay.rows * cell + SIDEWALK_H * cell
 	var fl := inset_left
 	var fr := size.x - inset_right
 	var ft := inset_top
@@ -1146,6 +1147,96 @@ func _is_store() -> bool:
 	return world != null and world.store
 
 
+## ---- dehors : le trottoir devant le magasin, sa lumière selon l'heure, les passants ----
+
+## Couleur de la lumière du dehors à l'heure h (aube rosée, plein jour, soir doré, nuit bleutée).
+func _daylight(h: float) -> Color:
+	var keys := [[5.0, Color(0.30, 0.33, 0.52)], [6.5, Color(0.62, 0.56, 0.75)], [7.5, Color(1.0, 0.82, 0.78)],
+		[9.5, Color(1, 1, 1)], [16.5, Color(1, 1, 1)], [18.5, Color(1.0, 0.82, 0.58)], [20.0, Color(0.50, 0.50, 0.75)], [21.5, Color(0.30, 0.33, 0.52)]]
+	if h <= keys[0][0]:
+		return keys[0][1]
+	for i in range(1, keys.size()):
+		if h <= keys[i][0]:
+			var u: float = (h - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])
+			return (keys[i - 1][1] as Color).lerp(keys[i][1], u)
+	return keys[keys.size() - 1][1]
+
+
+func _hour_now() -> float:
+	return world.heure(maxf(0.0, _t_now()))
+
+
+func _lamps_on(h: float) -> bool:
+	return h < 7.2 or h > 18.8
+
+
+## Trottoir sous le mur du bas, sur toute la largeur, puis le bord de la route ; teinté par la lumière
+## du moment ; réverbères (allumés à l'aube et le soir) ; passants.
+func _draw_sidewalk(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var light := _daylight(_hour_now())
+	var y0: float = lay.y0 + lay.rows * cell
+	var band := Rect2(Vector2(0, y0), Vector2(size.x, SIDEWALK_H * cell + cell))
+	draw_rect(band, Color("#d3d0c8") * light)
+	# dalles
+	var x := fposmod(lay.x0, cell) - cell
+	while x < size.x:
+		draw_line(Vector2(x, y0), Vector2(x, y0 + cell * 1.05), Color("#bdb9af") * light, 1.0)
+		x += cell
+	draw_line(Vector2(0, y0 + cell * 0.55), Vector2(size.x, y0 + cell * 0.55), Color("#c6c2b9") * light, 1.0)
+	# bordure et route
+	draw_rect(Rect2(Vector2(0, y0 + cell * 1.05), Vector2(size.x, cell * 0.08)), Color("#e6e3dc") * light)
+	draw_rect(Rect2(Vector2(0, y0 + cell * 1.13), Vector2(size.x, cell)), Color("#45484e") * light)
+	# réverbères
+	var on := _lamps_on(_hour_now())
+	var c0: int = -lay.ox - 20
+	for c in range(c0, c0 + 60):
+		if posmod(c, 5) != 2:
+			continue
+		var px: float = lay.x0 + (lay.ox + c + 0.5) * cell
+		if px < -cell or px > size.x + cell or world.cells.get(Vector2i(c, world.sidewalk_y), "") == "entree" \
+				or world.cells.get(Vector2i(c - 1, world.sidewalk_y), "") == "entree" or world.cells.get(Vector2i(c + 1, world.sidewalk_y), "") == "entree":
+			continue
+		var base := Vector2(px, y0 + cell * 0.98)
+		if on:
+			draw_set_transform(base + Vector2(0, -cell * 0.05), 0.0, Vector2(1.0, 0.35))
+			draw_circle(Vector2.ZERO, cell * 0.75, Color(1.0, 0.9, 0.55, 0.22))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_rect(Rect2(base + Vector2(-1.5, -cell * 0.85), Vector2(3, cell * 0.85)), Color("#3a3f4b"))
+		draw_circle(base + Vector2(0, -cell * 0.88), cell * 0.07, Color("#fff3c4") if on else Color("#9aa2b0"))
+	# passants
+	for ps in world.passersby:
+		var t := _t_now() - float(ps.t0)
+		if t < 0.0:
+			continue
+		var xs: float = float(world.sidewalk_x.x - 3) if ps.dir > 0 else float(world.sidewalk_x.y + 3)
+		var px2: float = xs + float(ps.dir) * t / float(ps.per)
+		if px2 < world.sidewalk_x.x - 4 or px2 > world.sidewalk_x.y + 4:
+			continue
+		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) - 0.05), int(ps.dir), int(ps.look), false, true, light)
+	# clients sur le trottoir
+	for cl in world.clients:
+		if cl.state == "actif" and world.cells.get(_thief_cell(cl), "") == "trottoir":
+			pass  # dessinés avec les autres clients (au-dessus du trottoir)
+
+
+## Enseigne au-dessus de chaque entrée (sur le trottoir, contre le mur).
+func _draw_entrance_sign(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var font := ThemeDB.fallback_font
+	for p in world.cells:
+		if world.cells[p] != "entree":
+			continue
+		var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+		var fs := int(clampf(cell * 0.20, 9, 15))
+		var sign := Rect2(Vector2(rc.get_center().x - cell * 0.7, rc.position.y + cell * 0.10), Vector2(cell * 1.4, cell * 0.28))
+		_box(sign, Color("#2f6fd1"), 4, true, 1.0)
+		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
+		# reflet de la lumière du dehors sur la porte vitrée
+		var light := _daylight(_hour_now())
+		draw_rect(Rect2(Vector2(rc.position.x + cell * 0.05, rc.position.y - cell * 0.06), Vector2(cell * 0.9, cell * 0.12)), Color(light, 0.35))
+
+
 ## Contour d'un rectangle arrondi (polygone), utilisable aussi dans un repère mis à l'échelle.
 func _rr_pts(r: Rect2, radius: float) -> PackedVector2Array:
 	var rad := minf(radius, minf(r.size.x, r.size.y) * 0.45)
@@ -1217,6 +1308,7 @@ func _draw_store(lay: Dictionary) -> void:
 	var k := cell / float(TZ)
 	var o := Vector2(lay.x0, lay.y0)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#1f232b"))  # hors du magasin : on ne voit rien
+	_draw_sidewalk(lay)
 	# sol du magasin : seulement à l'intérieur des murs
 	draw_set_transform(o, 0.0, Vector2(k, k))
 	for p in world.cells:
@@ -1249,12 +1341,13 @@ func _draw_store(lay: Dictionary) -> void:
 						_draw_cashier(rc, int(cs.look))
 				_draw_checkout(rc, p)
 	_draw_store_shell(lay)
+	_draw_entrance_sign(lay)
 
 
 ## Case à l'intérieur du magasin (sol ou meuble) : ni mur, ni entrée, ni dehors.
 func _interior(p: Vector2i) -> bool:
 	var kind: String = world.cells.get(p, "")
-	return kind != "" and kind != "mur" and kind != "entree"
+	return kind != "" and kind != "mur" and kind != "entree" and kind != "trottoir"
 
 
 ## Rectangle (en cases de la grille) qui englobe l'intérieur du magasin.
@@ -2108,19 +2201,30 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 
 
 ## Client vu de profil, avec ou sans caddie ; une bulle fâchée quand il vient de marcher dans une tache.
+func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool, moving: bool, tint: Color) -> void:
+	var fake := {"state": "decor", "x": 0, "ry": 0, "face": face, "cart": cart, "look": look, "fache_until": 0,
+		"wt": Vector2i.ZERO, "wf": Vector2i.ZERO, "pwt": Vector2i.ZERO, "pwf": Vector2i.ZERO, "ws": 0, "_vp": vp, "_moving": moving}
+	modulate_person = tint
+	_draw_client(lay, fake)
+	modulate_person = Color.WHITE
+
+
+var modulate_person := Color.WHITE
+
+
 func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var u: float = lay.cell
-	var vp := _thief_visual(cl)
+	var vp: Vector2 = cl["_vp"] if cl.has("_vp") else _thief_visual(cl)
 	var c := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y + 0.5) * u)
 	var face: float = float(cl.face)
 	var feet := c + Vector2(-face * u * 0.15 if cl.cart else 0.0, u * 0.36)
-	var moving: bool = cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws))
+	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
 	var b := -absf(sin(_t_now() * PI * 1.0)) * u * 0.03 if moving else 0.0
 	var h: int = cl.look
-	var shirt: Color = SHIRTS[h % SHIRTS.size()]
-	var hair: Color = HAIRS[(h / 6) % HAIRS.size()]
-	var skin: Color = SKINS[(h / 30) % SKINS.size()]
-	var pants := Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")
+	var shirt: Color = SHIRTS[h % SHIRTS.size()] * modulate_person
+	var hair: Color = HAIRS[(h / 6) % HAIRS.size()] * modulate_person
+	var skin: Color = SKINS[(h / 30) % SKINS.size()] * modulate_person
+	var pants: Color = (Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")) * modulate_person
 	draw_set_transform(feet + Vector2(face * u * 0.12, 0), 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, u * (0.40 if cl.cart else 0.2), Color(0, 0, 0, 0.22))
 	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))

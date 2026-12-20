@@ -62,8 +62,11 @@ var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
 var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
 var stains_cleaned := 0
 var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
+var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, look, cart}
+var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
+var sidewalk_x := Vector2i.ZERO  # première et dernière case du trottoir
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
-const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree"]  # les clients passent aussi les bandes jaunes
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
@@ -182,6 +185,23 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 ## renverser quelque chose en route), "pause" (probabilité de s'arrêter un instant devant un rayon)}
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
+	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
+	# (il occupe la rangée du mur du bas, où se trouve l'entrée ; le mur reste dessiné au bord de l'intérieur)
+	for c in cells.keys():
+		if cells[c] == "entree":
+			sidewalk_y = c.y
+	sidewalk_x = Vector2i(bounds.position.x - 5, bounds.end.x + 4)
+	for x in range(sidewalk_x.x, sidewalk_x.y + 1):
+		if cells.get(Vector2i(x, sidewalk_y), "") != "entree":
+			cells[Vector2i(x, sidewalk_y)] = "trottoir"
+	_compute_bounds()
+	# passants (décor, tirés à part pour ne pas changer le reste)
+	var prng := RandomNumberGenerator.new()
+	prng.seed = seed_used * 7 + 3
+	var duree_p := int(level.get("duree", 60))
+	for _k in int(level.get("passants", maxi(2, duree_p / 25))):
+		passersby.append({"t0": prng.randf_range(-20.0, float(duree_p)), "dir": 1 if prng.randf() < 0.5 else -1,
+			"per": prng.randf_range(2.0, 3.5), "look": prng.randi_range(0, 99), "cart": false})
 	var tcfg: Dictionary = level.get("taches", {})
 	for c in tcfg.get("cases", []):
 		var p := Vector2i(int(c[0]), int(c[1]))
@@ -249,7 +269,10 @@ func _init_store() -> void:
 			e0 = e1
 			e1 = tmp
 		var door: Vector2i = doors_in[rng.randi_range(0, doors_in.size() - 1)]
-		var path := _client_path(door, e0) + _client_path(e0, e1)
+		var go_left := rng.randf() < 0.5
+		var s_in := Vector2i(sidewalk_x.x if go_left else sidewalk_x.y, sidewalk_y)  # il arrive par le trottoir…
+		var s_out := Vector2i(sidewalk_x.y if go_left else sidewalk_x.x, sidewalk_y)  # … et repart de l'autre côté
+		var path := _client_path(s_in, door) + _client_path(door, e0) + _client_path(e0, e1)
 		var pay_at := -1
 		if not pay_cells.is_empty():
 			var pc: Vector2i = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
@@ -258,6 +281,8 @@ func _init_store() -> void:
 			path += _client_path(pc, door)
 		else:
 			path += _client_path(e1, door)
+		path += _client_path(door, s_out)
+		door = s_in
 		# ce qu'il renverse tombe dans la zone du robot (sinon le robot n'y pourrait rien)
 		var spots: Array = []
 		for k in range(1, path.size() - 1):
@@ -769,6 +794,16 @@ func _end_store() -> void:
 	elif duree > 0 and tick_n >= duree:
 		status = "victoire"
 		message = "La journée est finie : les clients sont contents !" if mecontentement == 0 else "La journée est finie : %d client(s) mécontent(s), c'est acceptable." % mecontentement
+
+
+## Heure affichée (en heures, par exemple 8.25 = 8 h 15) au temps t (en ticks), d'après « heures » : [début, fin]
+## répartis sur la durée du niveau.
+func heure(t: float) -> float:
+	var h: Array = level.get("heures", [8.0, 20.0])
+	var d := float(level.get("duree", 0))
+	if d <= 0.0:
+		return float(h[0])
+	return lerpf(float(h[0]), float(h[1]), clampf(t / d, 0.0, 1.0))
 
 
 func tick() -> void:

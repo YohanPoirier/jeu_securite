@@ -59,5 +59,9 @@
  "code_initial": "",
  "solutions": {
   "robo": "for i in range(9):\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
- }
+ },
+ "heures": [
+  6.0,
+  7.5
+ ]
 }

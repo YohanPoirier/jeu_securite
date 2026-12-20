@@ -69,5 +69,9 @@
  "code_initial": "",
  "solutions": {
   "robo": "avancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\n"
- }
+ },
+ "heures": [
+  6.0,
+  7.5
+ ]
 }
