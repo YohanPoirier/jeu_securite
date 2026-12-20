@@ -6,8 +6,8 @@ func _init() -> void:
 	root.add_child(main)
 	await process_frame
 	var fails := 0
-	var L1 := _idx(main, "niveau_01")
-	var L2 := _idx(main, "niveau_02")
+	var L1 := _idx(main, "tuto_5")
+	var L2 := _idx(main, "tuto_7")
 	for i in main.levels.size():
 		if main.levels[i].get("debug", false):
 			continue
@@ -51,7 +51,7 @@ func _init() -> void:
 	main.attacks.clear()
 	main._select_level(L2)
 	main._close_modal()
-	main.editors["garde"].text = main.levels[L2].solutions["garde"]
+	main.editors["robo"].text = main.levels[L2].solutions["robo"]
 	var traces: Array = []
 	for r in 2:
 		if r == 1:
@@ -62,7 +62,7 @@ func _init() -> void:
 		while main.running and g < 2000:
 			main._process(0.1)
 			g += 1
-		traces.append([w1.length, w1.tick_n, w1.status, w1.intruders.map(func(it): return it.side)])
+		traces.append([w1.tick_n, w1.status, w1.mecontentement, w1.clients.map(func(cl): return cl.spawn)])
 	print("rejeu identique : ", traces[0] == traces[1], " ", traces[0])
 	if traces[0] != traces[1]:
 		fails += 1
@@ -73,7 +73,7 @@ func _init() -> void:
 	main.unlocked = L2 + 1
 	main._select_level(L2)
 	main._close_modal()
-	main.editors["garde"].text = main.levels[L2].solutions["garde"]
+	main.editors["robo"].text = main.levels[L2].solutions["robo"]
 	main._on_run()
 	main._on_attack_chosen(1)
 	main.attack_choice = 0
@@ -114,7 +114,7 @@ func _init() -> void:
 	main._select_level(0)
 	main._close_modal()
 	main._close_editor()
-	main.editors["garde"].text = "x = 1\nwhile True:\n    avancer()\n"
+	main.editors["robo"].text = "x = 1\nfor i in range(3):\n    avancer()\n"
 	main._on_run()
 	print("éditeur ouvert après erreur : ", main.editor_panel.visible, " (attendu : false)")
 	print("console : ", main.console.get_parsed_text().strip_edges().split("\n")[-1])
@@ -127,7 +127,7 @@ func _init() -> void:
 	# print : n'ouvre pas les sorties, seule la pastille compte
 	main._select_level(L1)
 	main._close_modal()
-	main.editors["garde"].text = "while True:\n    print(1)\n    avancer()\n"
+	main.editors["robo"].text = "while True:\n    print(1)\n    avancer()\n"
 	main._on_run()
 	for i in 5:
 		main._process(0.2)

@@ -22,6 +22,7 @@ const PyOps = preload("res://scripts/pyops.gd")
 const API_ARITY := {
 	"avancer": 0, "tourner": 1, "attendre": 1,
 	"regarder": 0, "assommer": 0,
+	"nettoyer": 0, "sol": 0,
 }
 
 const API_DOC := {
@@ -30,6 +31,12 @@ const API_DOC := {
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder() : décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
+	"nettoyer": "nettoyer() : nettoie la case sous le robot (1 tick). Attention : si elle est déjà propre, ton robot tombe en panne !",
+	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
+}
+## Dans le magasin, regarder() voit les clients plutôt que les voleurs.
+const API_DOC_MAGASIN := {
+	"regarder": "regarder() : décrit la case devant toi : \"mur\", \"client\" ou \"rien\" (instantané)",
 }
 
 var level: Dictionary
@@ -49,6 +56,15 @@ var lock_ticks := 20  # durée du crochetage d'une porte (ticks)
 var shelves: Array = []  # cases des étagères, dans un ordre fixe
 var windows: Array = []  # {pos, out (vers l'extérieur), state : ferme | force, forced : déjà forcée}
 var bounds := Rect2i()  # rectangle qui contient toutes les cases de l'entrepôt
+# ---- le magasin (niveaux "theme": "magasin") ----
+var store := false
+var stains: Dictionary = {}  # taches au sol : case -> sorte (lait, jus, soda, confiture, boue)
+var clients: Array = []  # clients qui traversent le magasin
+var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
+var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
+var stains_cleaned := 0
+const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
@@ -63,7 +79,10 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 	level = p_level
 	seed_used = p_seed
 	rng.seed = p_seed
-	if level.has("plan"):
+	if level.has("plans"):  # plusieurs plans possibles : un tiré au hasard à chaque essai (même programme partout)
+		var plans: Array = level.plans
+		_build_from_plan(plans[rng.randi_range(0, plans.size() - 1)])
+	elif level.has("plan"):
 		_build_from_plan(level.plan)
 	else:
 		var l = level.get("longueur", 6)
@@ -77,6 +96,8 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 	var cfg: Dictionary = level.get("intrus", {})
 	var cnt = cfg.get("nombre", 1)
 	var n: int = rng.randi_range(int(cnt[0]), int(cnt[1])) if cnt is Array else int(cnt)
+	if windows.is_empty():  # pas de fenêtre (le magasin) : pas de voleur qui arrive du dehors
+		n = 0
 	var ap: Array = cfg.get("apparition", [2, 6])
 	var gap := int(cfg.get("ecart", 0))
 	var periode := int(cfg.get("periode", 3))
@@ -151,6 +172,148 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		vm.api = level.get("api", [])
 		rb.vm = vm
 		robots.append(rb)
+	store = level.get("theme", "") == "magasin"
+	if store:
+		_init_store()
+
+
+## Le magasin : taches de départ (dans le plan ou tirées au hasard au lancement) et clients.
+## "taches" : {"cases": [[x, y]…], "alea": [nombre, [x0, y0], [x1, y1]] (rectangle où les tirer)}
+## "clients" : {"nombre", "apparition": [min, max], "ecart", "periode", "renverse" (probabilité de
+## renverser quelque chose en route), "pause" (probabilité de s'arrêter un instant devant un rayon)}
+func _init_store() -> void:
+	mec_max = int(level.get("mecontentement_max", 0))
+	var tcfg: Dictionary = level.get("taches", {})
+	for c in tcfg.get("cases", []):
+		var p := Vector2i(int(c[0]), int(c[1]))
+		stains[p] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]
+	if tcfg.has("alea"):
+		var a: Array = tcfg["alea"]  # [nombre, coin, coin] ou [nombre] : n'importe où sur le sol
+		var pool: Array = []
+		var occupied := {}
+		for rb in robots:
+			occupied[Vector2i(rb.pos, rb.ry)] = true
+		var r0 := bounds.position
+		var r1 := bounds.end - Vector2i.ONE
+		if a.size() >= 3:
+			r0 = Vector2i(int(a[1][0]), int(a[1][1]))
+			r1 = Vector2i(int(a[2][0]), int(a[2][1]))
+		for x in range(r0.x, r1.x + 1):
+			for y in range(r0.y, r1.y + 1):
+				var p := Vector2i(x, y)
+				if walkable(x, y) and not stains.has(p) and not occupied.has(p):
+					pool.append(p)
+		var picks: Array = []
+		for _k in mini(int(a[0]), pool.size()):
+			picks.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+		if not level.get("apercu", false):  # aperçu avant le lancement : le sol a l'air propre
+			for p in picks:
+				stains[p] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]
+	var ccfg: Dictionary = level.get("clients", {})
+	var n := int(ccfg.get("nombre", 0))
+	var ends: Array = []
+	for c in cells:
+		if cells[c] == "limite":
+			ends.append(c)
+	ends.sort()
+	if ends.size() < 2:
+		n = 0
+	var ap: Array = ccfg.get("apparition", [2, 10])
+	var gap := int(ccfg.get("ecart", 15))
+	for i in n:
+		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + i * gap
+		var a_i := rng.randi_range(0, ends.size() - 1)
+		var b_i := (a_i + 1 + rng.randi_range(0, ends.size() - 2)) % ends.size()
+		var from: Vector2i = ends[a_i]
+		var to: Vector2i = ends[b_i]
+		var path := _client_path(from, to)
+		var spill := -1
+		if rng.randf() < float(ccfg.get("renverse", 0.0)) and path.size() > 2:
+			spill = rng.randi_range(1, path.size() - 2)
+		clients.append({
+			"spawn": spawn, "periode": int(ccfg.get("periode", 2)), "state": "attente", "phase": "marche",
+			"x": from.x, "ry": from.y, "pos": from.x, "face": 1 if to.x >= from.x else -1,
+			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)),
+			"until": 0, "wf": from, "wt": from, "ws": 0, "pwf": from, "pwt": from, "pws": 0,
+			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
+		})
+
+
+## Chemin d'un client (sans la case de départ), sur les cases où marchent les clients.
+func _client_path(from: Vector2i, to: Vector2i) -> Array:
+	var dist := {from: 0}
+	var prev := {}
+	var queue: Array = [from]
+	var head := 0
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		if c == to:
+			break
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nb: Vector2i = c + d
+			if not dist.has(nb) and CLIENT_WALK.has(cells.get(nb, "")):
+				dist[nb] = dist[c] + 1
+				prev[nb] = c
+				queue.append(nb)
+	var out: Array = []
+	var cur := to
+	while prev.has(cur):
+		out.push_front(cur)
+		cur = prev[cur]
+	return out
+
+
+## Un tick de clients : ils avancent case par case ; un client qui pose le pied sur une case sale
+## (à mi-chemin de son pas) se fâche, une fois par case. Il peut aussi renverser quelque chose.
+func _tick_clients() -> void:
+	for cl in clients:
+		if cl.state == "attente" and tick_n >= cl.spawn:
+			cl.state = "actif"
+			cl.ws = tick_n
+			cl.pws = tick_n
+			_client_next(cl)
+		elif cl.state == "actif" and tick_n >= cl.until:
+			_client_arrive(cl)
+		if cl.state == "actif" and cl.wt != Vector2i(cl.x, cl.ry) and 2 * (tick_n - cl.ws) >= int(cl.until - cl.ws):
+			cl.x = cl.wt.x
+			cl.ry = cl.wt.y
+			cl.pos = cl.x
+			_client_step_on(cl)
+
+
+func _client_step_on(cl: Dictionary) -> void:
+	var here := Vector2i(cl.x, cl.ry)
+	if stains.has(here) and not cl.salis.has(here):
+		cl.salis[here] = true
+		mecontentement += 1
+		cl.fache_until = tick_n + 8
+
+
+func _client_arrive(cl: Dictionary) -> void:
+	if cl.wt != Vector2i(cl.x, cl.ry):
+		cl.x = cl.wt.x
+		cl.ry = cl.wt.y
+		cl.pos = cl.x
+		_client_step_on(cl)
+	if cl.step == cl.spill and not stains.has(Vector2i(cl.x, cl.ry)):
+		stains[Vector2i(cl.x, cl.ry)] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]  # oups !
+		cl.salis[Vector2i(cl.x, cl.ry)] = true  # c'est lui qui l'a fait : il ne s'en plaint pas
+		cl.spill = -1
+	_client_next(cl)
+
+
+func _client_next(cl: Dictionary) -> void:
+	if cl.path.is_empty():
+		cl.state = "parti"
+		return
+	if cl.phase == "marche" and cl.step > 0 and rng.randf() < cl.pause_p:
+		cl.phase = "regarde"  # il s'arrête un instant devant le rayon
+		_pause(cl, rng.randi_range(2, 4))
+		return
+	cl.phase = "marche"
+	cl.step += 1
+	_walk(cl, cl.path.pop_front())
 
 
 # ---------- API fournie aux programmes ----------
@@ -183,6 +346,15 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			return {"value": null, "cost": args[0]}
 		"regarder":
 			return {"value": _look(rb), "cost": 0}
+		"nettoyer":
+			var here := Vector2i(rb.pos, rb.ry)
+			if not stains.has(here):
+				return PyOps.err("nettoyer() : le sol est déjà propre ici ! Vérifie d'abord avec sol().")
+			stains.erase(here)
+			stains_cleaned += 1
+			return {"value": null, "cost": 1}
+		"sol":
+			return {"value": "sale" if stains.has(Vector2i(rb.pos, rb.ry)) else "propre", "cost": 0}
 		"assommer":
 			var front := Vector2i(rb.pos + rb.dir.x, rb.ry + rb.dir.y)
 			var someone := false
@@ -244,9 +416,11 @@ func _build_straight() -> void:
 ## Grille dessinée en texte : une chaîne par rangée.
 ## #  mur        .  couloir     ,  sol d'une salle     _  seuil (passage)
 ## E  étagère    F  fenêtre     P  porte verrouillée (le voleur la crochète, puis elle reste ouverte)
+## Magasin : R rayon   G frigo   K caisse   s sol taché   L bande jaune (les clients passent, pas le robot)
 ## (espace) dehors
 func _build_from_plan(rows: Array) -> void:
-	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre", "P": "porte"}
+	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre", "P": "porte",
+		"R": "rayon", "G": "frigo", "K": "caisse", "L": "limite", "s": "couloir"}
 	length = 0
 	for y in rows.size():
 		var row: String = rows[y]
@@ -259,6 +433,8 @@ func _build_from_plan(rows: Array) -> void:
 					shelves.append(Vector2i(x, y))
 				if ch == "P":
 					doors[Vector2i(x, y)] = {"state": "fermee"}
+				if ch == "s":  # sol taché dès le départ
+					stains[Vector2i(x, y)] = STAIN_KINDS[(x * 7 + y * 3) % STAIN_KINDS.size()]
 	for y in rows.size():
 		for x in String(rows[y]).length():
 			if String(rows[y])[x] == "F":
@@ -389,6 +565,11 @@ func _look(rb: Dictionary) -> String:
 	for it in intruders:
 		if it.state == "actif" and it.x == cell.x and it.ry == cell.y:
 			return "voleur"
+	if store and not walkable(cell.x, cell.y):
+		return "mur"
+	for cl in clients:
+		if cl.state == "actif" and cl.x == cell.x and cl.ry == cell.y:
+			return "client"
 	if not walkable(cell.x, cell.y):
 		return "mur"
 	return "rien"
@@ -513,6 +694,26 @@ func _continue_out(it: Dictionary) -> void:
 	_walk(it, it.path.pop_front())
 
 
+## Fin de partie dans le magasin. "objectif" : "propre" (tout nettoyer) ou "tenir" (jusqu'à la fin
+## de la durée sans que le mécontentement atteigne le seuil).
+func _end_store() -> void:
+	if mec_max > 0 and mecontentement >= mec_max:
+		status = "defaite"
+		message = "Trop de clients mécontents : le patron n'est pas content !"
+		return
+	var duree := int(level.get("duree", 0))
+	if level.get("objectif", "propre") == "propre":
+		if stains.is_empty():
+			status = "victoire"
+			message = "Le sol est impeccable !"
+		elif duree > 0 and tick_n >= duree:
+			status = "defaite"
+			message = "Le temps est écoulé : il reste des taches."
+	elif duree > 0 and tick_n >= duree:
+		status = "victoire"
+		message = "La journée est finie : les clients sont contents !" if mecontentement == 0 else "La journée est finie : %d client(s) mécontent(s), c'est acceptable." % mecontentement
+
+
 func tick() -> void:
 	if status != "en_cours":
 		return
@@ -536,6 +737,10 @@ func tick() -> void:
 				status = "defaite"
 				message = "Ton robot est tombé en panne : regarde l'erreur dans les sorties."
 				return
+	if store:
+		_tick_clients()
+		_end_store()
+		return
 	var all_caught := true
 	for it in intruders:
 		it.px = it.x

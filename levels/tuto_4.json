@@ -1,39 +1,104 @@
 {
  "id": "tuto_4",
- "etiquette": "Tuto 4/6",
+ "etiquette": "Tuto 4/7",
  "titre": "La boucle for",
- "enonce": "Le voleur est à 14 cases ! Impossible d'écrire 14 fois avancer() : la mémoire du robot ne le permet pas. Une boucle for répète un bloc de lignes : « for i in range(5): » répète 5 fois les lignes décalées en dessous (n'oublie pas l'indentation).",
- "longueur": 16,
- "salles": 1,
+ "enonce": "Une allée encore plus longue, et un robot qui n'a presque plus de mémoire : impossible de tout écrire ligne par ligne.\n\nPython sait répéter un bloc d'instructions :\n\nfor i in range(3):\n    avancer()\n\nrépète 3 fois les lignes décalées vers la droite.",
+ "theme": "magasin",
  "reflexion": 200,
- "duree": 30,
  "panne_defaite": true,
- "intrus": {
-  "nombre": 0,
-  "fixes": [
-   15
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    1,
+    2
+   ],
+   "orientation": "est"
+  }
+ ],
+ "plan": [
+  "#################",
+  "#RRRRRRRRRRRRRRR#",
+  "#...............#",
+  "#################",
+  "#################"
+ ],
+ "taches": {
+  "cases": [
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    2
+   ],
+   [
+    4,
+    2
+   ],
+   [
+    5,
+    2
+   ],
+   [
+    6,
+    2
+   ],
+   [
+    7,
+    2
+   ],
+   [
+    8,
+    2
+   ],
+   [
+    9,
+    2
+   ],
+   [
+    10,
+    2
+   ],
+   [
+    11,
+    2
+   ],
+   [
+    12,
+    2
+   ],
+   [
+    13,
+    2
+   ],
+   [
+    14,
+    2
+   ],
+   [
+    15,
+    2
+   ]
   ]
  },
- "syntaxe": [
-  "boucle_for"
- ],
  "api": [
   "avancer",
-  "assommer"
+  "nettoyer"
+ ],
+ "syntaxe": [
+  "boucle_for"
  ],
  "builtins": [
   "range"
  ],
- "code_initial": "# for i in range(5):\n#     avancer()      <- ce bloc est répété 5 fois\n",
- "robots": [
-  {
-   "id": "garde",
-   "nom": "Garde",
-   "depart": 0
-  }
- ],
+ "duree": 50,
+ "objectif": "propre",
+ "memoire": 70,
+ "code_initial": "",
  "solutions": {
-  "garde": "for i in range(14):\n    avancer()\nassommer()\n"
- },
- "memoire": 70
+  "robo": "for i in range(14):\n    avancer()\n    nettoyer()\n"
+ }
 }

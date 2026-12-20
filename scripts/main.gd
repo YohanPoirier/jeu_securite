@@ -17,7 +17,7 @@ const TOP_H := 40
 const BOTTOM_H := 64
 const SPEEDS := [["Lent (2 s par tick)", 0.5, "×0,5"], ["Normal (1 s par tick)", 1.0, "×1"], ["Rapide (0,5 s par tick)", 2.0, "×2"], ["Flash (0,1 s par tick)", 10.0, "×10"]]
 const GREEN := Color(0.16, 0.50, 0.28)
-const ATTACK_TIP := "Attaque à lancer : une nouvelle, ou une ancienne à rejouer pour déboguer"
+const ATTACK_TIP := "Journée à lancer : une nouvelle, ou une ancienne à rejouer pour déboguer"
 const ERROR_LINE := Color(0.9, 0.25, 0.25, 0.30)
 const REPLAY_COLOR := Color(1.0, 0.82, 0.45)
 const EDITOR_W := 520  # largeurs par défaut, modifiables à la souris
@@ -62,6 +62,7 @@ var unlock_all := false
 var help_tab := "interface"
 var result_info: Dictionary = {}
 var title_label: Label
+var mec_gauge: Control
 var btn_run: Button
 var btn_stop: Button
 var speed_btn: Button
@@ -250,6 +251,14 @@ func _build_menu() -> void:
 	menu_btn.pressed.connect(func(): _show_modal("menu"))
 	th.add_child(menu_btn)
 	th.add_child(_spacer())
+	# jauge de mécontentement des clients (magasin) : une case par client mécontent, jusqu'au seuil
+	mec_gauge = Control.new()
+	mec_gauge.custom_minimum_size = Vector2(330, 0)
+	mec_gauge.mouse_filter = Control.MOUSE_FILTER_PASS
+	mec_gauge.tooltip_text = "Chaque client qui marche dans une tache est mécontent. Si la jauge est pleine, le patron arrête l'expérience."
+	mec_gauge.draw.connect(_draw_mec_gauge)
+	mec_gauge.visible = false
+	th.add_child(mec_gauge)
 	out_btn = Button.new()
 	out_btn.text = "▤ Sorties"
 	out_btn.tooltip_text = "Affiche ou masque les sorties des programmes (print et erreurs)"
@@ -275,6 +284,24 @@ func _build_menu() -> void:
 	out_badge_label.add_theme_font_size_override("font_size", 12)
 	out_badge.add_child(out_badge_label)
 	out_btn.add_child(out_badge)
+
+
+func _draw_mec_gauge() -> void:
+	if world == null or world.mec_max <= 0:
+		return
+	var font := ThemeDB.fallback_font
+	var h := mec_gauge.size.y
+	var n: int = world.mec_max
+	var m: int = world.mecontentement
+	mec_gauge.draw_string(font, Vector2(0, h / 2.0 + 5), "Mécontentement", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.85, 0.87, 0.91))
+	var bw := minf(19.0, 160.0 / float(n))
+	var x0 := 122.0
+	for k in n:
+		var r := Rect2(x0 + k * bw, h / 2.0 - 8, bw - 4, 16)
+		mec_gauge.draw_rect(r, Color(0.90, 0.33, 0.29) if k < m else Color(0.17, 0.19, 0.24))
+		mec_gauge.draw_rect(r, Color(0.23, 0.25, 0.31), false, 1.0)
+	mec_gauge.draw_string(font, Vector2(x0 + n * bw + 6, h / 2.0 + 5), "%d/%d" % [m, n], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		Color(1.0, 0.54, 0.50) if m > 0 else Color(0.85, 0.87, 0.91))
 
 
 ## Donne à un bouton un fond plein de couleur, à angles arrondis.
@@ -464,23 +491,23 @@ func _level_attacks() -> Array:
 func _rebuild_attack_menu() -> void:
 	var pm := attack_menu
 	pm.clear()
-	pm.add_radio_check_item("Nouvelle attaque", 0)
+	pm.add_radio_check_item("Nouvelle journée", 0)
 	var n := _level_attacks().size() if not levels.is_empty() else 0
 	if n > 0:
-		pm.add_separator("Anciennes attaques")
+		pm.add_separator("Journées déjà jouées")
 	for k in n:
-		pm.add_radio_check_item("Attaque %d" % (k + 1), k + 1)
+		pm.add_radio_check_item("Journée %d" % (k + 1), k + 1)
 	for i in pm.item_count:
 		if not pm.is_item_separator(i):
 			pm.set_item_checked(i, pm.get_item_id(i) == attack_choice + 1)
 	var replay := attack_choice >= 0
-	attack_btn.text = ("Attaque %d  ▾" % (attack_choice + 1)) if replay else "Nouvelle attaque  ▾"
+	attack_btn.text = ("Journée %d  ▾" % (attack_choice + 1)) if replay else "Nouvelle journée  ▾"
 	replay_btn.visible = replay  # avertissement orange en rejeu
 	attack_btn.tooltip_text = _replay_msg(attack_choice + 1) if replay else ATTACK_TIP
 
 
 func _replay_msg(n: int) -> String:
-	return "Rejeu de l'attaque %d : simple essai pour déboguer, cette partie ne valide pas le niveau." % n
+	return "Rejeu de la journée %d : simple essai pour déboguer, cette partie ne valide pas le niveau." % n
 
 
 func _on_attack_chosen(id: int) -> void:
@@ -634,7 +661,7 @@ func _refresh_toolbox() -> void:
 	box.add_child(col)
 	var items: Array = []  # [code à insérer, nom affiché, description]
 	for f in lv.get("api", []):
-		var doc: String = World.API_DOC[f]
+		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
 		var args := "1" if World.API_ARITY[f] == 1 else ""
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
@@ -762,7 +789,7 @@ func _build_replay_bubble() -> void:
 	replay_title = _label("")
 	replay_title.add_theme_font_size_override("font_size", 19)
 	head.add_child(replay_title)
-	replay_text = _label("Cette partie sert uniquement à déboguer : le niveau ne sera pas validé, même si ton robot gagne.\n\nPour jouer une attaque pour de vrai, choisis « Nouvelle attaque ».")
+	replay_text = _label("Cette partie sert uniquement à déboguer : le niveau ne sera pas validé, même si ton robot gagne.\n\nPour jouer une journée pour de vrai, choisis « Nouvelle journée ».")
 	replay_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	replay_text.custom_minimum_size = Vector2(360, 0)
 	replay_text.add_theme_font_size_override("font_size", 16)
@@ -771,7 +798,7 @@ func _build_replay_bubble() -> void:
 
 
 func _show_replay_bubble() -> void:
-	replay_title.text = "Rejeu de l'attaque %d" % (attack_choice + 1)
+	replay_title.text = "Rejeu de la journée %d" % (attack_choice + 1)
 	replay_bubble.reset_size()
 	var top_left := Vector2i(replay_btn.get_screen_transform() * Vector2.ZERO)
 	replay_bubble.popup(Rect2i(Vector2i(top_left.x, top_left.y - 220), Vector2i(400, 10)))
@@ -1111,7 +1138,7 @@ func _help_text(tab: String) -> String:
 		"interface":
 			t += "[b]L'entrepôt[/b]\nTon robot circule dans le couloir. Des voleurs forcent une fenêtre, volent un objet dans une salle puis essaient de ressortir avec : il doit les arrêter avant qu'ils ne sortent.\n\n"
 			t += "[b]Programmer un robot[/b]\nClique sur un robot : son éditeur s'ouvre à gauche. Chaque robot a son propre programme. la petite boîte à outils déplie un rappel des fonctions du robot (un clic sur l'une d'elles l'insère dans ton code), ↻ remet le code de départ (après confirmation), ✕ ferme l'éditeur.\n\n"
-			t += "[b]Lancer[/b]\n▶ Lancer démarre l'attaque. La petite flèche ▲ permet de choisir une nouvelle attaque, ou de rejouer une ancienne (Attaque 1, 2, 3…) pour déboguer : un rejeu ne valide pas le niveau. ■ Arrêter interrompt la simulation.\n\n"
+			t += "[b]Lancer[/b]\n▶ Lancer démarre la journée. La petite flèche ▲ permet de choisir une nouvelle journée, ou de rejouer une ancienne (Journée 1, 2, 3…) pour déboguer : un rejeu ne valide pas le niveau. ■ Arrêter interrompt la simulation.\n\n"
 			t += "[b]Vitesse[/b]\nLe bouton compteur règle la vitesse. La simulation est en pause tant qu'on n'a pas choisi.\n\n"
 			t += "[b]Réflexion[/b]\nSi le programme calcule trop longtemps avant d'agir, le robot perd son tour : une bulle de pensée s'affiche au-dessus de lui.\n\n"
 			t += "[b]Sorties[/b]\nLa fenêtre de droite affiche les print et les erreurs, toujours avec le nom du robot concerné.\n\n"
@@ -1133,7 +1160,7 @@ func _help_text(tab: String) -> String:
 		"robot":
 			t += "[b]Fonctions du robot (ce niveau)[/b]\n"
 			for f in api:
-				t += "• " + World.API_DOC[f] + "\n"
+				t += "• " + _api_doc(f) + "\n"
 			for b in lv.get("builtins", []):
 				if b == "print":
 					t += "• print(...) : affiche dans la fenêtre des sorties\n"
@@ -1186,6 +1213,8 @@ func _select_level(idx: int) -> void:
 	view.world = world
 	view.alpha = 1.0
 	view.queue_redraw()
+	mec_gauge.visible = world.mec_max > 0
+	mec_gauge.queue_redraw()
 	_show_modal("scenario")  # le scénario s'affiche au début du niveau
 
 
@@ -1199,6 +1228,13 @@ func _robot_name(id: String) -> String:
 
 
 ## L'entrepôt se centre dans l'espace laissé libre par l'éditeur et par les sorties.
+## Documentation d'une fonction du robot (dans le magasin, regarder() voit des clients).
+func _api_doc(f: String) -> String:
+	if String(levels[cur].get("theme", "")) == "magasin" and World.API_DOC_MAGASIN.has(f):
+		return World.API_DOC_MAGASIN[f]
+	return World.API_DOC.get(f, f + "()")
+
+
 func _update_view_insets() -> void:
 	view.inset_left = editor_w if editor_panel.visible else 0.0
 	view.inset_right = out_w if out_panel.visible else 0.0
@@ -1349,6 +1385,7 @@ func _process(delta: float) -> void:
 				_mark_line(rb.id, rb.vm.last_line)
 	view.alpha = clampf(timer / interval, 0.0, 1.0) if running else 1.0
 	view.queue_redraw()
+	mec_gauge.queue_redraw()
 
 
 ## Échappe les crochets pour que le texte ne soit pas pris pour du BBCode.

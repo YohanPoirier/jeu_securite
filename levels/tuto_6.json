@@ -1,45 +1,75 @@
 {
  "id": "tuto_6",
- "etiquette": "Tuto 6/6",
- "titre": "Veiller en continu",
- "enonce": "Tu gardes la fenêtre de l'entrepôt, tourné vers elle. Des voleurs vont arriver, à des moments imprévisibles : il faut surveiller sans arrêt. while True: répète indéfiniment le bloc qui suit. Assomme-les tous !",
- "longueur": 6,
- "salles": 1,
+ "etiquette": "Tuto 6/7",
+ "titre": "Une allée de longueur inconnue",
+ "enonce": "Le patron veut un seul programme pour toutes ses allées. Il le testera dans des allées de longueurs différentes : impossible de savoir à l'avance combien de pas faire.\n\nregarder() décrit la case devant le robot : \"mur\" au bout de l'allée. Une boucle while répète tant qu'une condition est vraie :\n\nwhile regarder() != \"mur\":\n    avancer()",
+ "theme": "magasin",
  "reflexion": 200,
- "duree": 0,
  "panne_defaite": true,
- "intrus": {
-  "nombre": 4,
-  "apparition": [
-   3,
-   40
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    1,
+    2
+   ],
+   "orientation": "est"
+  }
+ ],
+ "plans": [
+  [
+   "#######",
+   "#RRRRR#",
+   "#.....#",
+   "#######",
+   "#######"
   ],
-  "periode": 6,
-  "cote": 1,
-  "forcer": 4
+  [
+   "##########",
+   "#RRRRRRRR#",
+   "#........#",
+   "##########",
+   "##########"
+  ],
+  [
+   "#############",
+   "#RRRRRRRRRRR#",
+   "#...........#",
+   "#############",
+   "#############"
+  ],
+  [
+   "################",
+   "#RRRRRRRRRRRRRR#",
+   "#..............#",
+   "################",
+   "################"
+  ]
+ ],
+ "taches": {
+  "alea": [
+   3
+  ]
  },
+ "api": [
+  "avancer",
+  "nettoyer",
+  "sol",
+  "regarder"
+ ],
  "syntaxe": [
   "boucle_while",
   "conditions",
   "boucle_for"
  ],
- "api": [
-  "assommer",
-  "regarder"
- ],
  "builtins": [
   "range"
  ],
- "code_initial": "# while True:\n#     (ce bloc est répété sans fin)\n",
- "robots": [
-  {
-   "id": "garde",
-   "nom": "Garde",
-   "depart": 0,
-   "orientation": "ouest"
-  }
- ],
+ "duree": 60,
+ "objectif": "propre",
+ "code_initial": "",
  "solutions": {
-  "garde": "while True:\n    if regarder() == \"voleur\":\n        assommer()\n"
+  "robo": "while regarder() != \"mur\":\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
  }
 }

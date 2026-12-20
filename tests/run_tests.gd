@@ -179,7 +179,11 @@ func play(level: Dictionary, compiled: Dictionary, seed_value: int) -> World:
 
 
 func test_levels() -> void:
-	var index = JSON.parse_string(FileAccess.get_file_as_string("res://levels/index.json"))
+	var index: Array = JSON.parse_string(FileAccess.get_file_as_string("res://levels/index.json"))
+	# les anciens niveaux de l'entrepôt restent testés (le moteur les fait toujours tourner)
+	for i in range(1, 7):
+		index.append("entrepot/tuto_%d" % i)
+	index.append_array(["entrepot/niveau_01", "entrepot/niveau_02"])
 	for id in index:
 		var lv := load_level(id)
 		ok(not lv.is_empty(), "niveau/" + id + "/lisible")
@@ -227,7 +231,7 @@ func test_levels() -> void:
 
 ## Une erreur ne stoppe pas le jeu : le robot est hors service (HS) et n'arrête plus personne.
 func test_hs() -> void:
-	var lv := load_level("niveau_01")
+	var lv := load_level("entrepot/niveau_01")
 	# programme qui ne compile pas : code null = HS dès le départ, la partie se joue quand même
 	var w := play(lv, {"garde": null}, 5)
 	ok(w.robots[0].hs and w.status == "defaite", "hs/code null : robot HS, la partie va à son terme", w.status)
@@ -250,8 +254,8 @@ func test_hs() -> void:
 
 ## La réflexion est gratuite si elle est légère ; trop longue, elle compte comme une action.
 func test_reflexion() -> void:
-	var lv1 := load_level("niveau_01")
-	var lv3 := load_level("niveau_02")
+	var lv1 := load_level("entrepot/niveau_01")
+	var lv3 := load_level("entrepot/niveau_02")
 	lv3.syntaxe = lv3.syntaxe + ["variables", "arithmetique"]  # pour tester une boucle qui calcule
 	# une boucle infinie sans action ne bloque rien, dès le premier niveau (et avec variables ensuite)
 	for case in [[lv1, "while True:\n    pass\n"], [lv3, "i = 0\nwhile True:\n    i = i + 1\n"]]:
@@ -295,17 +299,17 @@ func test_tuto() -> void:
 	ok(I.chars_used("# commentaire\n\nassommer()  # fin\n") == 10, "tuto/chars commentaires et lignes vides ignorés", str(I.chars_used("# commentaire\n\nassommer()  # fin\n")))
 	ok(I.chars_used("x = \"#a\"\n") == 8, "tuto/chars # dans une chaîne compte", str(I.chars_used("x = \"#a\"\n")))
 	# tuto 3 : la solution « à la main » tient dans la mémoire
-	var t3 := load_level("tuto_3")
+	var t3 := load_level("entrepot/tuto_3")
 	ok(I.chars_used(t3.solutions.garde) <= int(t3.memoire), "tuto/3 solution dans la mémoire", str(I.chars_used(t3.solutions.garde)))
 	# tuto 4 : 14 fois avancer() ne tient pas, la boucle for tient
-	var t4 := load_level("tuto_4")
+	var t4 := load_level("entrepot/tuto_4")
 	var by_hand := "avancer()\n".repeat(14) + "assommer()\n"
 	ok(I.chars_used(by_hand) > int(t4.memoire), "tuto/4 à la main dépasse la mémoire", str(I.chars_used(by_hand)))
 	ok(I.chars_used(t4.solutions.garde) <= int(t4.memoire), "tuto/4 la boucle for tient", str(I.chars_used(t4.solutions.garde)))
 	var rej := I.compile(by_hand, t4.syntaxe, t4.api, t4.builtins)
 	ok(rej.ok, "tuto/4 syntaxe à la main acceptée par le jeu (la limite est celle de la mémoire)")
 	# tuto 5 : trois voleurs figés, à des endroits tirés au hasard ; un balayage aveugle tombe en panne
-	var t5 := load_level("tuto_5")
+	var t5 := load_level("entrepot/tuto_5")
 	var blind := compile_all(t5, {"garde": "for i in range(9):\n    avancer()\n    assommer()\n"})
 	var blind_wins := 0
 	var cells_seen := {}
@@ -321,7 +325,7 @@ func test_tuto() -> void:
 	var xs := w5.intruders.map(func(it): return it.x)
 	ok(xs.size() == 3 and xs.size() == {xs[0]: 1, xs[1]: 1, xs[2]: 1}.size(), "tuto/5 trois voleurs sur des cases différentes", str(xs))
 	# assommer dans le vide met le robot hors service
-	var lv := load_level("niveau_01")
+	var lv := load_level("entrepot/niveau_01")
 	var res := compile_all(lv, {"garde": "assommer()\n"})
 	var w := World.new(lv, res, 3)
 	w.tick()
@@ -351,7 +355,7 @@ func test_debug_couloirs() -> void:
 
 func test_plan() -> void:
 	# niveau dessiné en texte : le couloir en L
-	var lv := load_level("niveau_02")
+	var lv := load_level("entrepot/niveau_02")
 	var w := World.new(lv, {}, 1)
 	var outs := w.windows.map(func(x): return [x.pos, x.out])
 	ok(outs == [[Vector2i(6, 0), Vector2i(0, -1)], [Vector2i(0, 7), Vector2i(-1, 0)]], "plan/fenêtres et leur côté extérieur", str(outs))
@@ -372,9 +376,9 @@ func test_plan() -> void:
 				if (it.target.x >= 8) != expect_right:
 					rooms_ok = false
 	ok(rooms_ok, "plan/chaque voleur vole dans la réserve la plus proche de sa fenêtre")
-	ok(World.new(load_level("niveau_01"), {}, 1).windows.size() == 2, "plan/niveau 1 : deux fenêtres")
+	ok(World.new(load_level("entrepot/niveau_01"), {}, 1).windows.size() == 2, "plan/niveau 1 : deux fenêtres")
 	# portes : le voleur crochète pendant `crochetage` ticks, devant la porte ; ensuite elle reste ouverte
-	var lv1 := load_level("niveau_01")
+	var lv1 := load_level("entrepot/niveau_01")
 	var w3 := World.new(lv1, {}, 4)
 	var start := -1
 	var opened := -1
@@ -423,7 +427,7 @@ func test_mur() -> void:
 
 
 func test_noms_inconnus() -> void:
-	var lv := load_level("tuto_2")
+	var lv := load_level("entrepot/tuto_2")
 	var typo := compile_all(lv, {"garde": "avancer()\nassomer()\n"})
 	ok(not typo.is_empty(), "noms/la faute de frappe compile")
 	var w := World.new(lv, typo, 1)
@@ -433,7 +437,7 @@ func test_noms_inconnus() -> void:
 	ok(w.robots[0].hs and w.events.size() == 1 and w.events[0].line == 2 and String(w.events[0].msg).contains("assomer"),
 		"noms/erreur à la ligne fautive, au moment de l'exécution", str(w.events))
 	# une fonction d'un autre niveau (regarder n'est pas encore disponible au tuto 2)
-	var lv2 := load_level("tuto_2")
+	var lv2 := load_level("entrepot/tuto_2")
 	var early := compile_all(lv2, {"garde": "regarder()\n"})
 	var w2 := World.new(lv2, early, 1)
 	w2.tick()

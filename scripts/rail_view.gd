@@ -104,6 +104,7 @@ void fragment() {
 
 
 func _ready() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED  # sol du magasin : texture répétée
 	var sh := Shader.new()
 	sh.code = NIGHT_SHADER
 	_night = ColorRect.new()
@@ -419,10 +420,22 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var lay := _layout()
 	var lamps: Array = []
+	var slots := _slots()
+	var store := _is_store()
+	_night.visible = not store
+	_fg.modulate = Color.WHITE if store else Color(0.58, 0.60, 0.70)
+	if store:
+		_draw_store(lay)
+		var cls: Array = world.clients.filter(func(cl): return cl.state == "actif")
+		cls.sort_custom(func(a, b): return _thief_visual(a).y < _thief_visual(b).y)
+		for cl in cls:
+			_draw_client(lay, cl)
+		_fg.queue_redraw()
+		_hud.queue_redraw()
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), C_GRASS)
 	_draw_outside(lay, lamps)
 	_draw_warehouse(lay, font)
-	var slots := _slots()
 	if world != null:
 		for j in world.intruders.size():
 			if world.intruders[j].state != "attente":
@@ -439,7 +452,10 @@ func _draw_robots_fg() -> void:
 	var slots := _slots()
 	_ci = _fg
 	for i in world.robots.size():
-		_draw_robot(lay, world.robots[i], i == hover, _slot(slots, "r" + str(world.robots[i].id)))
+		if world.store:
+			_draw_cleaner(lay, world.robots[i], i == hover)
+		else:
+			_draw_robot(lay, world.robots[i], i == hover, _slot(slots, "r" + str(world.robots[i].id)))
 	_ci = self
 
 
@@ -502,6 +518,16 @@ func _draw_hud() -> void:
 		var broken: bool = rb.hs
 		if rb.vm.thinking and not broken:
 			_draw_thinking(Rect2(c + Vector2(cell * 0.10, -cell * (0.75 + 0.4 * sl.sc)), Vector2(cell * 0.9, cell * 0.9) * sl.sc))
+		var label := String(rb.nom) + (" (HS)" if broken else "")
+		if world.store:  # sol clair : étiquette sur fond sombre, au-dessus du robot
+			var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * 0.78)
+			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
+			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
+			if i == hover:
+				_hud.draw_string(font, Vector2(c.x - cell * 1.5, c.y + cell * 0.72), "clic : programmer",
+					HORIZONTAL_ALIGNMENT_CENTER, cell * 3.0, 13, Color(0.10, 0.11, 0.15))
+			continue
 		_hud.draw_string(font, Vector2(c.x - cell, c.y + cell * (0.40 + 0.22 * sl.sc)), String(rb.nom) + (" (HS)" if broken else ""),
 			HORIZONTAL_ALIGNMENT_CENTER, cell * 2.0, 13, Color(1.0, 0.55, 0.55) if broken else Color(1, 1, 1, 0.95))
 		if i == hover:
@@ -1015,3 +1041,530 @@ func _draw_thinking(r: Rect2) -> void:
 		get_tree().process_frame.connect(func():
 			_hud_anim = false
 			_hud.queue_redraw(), CONNECT_ONE_SHOT)
+
+
+# ---------- le magasin ----------
+
+const OUTL := Color(0.10, 0.11, 0.15)
+const PROD := [Color("#e85d4a"), Color("#f2b134"), Color("#4a90d9"), Color("#5cb85c"), Color("#9b59b6"),
+	Color("#f07c3e"), Color("#e9e2c8"), Color("#3fb6b0"), Color("#d94f8a"), Color("#7a5230")]
+const CONFETTI := [Color("#f4a6a0"), Color("#8fc9e8"), Color("#f6d27a"), Color("#9fd8b0"), Color("#c7b3e6"), Color("#f2b98a")]
+const STAIN_COL := {
+	"lait": [Color("#e9f1f8"), Color("#6fa6d6")], "jus": [Color("#f39a2b"), Color("#c96f12")],
+	"soda": [Color("#6b3a1f"), Color("#4a2412")], "boue": [Color("#7a5b3a"), Color("#5a4029")],
+	"confiture": [Color("#b3203a"), Color("#7d1426")],
+}
+const SHIRTS := [Color("#e85d4a"), Color("#3fb6b0"), Color("#9b59b6"), Color("#f2b134"), Color("#4a90d9"), Color("#5cb85c")]
+const HAIRS := [Color("#3a2a1d"), Color("#c9a46a"), Color("#1d1d1d"), Color("#7a3f1e"), Color("#dddddd")]
+const SKINS := [Color("#e7c3a0"), Color("#b07a55"), Color("#8d5a3b"), Color("#f0d0b0")]
+
+
+var _pill_sb: StyleBoxFlat = null
+
+
+func _pill() -> StyleBoxFlat:
+	if _pill_sb == null:
+		_pill_sb = StyleBoxFlat.new()
+		_pill_sb.bg_color = Color(0.05, 0.06, 0.09, 0.85)
+		_pill_sb.set_corner_radius_all(5)
+	return _pill_sb
+
+
+func _cv() -> CanvasItem:
+	return _ci if _ci != null else self
+
+
+func _is_store() -> bool:
+	return world != null and world.store
+
+
+## Contour d'un rectangle arrondi (polygone), utilisable aussi dans un repère mis à l'échelle.
+func _rr_pts(r: Rect2, radius: float) -> PackedVector2Array:
+	var rad := minf(radius, minf(r.size.x, r.size.y) * 0.45)
+	var pts := PackedVector2Array()
+	if rad <= 0.0:
+		return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var cs := [[Vector2(r.end.x - rad, r.position.y + rad), -PI / 2.0], [Vector2(r.end.x - rad, r.end.y - rad), 0.0],
+		[Vector2(r.position.x + rad, r.end.y - rad), PI / 2.0], [Vector2(r.position.x + rad, r.position.y + rad), PI]]
+	for cc in cs:
+		for k in 4:
+			var a: float = cc[1] + k * PI / 6.0
+			pts.append(cc[0] + Vector2(cos(a), sin(a)) * rad)
+	return pts
+
+
+## Rectangle arrondi plein, avec un contour sombre facultatif (épaisseur w, 0 = sans contour).
+func _box(r: Rect2, fill: Color, radius: float, outline := true, w := 1.0) -> void:
+	var ci: CanvasItem = _ci if _ci != null else self
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return
+	if r.size.x < 3.0 and r.size.y < 3.0 and radius > 1.0 and absf(r.size.x) > 0.5:  # minuscule (vue très dézoomée)
+		ci.draw_rect(r, fill)
+		return
+	var pts := _rr_pts(r, radius)
+	ci.draw_colored_polygon(pts, fill)
+	if outline and w > 0.0:
+		var loop := pts.duplicate()
+		loop.append(pts[0])
+		ci.draw_polyline(loop, OUTL, w)
+
+
+## Sol en terrazzo à confettis : une texture de 4 × 4 cases (64 pixels par case), fabriquée une fois.
+## Fond presque blanc, petits éclats pastel, joints des dalles discrets.
+const TZ := 64
+const TZ_N := 4
+var _tz_tex: Texture2D = null
+
+
+func _terrazzo() -> Texture2D:
+	if _tz_tex == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var W := TZ * TZ_N
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="%d" height="%d" fill="#f7f4ee"/>' % [W, W, W, W]
+		var pal := ["#f4a6a0", "#8fc9e8", "#f6d27a", "#9fd8b0", "#c7b3e6", "#f2b98a"]
+		for _k in int(W * W / 150):
+			var cx := rng.randf() * W
+			var cy := rng.randf() * W
+			var r := rng.randf_range(1.2, 3.2)
+			var a := rng.randf() * TAU
+			var pts := ""
+			for j in 3:
+				pts += "%.1f,%.1f " % [cx + r * cos(a + j * 2.1) * rng.randf_range(0.7, 1.3), cy + r * sin(a + j * 2.1) * rng.randf_range(0.7, 1.3)]
+			svg += '<polygon points="%s" fill="%s" opacity="0.9"/>' % [pts, pal[rng.randi_range(0, pal.size() - 1)]]
+		for i in TZ_N + 1:
+			svg += '<line x1="%d" y1="0" x2="%d" y2="%d" stroke="#e6dfd3" stroke-width="2"/>' % [i * TZ, i * TZ, W]
+			svg += '<line x1="0" y1="%d" x2="%d" y2="%d" stroke="#e6dfd3" stroke-width="2"/>' % [i * TZ, W, i * TZ]
+		svg += "</svg>"
+		var img := Image.new()
+		img.load_svg_from_string(svg)
+		img.generate_mipmaps()
+		_tz_tex = ImageTexture.create_from_image(img)
+	return _tz_tex
+
+
+func _draw_store(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var tex := _terrazzo()
+	var k := cell / float(TZ)
+	# le reste du magasin, autour de la zone du niveau : même sol, un peu plus sombre
+	var o := Vector2(lay.x0, lay.y0)
+	var span := float(TZ * TZ_N) * k
+	var start := o - Vector2(ceilf(o.x / span), ceilf(o.y / span)) * span
+	draw_set_transform(start, 0.0, Vector2(k, k))
+	draw_texture_rect(tex, Rect2(Vector2.ZERO, (size - start) / k + Vector2.ONE * TZ), true, Color(0.86, 0.85, 0.83))
+	draw_set_transform(o, 0.0, Vector2(k, k))
+	for p in world.cells:
+		var c: int = lay.ox + p.x
+		var r: int = lay.oy + p.y
+		draw_texture_rect_region(tex, Rect2(c * TZ, r * TZ, TZ, TZ), Rect2(posmod(c, TZ_N) * TZ, posmod(r, TZ_N) * TZ, TZ, TZ))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for p in world.cells:
+		var kind: String = world.cells[p]
+		var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+		if kind == "limite":
+			_draw_limit(rc, p)
+	for p in world.stains:
+		_draw_stain(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y), p, world.stains[p])
+	# meubles : de haut en bas, pour que les ombres retombent bien
+	var furn: Array = []
+	for p in world.cells:
+		if world.cells[p] in ["mur", "rayon", "frigo", "caisse"]:
+			furn.append(p)
+	furn.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for p in furn:
+		var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+		match world.cells[p]:
+			"mur":
+				if world.walkable(p.x, p.y - 1) or world.walkable(p.x, p.y + 1):
+					_draw_store_wall(rc, p)
+				elif _touches_walk(p):
+					_draw_endcap(rc, p)
+				else:  # mur jamais atteint (derrière un rayon) : le reste du magasin, plus sombre
+					draw_rect(rc, Color(0.0, 0.0, 0.0, 0.14))
+			"rayon":
+				_draw_rayon(rc, p)
+			"frigo":
+				_draw_fridge(rc, p)
+			"caisse":
+				_draw_checkout(rc, p)
+
+
+func _same(p: Vector2i, kind: String) -> bool:
+	return world.cells.get(p, "") == kind
+
+
+## Bande jaune au sol : le robot ne la franchit pas (regarder() y voit un mur), les clients si.
+func _draw_limit(rc: Rect2, p: Vector2i) -> void:
+	var across: bool = world.walkable(p.x - 1, p.y) or world.walkable(p.x + 1, p.y)
+	var s := rc.size.x
+	var band: Rect2
+	if across:
+		var side := -1.0 if world.walkable(p.x + 1, p.y) else 1.0  # bande côté allée
+		band = Rect2(rc.get_center().x + side * s * 0.32 - s * 0.07, rc.position.y, s * 0.14, s)
+	else:
+		var side2 := -1.0 if world.walkable(p.x, p.y + 1) else 1.0
+		band = Rect2(rc.position.x, rc.get_center().y + side2 * s * 0.32 - s * 0.07, s, s * 0.14)
+	draw_rect(band, Color("#ffd34d"))
+	var k := 0.0
+	var bwid := s * 0.14
+	while k + bwid <= s + 0.5:  # hachures
+		if across:
+			draw_line(band.position + Vector2(0, k), band.position + Vector2(band.size.x, k + band.size.x), Color(0.15, 0.15, 0.18, 0.8), 2.0)
+		else:
+			draw_line(band.position + Vector2(k, band.size.y), band.position + Vector2(k + band.size.y, 0), Color(0.15, 0.15, 0.18, 0.8), 2.0)
+		k += s * 0.16
+	draw_rect(band, Color(0.55, 0.45, 0.10), false, 1.0)
+
+
+func _touches_walk(p: Vector2i) -> bool:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if world.walkable(p.x + d.x, p.y + d.y):
+			return true
+	return false
+
+
+## Mur du magasin le long d'une allée (pas de produits de ce côté) : muret clair, bande bleue, plinthe.
+func _draw_store_wall(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	var x := rc.position.x
+	var y := rc.position.y
+	draw_rect(Rect2(x, y + s * 0.04, s, s * 0.92), Color("#d5dae3"))
+	draw_rect(Rect2(x, y + s * 0.04, s, s * 0.14), Color("#eef0f4"))
+	draw_rect(Rect2(x, y + s * 0.42, s, s * 0.12), Color("#2f6fd1"))
+	draw_rect(Rect2(x, y + s * 0.82, s, s * 0.14), Color("#9aa2b0"))
+	for yy in [s * 0.04, s * 0.18, s * 0.96]:
+		draw_line(Vector2(x, y + yy), Vector2(x + s, y + yy), OUTL, 1.2)
+	for d in [-1, 1]:
+		if not _same(p + Vector2i(d, 0), "mur") or not (world.walkable(p.x + d, p.y - 1) or world.walkable(p.x + d, p.y + 1)):
+			var xx := x if d < 0 else x + s
+			draw_line(Vector2(xx, y + s * 0.04), Vector2(xx, y + s * 0.96), OUTL, 1.4)
+
+
+## Bout d'allée fermé : une palette de cartons en promotion (le robot ne passe pas).
+func _draw_endcap(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	var x := rc.position.x
+	var y := rc.position.y
+	draw_rect(Rect2(x + s * 0.06, y + s * 0.86, s * 0.92, s * 0.10), Color(0, 0, 0, 0.18))
+	_box(Rect2(x + s * 0.06, y + s * 0.80, s * 0.88, s * 0.10), Color("#c8a26a"), 1, true, 1.0)  # palette
+	for k in 3:
+		draw_rect(Rect2(x + s * (0.12 + 0.29 * k), y + s * 0.86, s * 0.12, s * 0.04), Color("#7a5c33"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _hash(p.x + 7, p.y + 3)
+	var col: Color = PROD[rng.randi_range(0, PROD.size() - 1)]
+	for row in 3:
+		var n := 3 if row < 2 else 2
+		var bw := s * 0.86 / 3.0
+		var ox := x + s * 0.07 + (bw * 0.5 if row == 2 else 0.0)
+		for k in n:
+			var r := Rect2(ox + k * bw, y + s * (0.80 - 0.19 * (row + 1)), bw - 2, s * 0.19 - 2)
+			_box(r, Color("#d9b77e"), 1.5, true, 1.0)
+			draw_rect(Rect2(r.position.x + 2, r.position.y + r.size.y * 0.35, r.size.x - 4, r.size.y * 0.30), col)
+	# panneau PROMO
+	var sign := Rect2(x + s * 0.18, y + s * 0.04, s * 0.64, s * 0.17)
+	draw_line(Vector2(x + s * 0.5, sign.end.y), Vector2(x + s * 0.5, y + s * 0.24), OUTL, 1.5)
+	_box(sign, Color("#e23b3b"), 3, true, 1.0)
+	var font := ThemeDB.fallback_font
+	var fs := int(clampf(s * 0.13, 7, 14))
+	draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "PROMO", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
+
+
+## Cloison grise (bout d'allée, dos d'un autre rayon).
+func _draw_partition(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	draw_rect(Rect2(rc.position + Vector2(0, s * 0.10), Vector2(s, s * 0.90)), Color("#8a93a3"))
+	draw_rect(Rect2(rc.position + Vector2(0, s * 0.82), Vector2(s, s * 0.18)), Color("#6c7482"))
+	draw_rect(Rect2(rc.position, Vector2(s, s * 0.12)), Color("#c3c9d4"))
+	draw_line(rc.position + Vector2(0, s * 0.12), rc.position + Vector2(s, s * 0.12), OUTL, 1.0)
+	if not _same(p + Vector2i(-1, 0), "mur"):
+		draw_line(rc.position, rc.position + Vector2(0, s), OUTL, 1.2)
+	if not _same(p + Vector2i(1, 0), "mur"):
+		draw_line(rc.position + Vector2(s, 0), rc.end, OUTL, 1.2)
+
+
+## Petites marques qui évoquent un texte ou une étiquette sur un produit.
+func _labels(r: Rect2, col: Color, rng: RandomNumberGenerator) -> void:
+	if r.size.x < 4.0 or r.size.y < 6.0:
+		return
+	var light := col.get_luminance() > 0.55
+	var ink := Color("#3a3f4b") if light else Color.WHITE
+	if rng.randf() < 0.7:
+		var by := r.position.y + r.size.y * rng.randf_range(0.35, 0.55)
+		draw_rect(Rect2(r.position.x + r.size.x * 0.12, by, r.size.x * 0.76, r.size.y * 0.20), Color(Color("#2f6fd1") if light else Color.WHITE, 0.75))
+	var ly := r.position.y + r.size.y * 0.22
+	draw_line(Vector2(r.position.x + r.size.x * 0.2, ly), Vector2(r.position.x + r.size.x * rng.randf_range(0.5, 0.8), ly), Color(ink, 0.8), maxf(1.0, r.size.y * 0.05))
+
+
+## Rayon vu de face : dessus clair, fond, deux planches ; chaque produit repose sur sa planche.
+func _draw_rayon(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	var x := rc.position.x
+	var y := rc.position.y
+	var left_end := not _same(p + Vector2i(-1, 0), "rayon")
+	var right_end := not _same(p + Vector2i(1, 0), "rayon")
+	var x0 := x + (2.0 if left_end else 0.0)
+	var x1 := x + s - (2.0 if right_end else 0.0)
+	var w := x1 - x0
+	draw_rect(Rect2(x0 + 3, y + s * 0.90, w, s * 0.12), Color(0, 0, 0, 0.16))
+	var top := y + s * 0.03
+	var face_t := top + s * 0.12
+	var bot := y + s * 0.97
+	draw_rect(Rect2(x0, top, w, face_t - top), Color("#f3f4f7"))
+	draw_rect(Rect2(x0, face_t, w, bot - face_t), Color("#d4d8e0"))
+	draw_rect(Rect2(x0 + (3 if left_end else 0), face_t + 2, w - (3 if left_end else 0) - (3 if right_end else 0), bot - face_t - 4), Color("#c3c9d4"))
+	var usable := bot - s * 0.10 - face_t
+	var lev_h := usable / 2.0
+	var rng := RandomNumberGenerator.new()
+	for L in 2:
+		rng.seed = _hash(p.x * 5 + L, p.y * 11 + 7)
+		var shelf_y := face_t + (L + 1) * lev_h
+		var hmax := lev_h - s * 0.06
+		var cx := x0 + (4.0 if left_end else 1.0)
+		var xe := x1 - (4.0 if right_end else 1.0)
+		while cx < xe - s * 0.08:
+			var col: Color = PROD[rng.randi_range(0, PROD.size() - 1)]
+			var shape: String = ["box", "box", "tall", "jar", "can", "pack", "bottle", "small"][rng.randi_range(0, 7)]
+			var pw: float = s * {"box": 0.15, "tall": 0.11, "jar": 0.14, "can": 0.11, "pack": 0.28, "small": 0.09, "bottle": 0.10}[shape]
+			var ph: float = hmax * {"box": 0.9, "tall": 1.0, "jar": 0.62, "can": 0.55, "pack": 0.7, "small": 0.45, "bottle": 0.98}[shape]
+			var fam_w := minf(s * [0.55, 0.7, 0.9][rng.randi_range(0, 2)], xe - cx)
+			var n := int(fam_w / pw)
+			if n < 1:
+				pw = xe - cx
+				n = 1
+				if pw < s * 0.07:
+					break
+			for k in n:
+				var pr := Rect2(cx + k * pw + 0.6, shelf_y - ph, pw - 1.2, ph)
+				if shape == "bottle":
+					_box(Rect2(pr.position.x + pr.size.x * 0.3, pr.position.y, pr.size.x * 0.4, ph * 0.25), col, 1, true, 0.6)
+					_box(Rect2(pr.position.x, pr.position.y + ph * 0.22, pr.size.x, ph * 0.78), col, pr.size.x * 0.35, true, 0.6)
+					draw_rect(Rect2(pr.position.x + pr.size.x * 0.15, pr.position.y + ph * 0.45, pr.size.x * 0.7, ph * 0.22), Color(1, 1, 1, 0.75))
+				elif shape == "jar" or shape == "can":
+					_box(pr, col, 2.5, true, 0.6)
+					draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, ph * 0.18), Color("#d9dde3") if shape == "can" else Color("#e8e2d0"))
+					_labels(Rect2(pr.position.x, pr.position.y + ph * 0.25, pr.size.x, ph * 0.7), col, rng)
+				else:
+					_box(pr, col, 1.5, true, 0.6)
+					_labels(pr, col, rng)
+			cx += n * pw + 3.0
+		# planche et bandeau de prix jaune
+		draw_rect(Rect2(x0 + 1, shelf_y, w - 2, s * 0.035), Color("#eef0f4"))
+		var band := shelf_y + s * 0.035
+		draw_rect(Rect2(x0 + 1, band, w - 2, s * 0.045), Color("#ffd34d"))
+		var lx := x0 + s * 0.08
+		while lx < x1 - s * 0.18:
+			draw_rect(Rect2(lx, band + 0.5, s * 0.15, s * 0.035), Color.WHITE)
+			if rng.randf() < 0.18:
+				draw_rect(Rect2(lx + s * 0.16, band + 0.5, s * 0.11, s * 0.035), Color("#e23b3b"))
+			lx += s * 0.42
+	draw_rect(Rect2(x0, bot - s * 0.08, w, s * 0.08), Color("#9aa2b0"))  # plinthe
+	# contours : haut et bas sur toute la longueur, côtés seulement aux bouts du meuble
+	for yy in [top, face_t, bot]:
+		draw_line(Vector2(x0, yy), Vector2(x1, yy), OUTL, 1.2)
+	if left_end:
+		draw_line(Vector2(x0, top), Vector2(x0, bot), OUTL, 1.4)
+	if right_end:
+		draw_line(Vector2(x1, top), Vector2(x1, bot), OUTL, 1.4)
+
+
+## Meuble réfrigéré vu de face : une porte vitrée par case, bouteilles et pots sur trois clayettes.
+func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	var x := rc.position.x
+	var fy := rc.position.y + s * 0.05
+	var fh := s * 0.92
+	draw_rect(Rect2(x, fy, s, fh), Color("#dfe6ee"))
+	var door := Rect2(x + 3, fy + 3, s - 6, fh - s * 0.14)
+	_box(door, Color("#eef6fc"), 2, false)
+	draw_rect(door, Color("#8fa7bd"), false, 1.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _hash(p.x, p.y + 101)
+	for L in 3:
+		var sy := door.position.y + (L + 1) * door.size.y / 3.0
+		var col: Color = [Color.WHITE, Color("#fff3c4"), Color("#cfe8ff"), Color("#ffd8e0"), Color("#d9f2d0"), Color("#f2b134")][rng.randi_range(0, 5)]
+		var hh := rng.randf_range(0.45, 0.8) * door.size.y / 3.0
+		var cx := door.position.x + 3
+		while cx < door.end.x - s * 0.12:
+			_box(Rect2(cx, sy - hh, s * 0.10, hh - 2), col, 2, true, 0.6)
+			cx += s * 0.13
+		draw_rect(Rect2(door.position.x + 1, sy - 2, door.size.x - 2, 2.5), Color("#b8c6d4"))
+	draw_rect(door, Color(Color("#9fd3f0"), 0.22))
+	draw_line(Vector2(door.position.x + s * 0.12, door.end.y - 2), Vector2(door.end.x - s * 0.18, door.position.y + 4), Color(1, 1, 1, 0.5), 2.0)
+	draw_rect(Rect2(door.end.x - s * 0.09, door.position.y + door.size.y * 0.35, s * 0.04, door.size.y * 0.25), Color("#8fa7bd"))
+	draw_rect(Rect2(x, fy + fh - s * 0.11, s, s * 0.11), Color("#3b7dd8"))
+	draw_line(Vector2(x, fy), Vector2(x + s, fy), OUTL, 1.2)
+	draw_line(Vector2(x, fy + fh), Vector2(x + s, fy + fh), OUTL, 1.2)
+	if not _same(p + Vector2i(-1, 0), "frigo"):
+		draw_line(Vector2(x, fy), Vector2(x, fy + fh), OUTL, 1.4)
+	if not _same(p + Vector2i(1, 0), "frigo"):
+		draw_line(Vector2(x + s, fy), Vector2(x + s, fy + fh), OUTL, 1.4)
+
+
+## Caisse automatique vue de face : tapis, façade avec bande jaune, borne à écran au bout.
+func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
+	var s := rc.size.x
+	var x := rc.position.x
+	var y := rc.position.y
+	var left_end := not _same(p + Vector2i(-1, 0), "caisse")
+	var right_end := not _same(p + Vector2i(1, 0), "caisse")
+	draw_rect(Rect2(x, y + s * 0.88, s, s * 0.12), Color(0, 0, 0, 0.18))
+	draw_rect(Rect2(x, y + s * 0.40, s, s * 0.14), Color("#2b2f38"))
+	for t in 4:
+		var lx := x + s * (0.12 + 0.25 * t)
+		draw_line(Vector2(lx, y + s * 0.41), Vector2(lx, y + s * 0.53), Color("#4a505e"), 2.0)
+	draw_rect(Rect2(x, y + s * 0.54, s, s * 0.40), Color("#5a6070"))
+	draw_rect(Rect2(x + (5 if left_end else 0), y + s * 0.60, s - (5 if left_end else 0) - (5 if right_end else 0), s * 0.06), Color("#ffd34d"))
+	for yy in [s * 0.40, s * 0.94]:
+		draw_line(Vector2(x, y + yy), Vector2(x + s, y + yy), OUTL, 1.2)
+	if left_end:
+		draw_line(Vector2(x, y + s * 0.40), Vector2(x, y + s * 0.94), OUTL, 1.4)
+	if right_end:
+		draw_line(Vector2(x + s, y + s * 0.40), Vector2(x + s, y + s * 0.94), OUTL, 1.4)
+		_box(Rect2(x + s * 0.45, y + s * 0.04, s * 0.48, s * 0.36), Color("#d9dde3"), 4)
+		draw_rect(Rect2(x + s * 0.50, y + s * 0.08, s * 0.38, s * 0.20), Color("#36b37e"))
+
+
+## Une tache au sol (forme tirée de la case). Le lait, très clair, a un contour bleuté et un reflet.
+func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
+	var cols: Array = STAIN_COL.get(kind, STAIN_COL["jus"])
+	var ctr := rc.get_center()
+	var s := rc.size.x
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _hash(p.x + 31, p.y - 17)
+	if kind == "boue":  # traces de pas
+		for k in 4:
+			var fp := ctr + Vector2(-s * 0.30 + k * s * 0.19, (s * 0.08 if k % 2 else -s * 0.08))
+			draw_set_transform(fp, 1.4, Vector2(1.0, 0.62))
+			draw_circle(Vector2.ZERO, s * 0.10, Color(cols[0], 0.85))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	var base := s * 0.27
+	var pts := PackedVector2Array()
+	for i in 14:
+		var a := i * TAU / 14.0
+		var rad := base * rng.randf_range(0.7, 1.15)
+		pts.append(ctr + Vector2(cos(a) * rad * 1.25, sin(a) * rad * 0.9))
+	draw_colored_polygon(pts, Color(cols[0], 0.94))
+	var loop := pts.duplicate()
+	loop.append(pts[0])
+	draw_polyline(loop, cols[1], 2.0 if kind == "lait" else 1.5, true)
+	for _k in 3:  # gouttes
+		var a2 := rng.randf() * TAU
+		var dp := ctr + Vector2(cos(a2) * base * 1.55, sin(a2) * base * 1.1)
+		var dr := s * rng.randf_range(0.03, 0.05)
+		draw_circle(dp, dr, cols[0])
+		draw_arc(dp, dr, 0, TAU, 12, cols[1], 1.0)
+	draw_set_transform(ctr + Vector2(-base * 0.35, -base * 0.3), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, base * 0.35, Color(Color("#cfe6f7") if kind == "lait" else Color.WHITE, 0.6))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if kind == "confiture":  # éclat du pot cassé
+		var q := PackedVector2Array([ctr + Vector2(6, -4), ctr + Vector2(14, -7), ctr + Vector2(17, 0), ctr + Vector2(8, 4)])
+		draw_colored_polygon(q, Color("#cfe9f5"))
+
+
+## Client vu de profil, avec ou sans caddie ; une bulle fâchée quand il vient de marcher dans une tache.
+func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
+	var u: float = lay.cell
+	var vp := _thief_visual(cl)
+	var c := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y + 0.5) * u)
+	var face: float = float(cl.face)
+	var feet := c + Vector2(-face * u * 0.15 if cl.cart else 0.0, u * 0.36)
+	var moving: bool = cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws))
+	var b := -absf(sin(_t_now() * PI * 1.0)) * u * 0.03 if moving else 0.0
+	var h: int = cl.look
+	var shirt: Color = SHIRTS[h % SHIRTS.size()]
+	var hair: Color = HAIRS[(h / 6) % HAIRS.size()]
+	var skin: Color = SKINS[(h / 30) % SKINS.size()]
+	var pants := Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")
+	draw_set_transform(feet + Vector2(face * u * 0.12, 0), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, u * (0.40 if cl.cart else 0.2), Color(0, 0, 0, 0.22))
+	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
+	var o := 0.012
+	if cl.cart:
+		draw_circle(Vector2(0.20, -0.03), 0.03, Color("#333333"))
+		draw_circle(Vector2(0.48, -0.03), 0.03, Color("#333333"))
+		var basket := PackedVector2Array([Vector2(0.12, -0.40), Vector2(0.56, -0.40), Vector2(0.50, -0.12), Vector2(0.18, -0.12)])
+		var rng := RandomNumberGenerator.new()
+		rng.seed = h
+		for k in 4:
+			draw_rect(Rect2(0.17 + k * 0.085, -0.47 + rng.randf() * 0.05, 0.07, 0.10), PROD[rng.randi_range(0, PROD.size() - 1)])
+		draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.45))
+		var bl := basket.duplicate()
+		bl.append(basket[0])
+		draw_polyline(bl, Color("#6d7888"), o * 1.5)
+		for k in range(1, 5):
+			draw_line(Vector2(0.12 + k * 0.088, -0.40), Vector2(0.15 + k * 0.07, -0.12), Color("#8d98a8"), 0.008)
+		draw_line(Vector2(0.12, -0.40), Vector2(0.06, -0.46), Color("#8d98a8"), 0.02)
+		draw_line(Vector2(0.15, -0.12), Vector2(0.18, -0.03), Color("#8d98a8"), 0.012)
+		draw_line(Vector2(0.50, -0.12), Vector2(0.48, -0.03), Color("#8d98a8"), 0.012)
+	var leg1 := PackedVector2Array([Vector2(-0.07, -0.38), Vector2(-0.13, -0.02), Vector2(-0.05, -0.02), Vector2(0.0, -0.32)])
+	var leg2 := PackedVector2Array([Vector2(0.0, -0.38), Vector2(0.08, -0.02), Vector2(0.15, -0.02), Vector2(0.07, -0.38)])
+	draw_colored_polygon(leg1, pants)
+	draw_colored_polygon(leg2, pants)
+	_box(Rect2(-0.13, -0.70, 0.26, 0.34), shirt, 0.07, true, 0.012)
+	if cl.cart:
+		draw_line(Vector2(0.05, -0.62), Vector2(0.08, -0.47), shirt.darkened(0.15), 0.06)
+	else:  # panier à la main
+		draw_rect(Rect2(0.06, -0.42, 0.14, 0.10), Color("#e23b3b"))
+		draw_line(Vector2(0.08, -0.42), Vector2(0.13, -0.52), Color("#a02020"), 0.015)
+	draw_circle(Vector2(0, -0.82), 0.12, skin)
+	draw_colored_polygon(PackedVector2Array([Vector2(-0.12, -0.84), Vector2(-0.11, -0.93), Vector2(-0.03, -0.97),
+		Vector2(0.07, -0.96), Vector2(0.11, -0.88), Vector2(0.0, -0.90), Vector2(-0.06, -0.86)]), hair)
+	draw_circle(Vector2(0.06, -0.82), 0.014, Color("#222222"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if int(cl.fache_until) > world.tick_n:  # bulle fâchée
+		var bp := feet + Vector2(face * u * 0.05, -u * 1.10)
+		var br := maxf(9.0, u * 0.16)
+		draw_circle(bp, br + 3, Color.WHITE)
+		draw_arc(bp, br + 3, 0, TAU, 20, OUTL, 1.2)
+		draw_colored_polygon(PackedVector2Array([bp + Vector2(-3, br + 1), bp + Vector2(3, br + 1), bp + Vector2(0, br + 7)]), Color.WHITE)
+		draw_circle(bp, br, Color("#e5534b"))
+		var k := br * 0.5
+		draw_arc(bp + Vector2(0, k * 0.9), k * 0.7, PI * 1.15, PI * 1.85, 8, Color.WHITE, 1.8)
+		draw_line(bp + Vector2(-k * 1.1, -k * 0.9), bp + Vector2(-k * 0.25, -k * 0.45), Color.WHITE, 1.8)
+		draw_line(bp + Vector2(k * 1.1, -k * 0.9), bp + Vector2(k * 0.25, -k * 0.45), Color.WHITE, 1.8)
+
+
+## Le robot nettoyeur : socle à roues, corps blanc et bleu, tête-écran avec des yeux, gyrophare orange.
+func _draw_cleaner(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var u: float = lay.cell
+	var c: Vector2 = _robot_center(lay, rb)
+	var broken: bool = rb.hs
+	var f: float = float(rb.facing)
+	var b := _bob(rb.prev, rb.pos, u)
+	# chevron au sol : la case que regarde le robot
+	var d := Vector2(rb.dir)
+	var tip := c + d * u * 0.50
+	var side := Vector2(-d.y, d.x)
+	if not broken:
+		_cv().draw_colored_polygon(PackedVector2Array([tip, tip - d * u * 0.12 + side * u * 0.11, tip - d * u * 0.12 - side * u * 0.11]), Color(0.18, 0.50, 0.88, 0.85))
+	var feet := c + Vector2(0, u * 0.36)
+	_cv().draw_set_transform(feet, 0.0, Vector2(1.0, 0.3))
+	_cv().draw_circle(Vector2.ZERO, u * 0.32, Color(0, 0, 0, 0.25))
+	_cv().draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(f * u, u))
+	var body := Color("#b9bec8") if broken else Color("#f4f6fa")
+	var blue := Color("#7d8594") if broken else Color("#2f7fe0")
+	_box(Rect2(-0.30, -0.16, 0.60, 0.16), Color("#2b2f3a"), 0.07, true, 0.014)
+	for wx in [-0.18, 0.18]:
+		_cv().draw_circle(Vector2(wx, -0.07), 0.065, Color("#3a3f4b"))
+		_cv().draw_circle(Vector2(wx, -0.07), 0.025, Color("#9aa3b2"))
+	_box(Rect2(-0.28, -0.52, 0.56, 0.38), body, 0.10, true, 0.014)
+	_cv().draw_rect(Rect2(-0.28, -0.30, 0.56, 0.10), blue)
+	_cv().draw_circle(Vector2(-0.16, -0.42), 0.03, Color(blue, 0.6))
+	_cv().draw_circle(Vector2(-0.08, -0.42), 0.03, Color(blue, 0.35))
+	var hx := -0.14
+	_box(Rect2(hx, -0.82, 0.28, 0.30), body, 0.09, true, 0.014)
+	_box(Rect2(hx + 0.04, -0.77, 0.20, 0.14), Color("#11213a"), 0.045, false)
+	if broken:
+		for ex in [hx + 0.10, hx + 0.18]:
+			_cv().draw_line(Vector2(ex - 0.025, -0.73), Vector2(ex + 0.025, -0.68), Color(0.95, 0.3, 0.3), 0.018)
+			_cv().draw_line(Vector2(ex - 0.025, -0.68), Vector2(ex + 0.025, -0.73), Color(0.95, 0.3, 0.3), 0.018)
+	else:
+		for ex in [hx + 0.10, hx + 0.17]:
+			_cv().draw_arc(Vector2(ex, -0.69), 0.025, PI * 1.05, PI * 1.95, 6, Color("#6fe8ff"), 0.018)
+	var beacon := Color("#8a8f99") if broken else Color("#ffb347")
+	_cv().draw_circle(Vector2(hx + 0.14, -0.86), 0.07, Color(beacon, 0.25))
+	_cv().draw_circle(Vector2(hx + 0.14, -0.86), 0.03, beacon)
+	_cv().draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_robot_frame(c + Vector2(0, -u * 0.08), u * 1.12, broken, hovered)

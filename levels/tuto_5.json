@@ -1,42 +1,58 @@
 {
  "id": "tuto_5",
- "etiquette": "Tuto 5/6",
- "titre": "Regarder avant d'agir",
- "enonce": "Des voleurs se sont cachés un peu partout dans le couloir, à des endroits différents à chaque attaque. Attention : assommer dans le vide met ton robot en panne ! regarder() décrit ce qu'il y a devant toi (\"voleur\", \"mur\" ou \"rien\") et « if » n'exécute un bloc que si une condition est vraie. Avance case par case et n'assomme que s'il y a un voleur devant toi.",
- "longueur": 10,
- "salles": 1,
+ "etiquette": "Tuto 5/7",
+ "titre": "Regarder par terre",
+ "enonce": "Quelques taches au hasard dans l'allée : elles ne seront visibles qu'au lancement, et changent à chaque essai. Nettoyer une case propre abîme le robot !\n\nsol() répond \"sale\" ou \"propre\". Pour n'agir que si c'est sale :\n\nif sol() == \"sale\":\n    nettoyer()",
+ "theme": "magasin",
  "reflexion": 200,
- "duree": 45,
  "panne_defaite": true,
- "intrus": {
-  "nombre": 0,
-  "fixes_alea": [
-   3,
-   1,
-   9
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    1,
+    2
+   ],
+   "orientation": "est"
+  }
+ ],
+ "plan": [
+  "############",
+  "#RRRRRRRRRR#",
+  "#..........#",
+  "############",
+  "############"
+ ],
+ "taches": {
+  "alea": [
+   4,
+   [
+    2,
+    2
+   ],
+   [
+    10,
+    2
+   ]
   ]
  },
+ "api": [
+  "avancer",
+  "nettoyer",
+  "sol"
+ ],
  "syntaxe": [
   "conditions",
   "boucle_for"
  ],
- "api": [
-  "avancer",
-  "assommer",
-  "regarder"
- ],
  "builtins": [
   "range"
  ],
- "code_initial": "# for i in range(9):\n#     if regarder() == \"voleur\":\n#         assommer()\n#     avancer()\n",
- "robots": [
-  {
-   "id": "garde",
-   "nom": "Garde",
-   "depart": 0
-  }
- ],
+ "duree": 40,
+ "objectif": "propre",
+ "code_initial": "",
  "solutions": {
-  "garde": "for i in range(9):\n    if regarder() == \"voleur\":\n        assommer()\n    avancer()\n"
+  "robo": "for i in range(9):\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
  }
 }

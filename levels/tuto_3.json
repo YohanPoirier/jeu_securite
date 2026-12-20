@@ -1,35 +1,68 @@
 {
  "id": "tuto_3",
- "etiquette": "Tuto 3/6",
- "titre": "Plusieurs pas",
- "enonce": "Le voleur est tout au fond du couloir, à 6 cases. Écris autant de fois avancer() qu'il faut de pas, puis assomme. La mémoire du robot est limitée : regarde le compteur de caractères en bas de l'éditeur.",
- "longueur": 8,
- "salles": 1,
+ "etiquette": "Tuto 3/7",
+ "titre": "Toute une allée",
+ "enonce": "Un client a fait tomber son panier : toute l'allée est sale, sauf la case du robot. Il faut avancer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
+ "theme": "magasin",
  "reflexion": 200,
- "duree": 22,
  "panne_defaite": true,
- "intrus": {
-  "nombre": 0,
-  "fixes": [
-   7
-  ]
- },
- "syntaxe": [],
- "api": [
-  "avancer",
-  "assommer"
- ],
- "builtins": [],
- "code_initial": "# Les lignes qui commencent par # sont des commentaires : elles ne comptent pas dans la mémoire.\n",
  "robots": [
   {
-   "id": "garde",
-   "nom": "Garde",
-   "depart": 0
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    1,
+    2
+   ],
+   "orientation": "est"
   }
  ],
- "solutions": {
-  "garde": "avancer()\navancer()\navancer()\navancer()\navancer()\navancer()\nassommer()\n"
+ "plan": [
+  "#########",
+  "#RRRRRRR#",
+  "#.......#",
+  "#########",
+  "#########"
+ ],
+ "taches": {
+  "cases": [
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    2
+   ],
+   [
+    4,
+    2
+   ],
+   [
+    5,
+    2
+   ],
+   [
+    6,
+    2
+   ],
+   [
+    7,
+    2
+   ]
+  ]
  },
- "memoire": 130
+ "api": [
+  "avancer",
+  "nettoyer"
+ ],
+ "syntaxe": [],
+ "builtins": [],
+ "duree": 30,
+ "objectif": "propre",
+ "memoire": 130,
+ "code_initial": "",
+ "solutions": {
+  "robo": "avancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\n"
+ }
 }
