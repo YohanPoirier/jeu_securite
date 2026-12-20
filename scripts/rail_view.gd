@@ -132,8 +132,13 @@ func _layout() -> Dictionary:
 	var b := Rect2i(Vector2i(-1, -4), Vector2i(8, 9))  # sans monde : couloir droit de 6 cases
 	if world != null:
 		b = world.bounds
-	var cols := b.size.x + 2 * MX
-	var rows := b.size.y + 2 * MY
+	var mx := MX
+	var my := MY
+	if world != null and world.store:  # magasin : un peu de magasin autour de la zone, puis l'extérieur
+		mx = STORE_M + 2
+		my = STORE_M + 3
+	var cols := b.size.x + 2 * mx
+	var rows := b.size.y + 2 * my
 	var avail_w := size.x  # l'échelle ne dépend ni de l'éditeur ni des sorties : ouvrir un panneau ne dézoome pas
 	var avail_h := size.y - inset_top - inset_bottom
 	var cell: float = minf(avail_w / float(cols), avail_h / float(rows)) * zoom
@@ -141,7 +146,7 @@ func _layout() -> Dictionary:
 		"cols": cols, "rows": rows, "cell": cell,
 		"x0": (avail_w - cell * cols) / 2.0 + pan.x,
 		"y0": inset_top + (avail_h - cell * rows) / 2.0 + pan.y,
-		"ox": MX - b.position.x, "oy": MY - b.position.y,
+		"ox": mx - b.position.x, "oy": my - b.position.y,
 	}
 
 
@@ -1147,13 +1152,12 @@ func _draw_store(lay: Dictionary) -> void:
 	var cell: float = lay.cell
 	var tex := _terrazzo()
 	var k := cell / float(TZ)
-	# le reste du magasin, autour de la zone du niveau : même sol, un peu plus sombre
 	var o := Vector2(lay.x0, lay.y0)
-	var span := float(TZ * TZ_N) * k
-	var start := o - Vector2(ceilf(o.x / span), ceilf(o.y / span)) * span
-	draw_set_transform(start, 0.0, Vector2(k, k))
-	draw_texture_rect(tex, Rect2(Vector2.ZERO, (size - start) / k + Vector2.ONE * TZ), true, Color(0.86, 0.85, 0.83))
+	var sr := _store_rect(lay)  # le magasin, en cases de la grille
+	_draw_exterior(lay, sr)
+	# le reste du magasin, autour de la zone du niveau : même sol, un peu plus sombre
 	draw_set_transform(o, 0.0, Vector2(k, k))
+	draw_texture_rect(tex, Rect2(Vector2(sr.position) * TZ, Vector2(sr.size) * TZ), true, Color(0.86, 0.85, 0.83))
 	for p in world.cells:
 		var c: int = lay.ox + p.x
 		var r: int = lay.oy + p.y
@@ -1188,6 +1192,95 @@ func _draw_store(lay: Dictionary) -> void:
 				_draw_fridge(rc, p)
 			"caisse":
 				_draw_checkout(rc, p)
+	_draw_store_shell(lay, sr)
+
+
+const STORE_M := 1  # rangées de magasin visibles autour de la zone du niveau
+
+
+## Rectangle du magasin (en cases de la grille) : la zone du niveau et une marge de magasin.
+func _store_rect(lay: Dictionary) -> Rect2i:
+	var b: Rect2i = world.bounds
+	return Rect2i(Vector2i(lay.ox, lay.oy) + b.position - Vector2i.ONE * STORE_M, b.size + Vector2i.ONE * 2 * STORE_M)
+
+
+## Dehors : trottoir le long du mur, parking devant l'entrée (en bas), pelouse et arbres ailleurs.
+func _draw_exterior(lay: Dictionary, sr: Rect2i) -> void:
+	var cell: float = lay.cell
+	var c_min: int = floori(-lay.x0 / cell) - 1
+	var c_max: int = ceili((size.x - lay.x0) / cell) + 1
+	var r_min: int = floori(-lay.y0 / cell) - 1
+	var r_max: int = ceili((size.y - lay.y0) / cell) + 1
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
+	for r in range(r_min, r_max + 1):
+		for c in range(c_min, c_max + 1):
+			var g := Vector2i(c, r)
+			if sr.has_point(g):
+				continue
+			var rc := _cell_rect(lay, c, r)
+			var dx: int = maxi(sr.position.x - c, c - (sr.end.x - 1))
+			var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
+			var d: int = maxi(dx, dy)
+			var h := _hash(c, r)
+			if d == 1:  # trottoir
+				draw_rect(rc, Color("#d3d0c8"))
+				draw_rect(rc, Color("#bdb9af"), false, 1.0)
+			elif r >= sr.end.y + 1:  # parking devant le magasin
+				draw_rect(rc, Color("#5b5f66"))
+				var row := r - sr.end.y - 1
+				if row % 3 != 1:  # rangées de places ; l'allée de circulation au milieu
+					draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
+					if h % 5 < 3:
+						_draw_car(rc, h, row % 3 == 0)
+				else:
+					if posmod(c, 3) == 0:
+						draw_line(rc.position + Vector2(cell * 0.2, cell * 0.5), rc.position + Vector2(cell * 0.8, cell * 0.5), Color(1, 1, 1, 0.6), 2.0)
+			else:  # pelouse, arbres et buissons
+				if h % 5 == 0:
+					_draw_tree(rc.get_center(), cell, h)
+				elif h % 7 == 1:
+					_draw_bush(rc.get_center(), cell, h)
+
+
+## Voiture garée, vue de dessus (nez vers le magasin si `up`).
+func _draw_car(rc: Rect2, h: int, up: bool) -> void:
+	var s := rc.size.x
+	var col: Color = [Color("#d94f4f"), Color("#4a90d9"), Color("#f2f2f2"), Color("#2d3445"), Color("#f2b134"), Color("#5cb85c"), Color("#9aa2b0")][(h / 7) % 7]
+	var body := Rect2(rc.position + Vector2(s * 0.22, s * 0.08), Vector2(s * 0.56, s * 0.84))
+	draw_rect(Rect2(body.position + Vector2(3, 3), body.size), Color(0, 0, 0, 0.25))
+	_box(body, col, s * 0.12, true, 1.0)
+	var wy := body.position.y + (s * 0.18 if up else s * 0.52)
+	_box(Rect2(body.position.x + s * 0.06, wy, body.size.x - s * 0.12, s * 0.14), Color("#2a3140"), s * 0.04, false)
+	_box(Rect2(body.position.x + s * 0.08, body.position.y + s * 0.36, body.size.x - s * 0.16, s * 0.14), col.darkened(0.12), s * 0.04, false)
+
+
+## Mur extérieur du magasin (fin) et porte d'entrée vitrée au milieu du mur du bas.
+func _draw_store_shell(lay: Dictionary, sr: Rect2i) -> void:
+	var cell: float = lay.cell
+	var r := Rect2(Vector2(lay.x0, lay.y0) + Vector2(sr.position) * cell, Vector2(sr.size) * cell)
+	var t := maxf(5.0, cell * 0.16)
+	var wall := Color("#8a8f99")
+	var door_w := cell * 1.6
+	var dc := r.position.x + r.size.x / 2.0
+	# quatre côtés (épaisseur t, posée à cheval sur le bord) ; le bas est coupé par l'entrée
+	draw_rect(Rect2(r.position - Vector2(t, t) / 2.0, Vector2(r.size.x + t, t)), wall)
+	draw_rect(Rect2(r.position + Vector2(-t / 2.0, 0), Vector2(t, r.size.y)), wall)
+	draw_rect(Rect2(r.position + Vector2(r.size.x - t / 2.0, 0), Vector2(t, r.size.y)), wall)
+	draw_rect(Rect2(Vector2(r.position.x - t / 2.0, r.end.y - t / 2.0), Vector2(dc - door_w / 2.0 - r.position.x + t / 2.0, t)), wall)
+	draw_rect(Rect2(Vector2(dc + door_w / 2.0, r.end.y - t / 2.0), Vector2(r.end.x + t / 2.0 - dc - door_w / 2.0, t)), wall)
+	draw_rect(r.grow(t / 2.0), OUTL, false, 1.0)
+	draw_rect(r.grow(-t / 2.0), Color(OUTL, 0.6), false, 1.0)
+	# entrée : portes vitrées coulissantes, tapis, enseigne
+	var door := Rect2(Vector2(dc - door_w / 2.0, r.end.y - t * 0.35), Vector2(door_w, t * 0.7))
+	draw_rect(door, Color("#a6d8f2"))
+	draw_line(Vector2(dc, door.position.y), Vector2(dc, door.end.y), OUTL, 1.0)
+	draw_rect(door, OUTL, false, 1.0)
+	draw_rect(Rect2(Vector2(dc - door_w * 0.4, r.end.y + t * 0.6), Vector2(door_w * 0.8, cell * 0.35)), Color("#3a3f4b"))
+	var font := ThemeDB.fallback_font
+	var fs := int(clampf(cell * 0.22, 9, 16))
+	var sign := Rect2(Vector2(dc - cell * 1.3, r.end.y + cell * 0.55), Vector2(cell * 2.6, cell * 0.38))
+	_box(sign, Color("#2f6fd1"), 4, true, 1.0)
+	draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
 
 
 func _same(p: Vector2i, kind: String) -> bool:
