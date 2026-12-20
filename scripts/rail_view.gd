@@ -152,7 +152,8 @@ func _layout() -> Dictionary:
 ## Magasin « plein écran » : la vue est cadrée sur l'intérieur du magasin (les murs font le cadre) ;
 ## on ne voit jamais l'extérieur. La case (x, y) du monde est en colonne ox + x, rangée oy + y.
 const STORE_FRAME := 0.25  # marge (en cases) autour de l'intérieur, pour l'épaisseur des murs
-const SIDEWALK_H := 1.35  # hauteur visible du trottoir sous le mur du bas (en cases)
+const SIDEWALK_H := 1.35  # hauteur visible du trottoir sous la façade (en cases)
+const FACADE_H := 1.0  # la rangée du mur du bas est dessinée comme une façade vue de face
 
 
 func _interior_bounds() -> Rect2i:
@@ -175,7 +176,7 @@ func _store_layout() -> Dictionary:
 	var avail_w := size.x
 	var avail_h := size.y - inset_top - inset_bottom
 	var cw := float(b.size.x) + 2.0 * STORE_FRAME
-	var ch := float(b.size.y) + STORE_FRAME + SIDEWALK_H
+	var ch := float(b.size.y) + STORE_FRAME + FACADE_H + SIDEWALK_H
 	var cell: float = minf(avail_w / cw, avail_h / ch) * zoom
 	return {
 		"cols": b.size.x, "rows": b.size.y, "cell": cell,
@@ -197,7 +198,7 @@ func _store_pan_limits(p: Vector2) -> Vector2:
 	var L: float = lay.x0 - m
 	var R: float = lay.x0 + lay.cols * cell + m
 	var T: float = lay.y0 - m
-	var B: float = lay.y0 + lay.rows * cell + SIDEWALK_H * cell
+	var B: float = lay.y0 + lay.rows * cell + (FACADE_H + SIDEWALK_H) * cell
 	var fl := inset_left
 	var fr := size.x - inset_right
 	var ft := inset_top
@@ -1175,7 +1176,7 @@ func _lamps_on(h: float) -> bool:
 func _draw_sidewalk(lay: Dictionary) -> void:
 	var cell: float = lay.cell
 	var light := _daylight(_hour_now())
-	var y0: float = lay.y0 + lay.rows * cell
+	var y0: float = lay.y0 + (lay.rows + FACADE_H) * cell
 	var band := Rect2(Vector2(0, y0), Vector2(size.x, SIDEWALK_H * cell + cell))
 	draw_rect(band, Color("#d3d0c8") * light)
 	# dalles
@@ -1194,8 +1195,8 @@ func _draw_sidewalk(lay: Dictionary) -> void:
 		if posmod(c, 5) != 2:
 			continue
 		var px: float = lay.x0 + (lay.ox + c + 0.5) * cell
-		if px < -cell or px > size.x + cell or world.cells.get(Vector2i(c, world.sidewalk_y), "") == "entree" \
-				or world.cells.get(Vector2i(c - 1, world.sidewalk_y), "") == "entree" or world.cells.get(Vector2i(c + 1, world.sidewalk_y), "") == "entree":
+		if px < -cell or px > size.x + cell or world.cells.get(Vector2i(c, world.sidewalk_y - 1), "") == "entree" \
+				or world.cells.get(Vector2i(c - 1, world.sidewalk_y - 1), "") == "entree" or world.cells.get(Vector2i(c + 1, world.sidewalk_y - 1), "") == "entree":
 			continue
 		var base := Vector2(px, y0 + cell * 0.98)
 		if on:
@@ -1220,7 +1221,43 @@ func _draw_sidewalk(lay: Dictionary) -> void:
 			pass  # dessinés avec les autres clients (au-dessus du trottoir)
 
 
-## Enseigne au-dessus de chaque entrée (sur le trottoir, contre le mur).
+## Façade du magasin (la rangée du mur du bas), vue de face : bardage clair, bandeau bleu, vitrines
+## qui reflètent la lumière du dehors, portes vitrées coulissantes à l'entrée, enseigne au-dessus.
+func _draw_facade_front(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var light := _daylight(_hour_now())
+	var m := STORE_FRAME * cell * 0.65
+	var top: float = lay.y0 + lay.rows * cell
+	var fr := Rect2(Vector2(lay.x0 - m, top), Vector2(lay.cols * cell + 2.0 * m, FACADE_H * cell))
+	draw_rect(fr, Color("#e9e6df"))
+	draw_rect(Rect2(fr.position, Vector2(fr.size.x, cell * 0.16)), Color("#2f6fd1"))  # bandeau
+	draw_rect(Rect2(Vector2(fr.position.x, fr.end.y - cell * 0.10), Vector2(fr.size.x, cell * 0.10)), Color("#8a8f99"))  # soubassement
+	var doors := {}
+	for p in world.cells:
+		if world.cells[p] == "entree":
+			doors[lay.ox + p.x] = true
+	# vitrines (une sur deux cases, hors entrée)
+	for col in range(0, lay.cols):
+		if doors.has(col) or doors.has(col - 1) or doors.has(col + 1) or col % 2 == 1:
+			continue
+		var wr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.12, top + cell * 0.28), Vector2(cell * 1.76 if col + 1 < lay.cols else cell * 0.76, cell * 0.52))
+		draw_rect(wr, Color("#a9cfe6") * light)
+		draw_line(wr.position + Vector2(wr.size.x * 0.15, wr.size.y), wr.position + Vector2(wr.size.x * 0.45, 0), Color(1, 1, 1, 0.35), 3.0)
+		draw_rect(wr, Color("#5a6070"), false, 2.0)
+	# portes vitrées et enseigne
+	var font := ThemeDB.fallback_font
+	for col in doors:
+		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.08, top + cell * 0.24), Vector2(cell * 0.84, cell * 0.66))
+		draw_rect(dr, Color("#cfe6f5") * light)
+		draw_line(Vector2(dr.get_center().x, dr.position.y), Vector2(dr.get_center().x, dr.end.y), Color("#5a6070"), 2.0)
+		draw_rect(dr, Color("#5a6070"), false, 2.0)
+		var fs := int(clampf(cell * 0.15, 8, 13))
+		var sign := Rect2(Vector2(dr.get_center().x - cell * 0.6, top + cell * 0.01), Vector2(cell * 1.2, cell * 0.14))
+		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
+	draw_rect(fr, OUTL, false, 1.2)
+
+
+## (ancien) enseigne posée sur le trottoir
 func _draw_entrance_sign(lay: Dictionary) -> void:
 	var cell: float = lay.cell
 	var font := ThemeDB.fallback_font
@@ -1308,7 +1345,6 @@ func _draw_store(lay: Dictionary) -> void:
 	var k := cell / float(TZ)
 	var o := Vector2(lay.x0, lay.y0)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#1f232b"))  # hors du magasin : on ne voit rien
-	_draw_sidewalk(lay)
 	# sol du magasin : seulement à l'intérieur des murs
 	draw_set_transform(o, 0.0, Vector2(k, k))
 	for p in world.cells:
@@ -1341,7 +1377,8 @@ func _draw_store(lay: Dictionary) -> void:
 						_draw_cashier(rc, int(cs.look))
 				_draw_checkout(rc, p)
 	_draw_store_shell(lay)
-	_draw_entrance_sign(lay)
+	_draw_facade_front(lay)
+	_draw_sidewalk(lay)
 
 
 ## Case à l'intérieur du magasin (sol ou meuble) : ni mur, ni entrée, ni dehors.

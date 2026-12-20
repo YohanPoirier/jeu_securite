@@ -186,14 +186,13 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
 	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
-	# (il occupe la rangée du mur du bas, où se trouve l'entrée ; le mur reste dessiné au bord de l'intérieur)
+	# (juste sous la rangée du mur du bas, qui est dessinée comme la façade du magasin)
 	for c in cells.keys():
 		if cells[c] == "entree":
-			sidewalk_y = c.y
+			sidewalk_y = c.y + 1
 	sidewalk_x = Vector2i(bounds.position.x - 5, bounds.end.x + 4)
 	for x in range(sidewalk_x.x, sidewalk_x.y + 1):
-		if cells.get(Vector2i(x, sidewalk_y), "") != "entree":
-			cells[Vector2i(x, sidewalk_y)] = "trottoir"
+		cells[Vector2i(x, sidewalk_y)] = "trottoir"
 	_compute_bounds()
 	# passants (décor, tirés à part pour ne pas changer le reste)
 	var prng := RandomNumberGenerator.new()
