@@ -135,7 +135,8 @@ func _layout() -> Dictionary:
 	var mx := MX
 	var my := MY
 	if world != null and world.store:  # magasin : un peu de magasin autour de la zone, puis l'extérieur
-		mx = 2
+		var ext := String(world.level.get("exterieur", "verdure"))
+		mx = 7 if ext == "quartier" else 2
 		my = 3
 	var cols := b.size.x + 2 * mx
 	var rows := b.size.y + 2 * my
@@ -1222,6 +1223,9 @@ func _draw_exterior(lay: Dictionary) -> void:
 	if ext == "rue":
 		_draw_street_scene(lay, sr, c_min, c_max, r_min, r_max)
 		return
+	if ext == "quartier":
+		_draw_quarter(lay, sr, c_min, c_max, r_min, r_max)
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
 	for r in range(r_min, r_max + 1):
 		for c in range(c_min, c_max + 1):
@@ -1273,6 +1277,183 @@ func _draw_exterior(lay: Dictionary) -> void:
 			for j in 4:
 				var yy := mat.position.y + mat.size.y * (0.2 + 0.2 * j)
 				draw_line(Vector2(mat.position.x + 3, yy), Vector2(mat.end.x - 3, yy), Color("#5d6472"), 1.0)
+
+
+## « Quartier » : en bas, le trottoir puis une route à deux voies ; à gauche, un grand parking ;
+## à droite, au choix (« droite ») un parc, une station-service ou un terrain de sport ; au-dessus, de l'herbe.
+func _draw_quarter(lay: Dictionary, sr: Rect2i, c_min: int, c_max: int, r_min: int, r_max: int) -> void:
+	var cell: float = lay.cell
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
+	var top := sr.position.y - 1  # rangée du mur du haut
+	var bot := sr.end.y  # rangée du mur du bas (trottoir)
+	# parking à gauche : de la ligne du mur du haut jusqu'au trottoir
+	var pl := sr.position.x - 2  # dernière colonne du parking (une haie le sépare du magasin)
+	for r in range(top, bot):
+		for c in range(c_min, pl + 1):
+			var rc := _cell_rect(lay, c, r)
+			draw_rect(rc, Color("#5b5f66"))
+			var k := r - top
+			var h := _hash(c, r)
+			if k % 3 == 1:  # allée de circulation
+				if posmod(c, 3) == 0:
+					draw_line(rc.position + Vector2(cell * 0.2, cell * 0.5), rc.position + Vector2(cell * 0.8, cell * 0.5), Color(1, 1, 1, 0.6), 2.0)
+			else:
+				draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
+				if h % 7 < 5:
+					_draw_car(rc, h, k % 3 == 2)
+	var px1: float = lay.x0 + (pl + 1) * cell  # bordure du parking (haut et côté du magasin)
+	var py0: float = lay.y0 + top * cell
+	draw_line(Vector2(0, py0), Vector2(px1, py0), Color("#c3c0b8"), 4.0)
+	draw_line(Vector2(px1, py0), Vector2(px1, lay.y0 + bot * cell), Color("#c3c0b8"), 4.0)
+	# haie entre le parking et le magasin
+	for r in range(top, bot):
+		_draw_bush(_cell_rect(lay, pl + 1, r).get_center(), cell * 0.9, 3)
+	# à droite
+	var x0 := sr.end.x + 1
+	var area := Rect2(Vector2(lay.x0 + x0 * cell, lay.y0 + top * cell), Vector2((c_max - x0 + 1) * cell, (bot - top) * cell))
+	match String(world.level.get("droite", "parc")):
+		"station":
+			_draw_gas_station(area, cell)
+		"sport":
+			_draw_sports(area, cell)
+		_:
+			_draw_park(area, cell)
+	# trottoir le long du magasin et de ses voisins, puis la route
+	for c in range(c_min, c_max + 1):
+		var rc2 := _cell_rect(lay, c, bot)
+		draw_rect(rc2, Color("#d3d0c8"))
+		draw_rect(rc2, Color("#bdb9af"), false, 1.0)
+		for k2 in [1, 2]:
+			var rc3 := _cell_rect(lay, c, bot + k2)
+			draw_rect(rc3, Color("#45484e"))
+			var h2 := _hash(c, bot + k2)
+			if k2 == 1:
+				draw_rect(Rect2(rc3.position, Vector2(cell, cell * 0.06)), Color("#c3c0b8"))
+				if posmod(c, 2) == 0:
+					draw_rect(Rect2(rc3.position + Vector2(cell * 0.2, cell - 1.5), Vector2(cell * 0.6, 3)), Color(1, 1, 1, 0.75))
+				if h2 % 9 == 0:
+					_draw_car_side(rc3, h2, 1)
+			else:
+				draw_rect(Rect2(rc3.position + Vector2(0, cell * 0.94), Vector2(cell, cell * 0.06)), Color("#c3c0b8"))
+				if h2 % 11 == 0:
+					_draw_car_side(rc3, h2, -1)
+	# entrée du parking (coupure dans le trottoir, flèches)
+	for c in range(pl - 2, pl):
+		var rc4 := _cell_rect(lay, c, bot)
+		draw_rect(rc4, Color("#5b5f66"))
+	# tapis devant l'entrée du magasin
+	for p in world.cells:
+		if world.cells[p] == "entree":
+			var rc5 := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+			var mat := Rect2(rc5.position + Vector2(cell * 0.12, 0), Vector2(cell * 0.76, cell * 0.42))
+			draw_rect(mat, Color("#4a505e"))
+
+
+## Petit parc vu de dessus : allées sablées, bassin, pelouse plus claire, arbres, bancs, massifs.
+func _draw_park(a: Rect2, cell: float) -> void:
+	draw_rect(a, Color("#8fcf7a"))
+	var c := a.get_center()
+	var path := Color("#e6d3a3")
+	draw_line(Vector2(a.position.x, a.end.y - cell * 0.6), Vector2(c.x, c.y), path, cell * 0.45)
+	draw_line(Vector2(c.x, c.y), Vector2(a.end.x, a.position.y + cell * 1.2), path, cell * 0.45)
+	draw_line(Vector2(c.x, c.y), Vector2(c.x + cell * 0.5, a.end.y), path, cell * 0.45)
+	draw_circle(c, cell * 0.6, path)
+	draw_circle(c, cell * 0.28, Color("#7cc4f2"))  # fontaine
+	draw_arc(c, cell * 0.28, 0, TAU, 20, Color("#5a6070"), 2.0)
+	draw_set_transform(a.position + Vector2(a.size.x * 0.72, a.size.y * 0.68), 0.0, Vector2(1.0, 0.6))
+	draw_circle(Vector2.ZERO, cell * 1.4, Color("#6fb6e6"))  # bassin
+	draw_arc(Vector2.ZERO, cell * 1.4, 0, TAU, 32, Color("#4a8fc0"), 3.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 3:  # canards
+		draw_circle(a.position + Vector2(a.size.x * (0.66 + 0.05 * k), a.size.y * (0.66 + 0.03 * (k % 2))), cell * 0.07, Color.WHITE)
+	for b in [[0.25, 0.25], [0.55, 0.18], [0.20, 0.62]]:  # bancs
+		var bp := a.position + Vector2(a.size.x * b[0], a.size.y * b[1])
+		draw_rect(Rect2(bp, Vector2(cell * 0.6, cell * 0.16)), Color("#8a5a3c"))
+		draw_rect(Rect2(bp, Vector2(cell * 0.6, cell * 0.16)), OUTL, false, 1.0)
+	for f in [[0.40, 0.42], [0.85, 0.35]]:  # massifs de fleurs
+		var fp := a.position + Vector2(a.size.x * f[0], a.size.y * f[1])
+		draw_circle(fp, cell * 0.4, Color("#6a9a55"))
+		for j in 7:
+			draw_circle(fp + Vector2(cos(j * 0.9), sin(j * 0.9)) * cell * 0.22, cell * 0.06, [Color("#f4a6a0"), Color("#f6d27a"), Color("#c7b3e6")][j % 3])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for _k in int(a.size.x * a.size.y / (cell * cell * 5.0)):
+		var tp := a.position + Vector2(rng.randf() * a.size.x, rng.randf() * a.size.y)
+		if tp.distance_to(c) < cell * 1.5 or (tp - (a.position + Vector2(a.size.x * 0.72, a.size.y * 0.68))).length() < cell * 1.8:
+			continue
+		_draw_tree(tp, cell, rng.randi_range(0, 99))
+
+
+## Station-service vue de dessus : piste, auvent avec pompes, boutique, totem des prix, voitures.
+func _draw_gas_station(a: Rect2, cell: float) -> void:
+	draw_rect(a, Color("#7dbb6b"))
+	var lot := Rect2(a.position + Vector2(cell * 0.5, cell * 0.8), Vector2(minf(a.size.x - cell, cell * 8.0), a.size.y - cell * 0.8))
+	draw_rect(lot, Color("#6a6e75"))
+	draw_rect(lot, Color("#c3c0b8"), false, 3.0)
+	# boutique au fond
+	var shop := Rect2(lot.position + Vector2(cell * 0.4, cell * 0.4), Vector2(lot.size.x * 0.55, cell * 1.6))
+	_box(shop, Color("#e9edf2"), 3, true, 1.5)
+	draw_rect(Rect2(shop.position + Vector2(0, shop.size.y - cell * 0.35), Vector2(shop.size.x, cell * 0.35)), Color("#2f7fe0"))
+	var font := ThemeDB.fallback_font
+	var fs := int(clampf(cell * 0.24, 8, 15))
+	draw_string(font, Vector2(shop.position.x, shop.get_center().y), "BOUTIQUE", HORIZONTAL_ALIGNMENT_CENTER, shop.size.x, fs, Color("#2b2f38"))
+	# îlots de pompes et auvent
+	var canopy := Rect2(lot.position + Vector2(cell * 0.8, cell * 3.0), Vector2(lot.size.x - cell * 1.6, cell * 3.6))
+	for i in 3:
+		var px := canopy.position.x + canopy.size.x * (0.2 + 0.3 * i)
+		for j in 2:
+			var py := canopy.position.y + canopy.size.y * (0.3 + 0.4 * j)
+			_box(Rect2(Vector2(px - cell * 0.15, py - cell * 0.3), Vector2(cell * 0.3, cell * 0.6)), Color("#d9dde3"), 2, true, 1.0)
+			draw_rect(Rect2(Vector2(px - cell * 0.1, py - cell * 0.2), Vector2(cell * 0.2, cell * 0.14)), Color("#36b37e"))
+			if (i + j) % 2 == 0:
+				_draw_car(Rect2(Vector2(px + cell * 0.25, py - cell * 0.5), Vector2(cell, cell)), i * 5 + j * 3, j == 0)
+	draw_rect(canopy, Color(1, 1, 1, 0.35))  # auvent translucide
+	draw_rect(canopy, Color("#e5534b"), false, 4.0)
+	# totem des prix
+	var tot := Rect2(Vector2(lot.end.x - cell * 0.8, lot.end.y - cell * 1.6), Vector2(cell * 0.6, cell * 1.2))
+	_box(tot, Color("#2b2f38"), 3, true, 1.0)
+	for j in 3:
+		draw_rect(Rect2(tot.position + Vector2(cell * 0.08, cell * (0.12 + 0.34 * j)), Vector2(cell * 0.44, cell * 0.22)), Color("#ffb347"))
+	_draw_tree(Vector2(lot.end.x + cell * 0.9, lot.position.y + cell), cell, 4)
+
+
+## Terrain de sport en plein air vu de dessus : terrain de foot synthétique, terrain de basket, grillage.
+func _draw_sports(a: Rect2, cell: float) -> void:
+	draw_rect(a, Color("#7dbb6b"))
+	var w := minf(a.size.x - cell, cell * 8.0)
+	var foot := Rect2(a.position + Vector2(cell * 0.5, cell * 0.6), Vector2(w, a.size.y * 0.52))
+	draw_rect(foot, Color("#4fa35a"))
+	for k in 6:  # bandes de tonte
+		if k % 2 == 0:
+			draw_rect(Rect2(foot.position + Vector2(foot.size.x * k / 6.0, 0), Vector2(foot.size.x / 6.0, foot.size.y)), Color("#58ad62"))
+	var white := Color(1, 1, 1, 0.9)
+	var inner := foot.grow(-cell * 0.3)
+	draw_rect(inner, white, false, 2.0)
+	draw_line(Vector2(inner.get_center().x, inner.position.y), Vector2(inner.get_center().x, inner.end.y), white, 2.0)
+	draw_arc(inner.get_center(), cell * 0.8, 0, TAU, 28, white, 2.0)
+	for side in [0, 1]:
+		var gx := inner.position.x if side == 0 else inner.end.x - cell * 0.9
+		draw_rect(Rect2(Vector2(gx, inner.get_center().y - cell * 0.9), Vector2(cell * 0.9, cell * 1.8)), white, false, 2.0)
+		var bx := inner.position.x - cell * 0.18 if side == 0 else inner.end.x
+		draw_rect(Rect2(Vector2(bx, inner.get_center().y - cell * 0.4), Vector2(cell * 0.18, cell * 0.8)), Color("#f2f2f2"))
+	draw_rect(foot.grow(cell * 0.1), Color("#2b2f38"), false, 2.0)  # grillage
+	# terrain de basket
+	var bk := Rect2(Vector2(foot.position.x, foot.end.y + cell * 0.5), Vector2(w * 0.62, a.end.y - foot.end.y - cell * 0.9))
+	draw_rect(bk, Color("#d9734a"))
+	var bi := bk.grow(-cell * 0.2)
+	draw_rect(bi, white, false, 2.0)
+	draw_line(Vector2(bi.get_center().x, bi.position.y), Vector2(bi.get_center().x, bi.end.y), white, 2.0)
+	draw_arc(bi.get_center(), cell * 0.4, 0, TAU, 20, white, 2.0)
+	for side in [0, 1]:
+		var kx := bi.position.x if side == 0 else bi.end.x - cell * 0.9
+		draw_rect(Rect2(Vector2(kx, bi.get_center().y - cell * 0.5), Vector2(cell * 0.9, cell * 1.0)), Color("#2c6fbb"))
+		draw_rect(Rect2(Vector2(kx, bi.get_center().y - cell * 0.5), Vector2(cell * 0.9, cell * 1.0)), white, false, 2.0)
+	draw_rect(bk.grow(cell * 0.08), Color("#2b2f38"), false, 2.0)
+	# quelques bancs et arbres
+	for j in 3:
+		draw_rect(Rect2(Vector2(bk.end.x + cell * 0.5, bk.position.y + cell * (0.4 + 0.8 * j)), Vector2(cell * 0.6, cell * 0.16)), Color("#8a5a3c"))
+	_draw_tree(Vector2(bk.end.x + cell * 2.0, bk.position.y + cell * 0.8), cell, 2)
+	_draw_tree(Vector2(bk.end.x + cell * 2.4, bk.end.y - cell * 0.6), cell, 5)
 
 
 ## Essai « rue » : le magasin est pris entre des immeubles vus de face (comme les rayons), qui donnent
