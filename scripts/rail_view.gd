@@ -1217,7 +1217,7 @@ func _draw_exterior(lay: Dictionary) -> void:
 	var c_max: int = ceili((size.x - lay.x0) / cell) + 1
 	var r_min: int = floori(-lay.y0 / cell) - 1
 	var r_max: int = ceili((size.y - lay.y0) / cell) + 1
-	var city: bool = String(world.level.get("exterieur", "ville")) == "ville"
+	var city: bool = String(world.level.get("exterieur", "verdure")) == "ville"  # essai urbain (toits vus du ciel) : écarté pour l'instant
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
 	for r in range(r_min, r_max + 1):
 		for c in range(c_min, c_max + 1):
