@@ -67,5 +67,6 @@
  "code_initial": "",
  "solutions": {
   "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
- }
+ },
+ "exterieur": "rue"
 }

@@ -1217,7 +1217,11 @@ func _draw_exterior(lay: Dictionary) -> void:
 	var c_max: int = ceili((size.x - lay.x0) / cell) + 1
 	var r_min: int = floori(-lay.y0 / cell) - 1
 	var r_max: int = ceili((size.y - lay.y0) / cell) + 1
-	var city: bool = String(world.level.get("exterieur", "verdure")) == "ville"  # essai urbain (toits vus du ciel) : écarté pour l'instant
+	var ext := String(world.level.get("exterieur", "verdure"))
+	var city: bool = ext == "ville"  # essai urbain (toits vus du ciel) : écarté pour l'instant
+	if ext == "rue":
+		_draw_street_scene(lay, sr, c_min, c_max, r_min, r_max)
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
 	for r in range(r_min, r_max + 1):
 		for c in range(c_min, c_max + 1):
@@ -1269,6 +1273,141 @@ func _draw_exterior(lay: Dictionary) -> void:
 			for j in 4:
 				var yy := mat.position.y + mat.size.y * (0.2 + 0.2 * j)
 				draw_line(Vector2(mat.position.x + 3, yy), Vector2(mat.end.x - 3, yy), Color("#5d6472"), 1.0)
+
+
+## Essai « rue » : le magasin est pris entre des immeubles vus de face (comme les rayons), qui donnent
+## tous sur le même trottoir ; d'autres immeubles dépassent derrière le magasin ; devant, le parking puis la rue.
+const FACADES := [Color("#efe3c8"), Color("#c9785b"), Color("#c9d9e8"), Color("#e3c99a"), Color("#d8d2c8"), Color("#e8b9b0"), Color("#b9cdb0")]
+const SHOPS := [["BOULANGERIE", Color("#c0392b")], ["PHARMACIE", Color("#27ae60")], ["CAFÉ", Color("#8e5a2b")],
+	["FLEURISTE", Color("#d35400")], ["LIBRAIRIE", Color("#2c6fbb")], ["PRESSING", Color("#7f4fa0")], ["TABAC", Color("#b03a2e")]]
+
+
+func _draw_street_scene(lay: Dictionary, sr: Rect2i, c_min: int, c_max: int, r_min: int, r_max: int) -> void:
+	var cell: float = lay.cell
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#cfe0ee"))  # ciel
+	# immeubles derrière le magasin (plus loin : un peu passés)
+	var x := c_min
+	while x <= c_max:
+		var h := _hash(x, 77)
+		var w := 2 + h % 3
+		var hh := 2 + (h / 3) % 3
+		var r := Rect2(Vector2(lay.x0 + x * cell, lay.y0 + (sr.position.y - hh) * cell), Vector2(w * cell, hh * cell + cell * 0.5))
+		_draw_facade(r, h, false, cell, 0.22)
+		x += w
+	# immeubles à gauche et à droite du magasin, posés sur le trottoir
+	for side in [-1, 1]:
+		x = sr.position.x - 1 if side < 0 else sr.end.x
+		var k := 0
+		while (side < 0 and x >= c_min - 4) or (side > 0 and x <= c_max + 4):
+			var h2 := _hash(x * 3 + side, 41 + k)
+			var w2 := 3 + h2 % 2
+			var hh2 := 5 + (h2 / 5) % 4
+			var x0 := x - w2 + 1 if side < 0 else x
+			var r2 := Rect2(Vector2(lay.x0 + x0 * cell, lay.y0 + (sr.end.y - hh2) * cell), Vector2(w2 * cell, hh2 * cell))
+			_draw_facade(r2, h2, true, cell, 0.0)
+			x += w2 * side
+			k += 1
+	# le trottoir, le parking, la rue, le trottoir d'en face
+	for r in range(sr.end.y, r_max + 1):
+		for c in range(c_min, c_max + 1):
+			var rc := _cell_rect(lay, c, r)
+			var below := r - sr.end.y
+			var h3 := _hash(c, r)
+			if below == 0 or below >= 5:
+				draw_rect(rc, Color("#d3d0c8"))
+				draw_rect(rc, Color("#bdb9af"), false, 1.0)
+				if below == 5 and posmod(c, 4) == 1:  # réverbère
+					draw_rect(Rect2(rc.get_center() + Vector2(-1.5, -cell * 0.9), Vector2(3, cell * 0.9)), Color("#3a3f4b"))
+					draw_circle(rc.get_center() + Vector2(0, -cell * 0.92), cell * 0.08, Color("#fff3c4"))
+			elif below == 1:
+				draw_rect(rc, Color("#5b5f66"))
+				draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
+				if h3 % 5 < 3 and c >= sr.position.x - 1 and c <= sr.end.x:
+					_draw_car(rc, h3, true)
+			elif below == 2:
+				draw_rect(rc, Color("#5b5f66"))
+			else:  # la rue
+				draw_rect(rc, Color("#45484e"))
+				if below == 3:
+					draw_rect(Rect2(rc.position, Vector2(cell, cell * 0.06)), Color("#c3c0b8"))
+					if posmod(c, 2) == 0:
+						draw_rect(Rect2(rc.position + Vector2(cell * 0.2, cell - 1.5), Vector2(cell * 0.6, 3)), Color(1, 1, 1, 0.75))
+					if h3 % 9 == 0:
+						_draw_car_side(rc, h3, 1)
+				elif h3 % 11 == 0:
+					_draw_car_side(rc, h3, -1)
+	# le parking s'arrête devant le magasin : ailleurs, le trottoir continue
+	for c in range(c_min, c_max + 1):
+		if c < sr.position.x - 1 or c > sr.end.x:
+			for rr in [sr.end.y + 1, sr.end.y + 2]:
+				var rc4 := _cell_rect(lay, c, rr)
+				draw_rect(rc4, Color("#d3d0c8"))
+				draw_rect(rc4, Color("#bdb9af"), false, 1.0)
+				if rr == sr.end.y + 2 and posmod(c, 3) == 0:  # arbre d'alignement
+					_draw_tree(rc4.get_center(), cell * 0.9, _hash(c, rr))
+
+
+## Façade d'immeuble vue de face : murs, corniche, toit de zinc, fenêtres à volets, balcons ;
+## au rez-de-chaussée (si `shop`), une boutique avec vitrine, porte, store rayé et enseigne.
+func _draw_facade(r: Rect2, h: int, shop: bool, cell: float, fade: float) -> void:
+	var wall: Color = FACADES[h % FACADES.size()]
+	var roof := Color("#7d8a99")
+	if fade > 0.0:
+		wall = wall.lerp(Color("#cfe0ee"), fade)
+		roof = roof.lerp(Color("#cfe0ee"), fade)
+	var floors := int(round(r.size.y / cell))
+	var cols := int(round(r.size.x / cell))
+	# toit de zinc (trapèze) et cheminée
+	var rt := cell * 0.45
+	draw_colored_polygon(PackedVector2Array([r.position + Vector2(cell * 0.15, 0), r.position + Vector2(r.size.x - cell * 0.15, 0),
+		r.position + Vector2(r.size.x, rt), r.position + Vector2(0, rt)]), roof)
+	if h % 3 == 0:
+		draw_rect(Rect2(r.position + Vector2(r.size.x * 0.7, -cell * 0.25), Vector2(cell * 0.22, cell * 0.3)), Color("#a0604a").lerp(Color("#cfe0ee"), fade))
+	var body := Rect2(r.position + Vector2(0, rt), Vector2(r.size.x, r.size.y - rt))
+	draw_rect(body, wall)
+	draw_rect(Rect2(body.position, Vector2(body.size.x, cell * 0.08)), wall.darkened(0.18))  # corniche
+	var glass := Color("#a9cfe6").lerp(Color("#cfe0ee"), fade)
+	var shutter: Color = [Color("#4f7c5a"), Color("#3f6ea8"), Color("#8a5a3c"), Color("#5a6070")][(h / 7) % 4]
+	var top_floor := 1 if shop else 0
+	for f in range(top_floor, floors):
+		var fy := r.end.y - (f + 1) * cell
+		if fy < body.position.y + cell * 0.10:
+			continue
+		for ccol in cols:
+			var wr := Rect2(Vector2(r.position.x + ccol * cell + cell * 0.30, fy + cell * 0.22), Vector2(cell * 0.40, cell * 0.55))
+			draw_rect(wr.grow(1.5), Color.WHITE.lerp(Color("#cfe0ee"), fade))
+			draw_rect(wr, glass)
+			draw_line(wr.position + Vector2(wr.size.x / 2.0, 0), wr.position + Vector2(wr.size.x / 2.0, wr.size.y), Color.WHITE, 1.0)
+			if (h + f) % 2 == 0 and fade == 0.0:  # volets
+				draw_rect(Rect2(wr.position - Vector2(cell * 0.11, 0), Vector2(cell * 0.09, wr.size.y)), shutter)
+				draw_rect(Rect2(wr.position + Vector2(wr.size.x + cell * 0.02, 0), Vector2(cell * 0.09, wr.size.y)), shutter)
+			if f == 2 and fade == 0.0:  # balcon filant
+				draw_line(Vector2(wr.position.x - cell * 0.12, wr.end.y), Vector2(wr.end.x + cell * 0.12, wr.end.y), Color("#2b2f38"), 2.0)
+				for j in 5:
+					var bx := wr.position.x - cell * 0.10 + j * (wr.size.x + cell * 0.2) / 4.0
+					draw_line(Vector2(bx, wr.end.y), Vector2(bx, wr.end.y - cell * 0.14), Color("#2b2f38"), 1.0)
+	if shop:
+		var gy := r.end.y - cell
+		var sh: Array = SHOPS[(h / 3) % SHOPS.size()]
+		var sc: Color = sh[1]
+		draw_rect(Rect2(r.position.x, gy, r.size.x, cell), wall.darkened(0.06))
+		# vitrine et porte
+		draw_rect(Rect2(r.position.x + cell * 0.15, gy + cell * 0.38, r.size.x - cell * 0.75, cell * 0.55), Color("#bfdcee"))
+		draw_rect(Rect2(r.position.x + cell * 0.15, gy + cell * 0.38, r.size.x - cell * 0.75, cell * 0.55), sc.darkened(0.3), false, 2.0)
+		draw_rect(Rect2(r.end.x - cell * 0.50, gy + cell * 0.30, cell * 0.36, cell * 0.70), sc.darkened(0.35))
+		# store rayé
+		var aw := Rect2(r.position.x + cell * 0.08, gy + cell * 0.18, r.size.x - cell * 0.16, cell * 0.16)
+		var n := int(aw.size.x / (cell * 0.18))
+		for j in n:
+			draw_rect(Rect2(aw.position.x + j * aw.size.x / n, aw.position.y, aw.size.x / n, aw.size.y), sc if j % 2 == 0 else Color.WHITE)
+		draw_rect(aw, OUTL, false, 1.0)
+		# enseigne
+		var font := ThemeDB.fallback_font
+		var fs := int(clampf(cell * 0.17, 7, 14))
+		var sign := Rect2(r.position.x + cell * 0.2, gy - cell * 0.05, r.size.x - cell * 0.4, cell * 0.22)
+		draw_rect(sign, sc)
+		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), String(sh[0]), HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
+	draw_rect(r, OUTL.lerp(Color("#cfe0ee"), fade), false, 1.2)
 
 
 ## Immeubles voisins vus du ciel : toits par îlots (couleurs, bords, parapets), quelques
