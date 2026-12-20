@@ -1886,6 +1886,8 @@ func _draw_store_shell(lay: Dictionary) -> void:
 			var q: Vector2i = p + d
 			if _interior(q):
 				continue
+			if world.store and d.y > 0 and q.y == world.sidewalk_y - 1:  # le mur du bas est dessiné en façade
+				continue
 			var a: Vector2
 			var b: Vector2
 			if d.x != 0:
