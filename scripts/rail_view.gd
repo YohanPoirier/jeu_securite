@@ -2209,29 +2209,31 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _hash(p.x + 31, p.y - 17)
 	if kind == "boue":  # traces de pas
-		for k in 4:
-			var fp := ctr + Vector2(-s * 0.30 + k * s * 0.19, (s * 0.08 if k % 2 else -s * 0.08))
+		for k in 5:  # en travers de la case : les traces dépassent de chaque côté du robot
+			var fp := ctr + Vector2(-s * 0.40 + k * s * 0.20, (s * 0.10 if k % 2 else -s * 0.06) + s * 0.04)
 			draw_set_transform(fp, 1.4, Vector2(1.0, 0.62))
 			draw_circle(Vector2.ZERO, s * 0.10, Color(cols[0], 0.85))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	var base := s * (0.36 if stain_view == "large" else 0.27)
+	# tache large et basse : elle dépasse à gauche et à droite du robot, et ses éclaboussures
+	# montent de part et d'autre de sa tête (là où il reste de la place)
+	var base := s * 0.30
 	var pts := PackedVector2Array()
-	for i in 14:
-		var a := i * TAU / 14.0
-		var rad := base * rng.randf_range(0.7, 1.15)
-		pts.append(ctr + Vector2(cos(a) * rad * 1.25, sin(a) * rad * 0.9))
+	for i in 16:
+		var a := i * TAU / 16.0
+		var rad := base * rng.randf_range(0.78, 1.12)
+		pts.append(ctr + Vector2(cos(a) * rad * 1.55, sin(a) * rad * 0.80 + s * 0.06))
 	draw_colored_polygon(pts, Color(cols[0], 0.94))
 	var loop := pts.duplicate()
 	loop.append(pts[0])
 	draw_polyline(loop, cols[1], 2.0 if kind == "lait" else 1.5, true)
-	for _k in 3:  # gouttes
-		var a2 := rng.randf() * TAU
-		var dp := ctr + Vector2(cos(a2) * base * 1.55, sin(a2) * base * 1.1)
-		var dr := s * rng.randf_range(0.03, 0.05)
-		draw_circle(dp, dr, cols[0])
-		draw_arc(dp, dr, 0, TAU, 12, cols[1], 1.0)
-	draw_set_transform(ctr + Vector2(-base * 0.35, -base * 0.3), 0.0, Vector2(1.0, 0.35))
+	for side in [-1.0, 1.0]:  # éclaboussures en haut, de chaque côté
+		for k in 2:
+			var dp := ctr + Vector2(side * s * rng.randf_range(0.28, 0.40), -s * rng.randf_range(0.10, 0.30) + k * s * 0.12)
+			var dr := s * rng.randf_range(0.035, 0.06)
+			draw_circle(dp, dr, cols[0])
+			draw_arc(dp, dr, 0, TAU, 12, cols[1], 1.0)
+	draw_set_transform(ctr + Vector2(-base * 0.7, -base * 0.1), 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, base * 0.35, Color(Color("#cfe6f7") if kind == "lait" else Color.WHITE, 0.6))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if kind == "confiture":  # éclat du pot cassé
@@ -2249,8 +2251,9 @@ func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool
 
 
 var modulate_person := Color.WHITE
-## Essai : comment montrer une tache sous le robot. « ecran » (goutte sur l'écran du robot),
-## « large » (taches plus grandes), « haut » (robot dessiné plus haut dans sa case).
+## Autres façons de montrer une tache sous le robot (essais, via la variable d'environnement TACHE_VISU) :
+## « ecran » (goutte sur l'écran du robot), « haut » (robot dessiné plus haut dans sa case).
+## Par défaut : les taches sont larges et dépassent de chaque côté du robot.
 var stain_view := OS.get_environment("TACHE_VISU")
 
 

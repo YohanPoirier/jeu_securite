@@ -264,7 +264,7 @@ func _build_menu() -> void:
 	th.add_child(clock_label)
 	# réserve de produit nettoyant (magasin, si le niveau la limite) : une goutte par dose
 	prod_gauge = Control.new()
-	prod_gauge.custom_minimum_size = Vector2(190, 0)
+	prod_gauge.custom_minimum_size = Vector2(220, 0)
 	prod_gauge.mouse_filter = Control.MOUSE_FILTER_PASS
 	prod_gauge.tooltip_text = "Doses de produit nettoyant : chaque nettoyer() en utilise une, même sur une case propre."
 	prod_gauge.draw.connect(_draw_prod_gauge)
@@ -323,13 +323,22 @@ func _draw_prod_gauge() -> void:
 	var h := prod_gauge.size.y
 	prod_gauge.draw_string(font, Vector2(0, h / 2.0 + 5), "Produit", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.85, 0.87, 0.91))
 	var n: int = world.produit_max
-	var step := minf(18.0, 120.0 / float(n))
+	var step := minf(20.0, 110.0 / float(n))
 	for k in n:
-		var c := Vector2(64.0 + k * step + 6.0, h / 2.0 + 2.0)
-		var full: bool = k < world.produit
-		var col := Color(0.35, 0.75, 1.0) if full else Color(0.25, 0.28, 0.34)
-		prod_gauge.draw_circle(c, 5.0, col)
-		prod_gauge.draw_colored_polygon(PackedVector2Array([c + Vector2(-4.3, -2.5), c + Vector2(4.3, -2.5), c + Vector2(0, -10)]), col)
+		var c := Vector2(66.0 + k * step + 7.0, h / 2.0 + 3.0)
+		var pts := PackedVector2Array()
+		for j in 13:  # goutte : demi-cercle en bas, pointe en haut
+			var a := PI * float(j) / 12.0
+			pts.append(c + Vector2(cos(a) * 6.0, sin(a) * 6.0))
+		pts.append(c + Vector2(0, -12))
+		if k < world.produit:
+			prod_gauge.draw_colored_polygon(pts, Color(0.35, 0.78, 1.0))
+		else:
+			var loop := pts.duplicate()
+			loop.append(pts[0])
+			prod_gauge.draw_polyline(loop, Color(0.45, 0.50, 0.58), 1.5)
+	prod_gauge.draw_string(font, Vector2(66.0 + n * step + 12.0, h / 2.0 + 5), "%d/%d" % [world.produit, n], HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		Color(1.0, 0.54, 0.50) if world.produit == 0 else Color(0.85, 0.87, 0.91))
 
 
 func _draw_mec_gauge() -> void:
