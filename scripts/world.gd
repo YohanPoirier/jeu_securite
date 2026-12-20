@@ -31,7 +31,7 @@ const API_DOC := {
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
-	"nettoyer": "nettoyer() : nettoie la case sous le robot (1 tick). Attention : si elle est déjà propre, ton robot tombe en panne !",
+	"nettoyer": "nettoyer() : nettoie la case sous le robot (1 tick). Chaque nettoyage utilise une dose de produit, même si la case est déjà propre !",
 	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
 }
 ## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
@@ -61,6 +61,8 @@ var clients: Array = []  # clients qui traversent le magasin
 var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
 var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
 var stains_cleaned := 0
+var produit := -1  # doses de produit nettoyant restantes (-1 = illimité ; clé « produit » du niveau)
+var produit_max := -1
 var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
 var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, look, cart}
 var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
@@ -185,6 +187,8 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 ## renverser quelque chose en route), "pause" (probabilité de s'arrêter un instant devant un rayon)}
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
+	produit = int(level.get("produit", -1))
+	produit_max = produit
 	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
 	# (juste sous la rangée du mur du bas, qui est dessinée comme la façade du magasin)
 	for c in cells.keys():
@@ -427,10 +431,14 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			return {"value": _look(rb, dv), "cost": 0}
 		"nettoyer":
 			var here := Vector2i(rb.pos, rb.ry)
-			if not stains.has(here):
-				return PyOps.err("nettoyer() : le sol est déjà propre ici ! Vérifie d'abord avec sol().")
-			stains.erase(here)
-			stains_cleaned += 1
+			rb["frotte"] = tick_n  # pour le dessin : bulles de savon
+			if produit == 0:  # réservoir vide : le robot frotte à sec, sans effet
+				return {"value": null, "cost": 1}
+			if produit > 0:
+				produit -= 1  # une dose, même sur une case déjà propre
+			if stains.has(here):
+				stains.erase(here)
+				stains_cleaned += 1
 			return {"value": null, "cost": 1}
 		"sol":
 			return {"value": "sale" if stains.has(Vector2i(rb.pos, rb.ry)) else "propre", "cost": 0}
@@ -784,6 +792,10 @@ func _end_store() -> void:
 		return
 	var duree := int(level.get("duree", 0))
 	if level.get("objectif", "propre") == "propre":
+		if produit == 0 and not stains.is_empty():
+			status = "defaite"
+			message = "Plus de produit nettoyant, et il reste des taches ! Vérifie avec sol() avant de nettoyer."
+			return
 		if stains.is_empty():
 			status = "victoire"
 			message = "Le sol est impeccable !"

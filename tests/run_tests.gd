@@ -18,6 +18,7 @@ func _init() -> void:
 	test_errors()
 	test_gating()
 	test_levels()
+	test_produit()
 	test_hs()
 	test_reflexion()
 	test_tuto()
@@ -176,6 +177,22 @@ func play(level: Dictionary, compiled: Dictionary, seed_value: int) -> World:
 		w.tick()
 		guard += 1
 	return w
+
+
+func test_produit() -> void:
+	# scène 5 : nettoyer partout gaspille le produit (4 doses pour 4 taches) : on perd
+	var lv := load_level("tuto_5")
+	var c := compile_all(lv, {"robo": "nettoyer()\nfor i in range(9):\n    avancer()\n    nettoyer()\n"})
+	var lost := 0
+	for s in range(1, 21):
+		if play(lv, c, s).status == "defaite":
+			lost += 1
+	ok(lost == 20, "produit/nettoyer partout : défaite faute de produit", "(%d/20)" % lost)
+	# nettoyer une case propre n'est plus une panne
+	var w := World.new(lv, compile_all(lv, {"robo": "nettoyer()\n"}), 1)
+	w.tick()
+	w.tick()
+	ok(not w.robots[0].hs and w.produit == 3, "produit/case propre : pas de panne, une dose utilisée")
 
 
 func test_levels() -> void:

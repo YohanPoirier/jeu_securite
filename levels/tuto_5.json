@@ -2,7 +2,7 @@
  "id": "tuto_5",
  "etiquette": "Tuto 5/7",
  "titre": "Regarder par terre",
- "enonce": "Quelques taches au hasard dans l'allée : elles ne seront visibles qu'au lancement, et changent à chaque essai. Nettoyer une case propre abîme le robot !\n\nsol() répond \"sale\" ou \"propre\". Pour n'agir que si c'est sale :\n\nif sol() == \"sale\":\n    nettoyer()",
+ "enonce": "Quelques taches au hasard dans l'allée : elles ne seront visibles qu'au lancement, et changent à chaque essai.\n\nLe réservoir du robot ne contient que 4 doses de produit : une pour chaque tache. Chaque nettoyer() utilise une dose, même sur une case propre !\n\nsol() répond \"sale\" ou \"propre\". Pour n'agir que si c'est sale :\n\nif sol() == \"sale\":\n    nettoyer()",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -63,5 +63,6 @@
  "heures": [
   6.0,
   7.5
- ]
+ ],
+ "produit": 4
 }

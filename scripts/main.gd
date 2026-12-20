@@ -64,6 +64,7 @@ var result_info: Dictionary = {}
 var title_label: Label
 var mec_gauge: Control
 var clock_label: Label
+var prod_gauge: Control
 var btn_run: Button
 var btn_stop: Button
 var speed_btn: Button
@@ -261,6 +262,14 @@ func _build_menu() -> void:
 	clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	clock_label.visible = false
 	th.add_child(clock_label)
+	# réserve de produit nettoyant (magasin, si le niveau la limite) : une goutte par dose
+	prod_gauge = Control.new()
+	prod_gauge.custom_minimum_size = Vector2(190, 0)
+	prod_gauge.mouse_filter = Control.MOUSE_FILTER_PASS
+	prod_gauge.tooltip_text = "Doses de produit nettoyant : chaque nettoyer() en utilise une, même sur une case propre."
+	prod_gauge.draw.connect(_draw_prod_gauge)
+	prod_gauge.visible = false
+	th.add_child(prod_gauge)
 	# jauge de mécontentement des clients (magasin) : une case par client mécontent, jusqu'au seuil
 	mec_gauge = Control.new()
 	mec_gauge.custom_minimum_size = Vector2(330, 0)
@@ -305,6 +314,22 @@ func _update_clock() -> void:
 	var hh := int(floor(h))
 	var mm := int(floor((h - hh) * 60.0 / 5.0)) * 5  # par pas de 5 minutes
 	clock_label.text = "🕗 %d h %02d" % [hh, mm]
+
+
+func _draw_prod_gauge() -> void:
+	if world == null or world.produit_max <= 0:
+		return
+	var font := ThemeDB.fallback_font
+	var h := prod_gauge.size.y
+	prod_gauge.draw_string(font, Vector2(0, h / 2.0 + 5), "Produit", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.85, 0.87, 0.91))
+	var n: int = world.produit_max
+	var step := minf(18.0, 120.0 / float(n))
+	for k in n:
+		var c := Vector2(64.0 + k * step + 6.0, h / 2.0 + 2.0)
+		var full: bool = k < world.produit
+		var col := Color(0.35, 0.75, 1.0) if full else Color(0.25, 0.28, 0.34)
+		prod_gauge.draw_circle(c, 5.0, col)
+		prod_gauge.draw_colored_polygon(PackedVector2Array([c + Vector2(-4.3, -2.5), c + Vector2(4.3, -2.5), c + Vector2(0, -10)]), col)
 
 
 func _draw_mec_gauge() -> void:
@@ -1236,6 +1261,8 @@ func _select_level(idx: int) -> void:
 	view.queue_redraw()
 	mec_gauge.visible = world.mec_max > 0
 	mec_gauge.queue_redraw()
+	prod_gauge.visible = world.produit_max > 0
+	prod_gauge.queue_redraw()
 	_update_clock()
 	_show_modal("scenario")  # le scénario s'affiche au début du niveau
 
@@ -1408,6 +1435,7 @@ func _process(delta: float) -> void:
 	view.alpha = clampf(timer / interval, 0.0, 1.0) if running else 1.0
 	view.queue_redraw()
 	mec_gauge.queue_redraw()
+	prod_gauge.queue_redraw()
 	_update_clock()
 
 

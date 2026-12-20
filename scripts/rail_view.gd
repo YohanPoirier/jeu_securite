@@ -591,7 +591,7 @@ func _draw_hud() -> void:
 		var label := String(rb.nom) + (" (HS)" if broken else "")
 		if world.store:  # sol clair : étiquette sur fond sombre, au-dessus du robot
 			var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * 0.78)
+			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
 			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
 			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
 			if i == hover:
@@ -2215,7 +2215,7 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 			draw_circle(Vector2.ZERO, s * 0.10, Color(cols[0], 0.85))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	var base := s * 0.27
+	var base := s * (0.36 if stain_view == "large" else 0.27)
 	var pts := PackedVector2Array()
 	for i in 14:
 		var a := i * TAU / 14.0
@@ -2249,6 +2249,9 @@ func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool
 
 
 var modulate_person := Color.WHITE
+## Essai : comment montrer une tache sous le robot. « ecran » (goutte sur l'écran du robot),
+## « large » (taches plus grandes), « haut » (robot dessiné plus haut dans sa case).
+var stain_view := OS.get_environment("TACHE_VISU")
 
 
 func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
@@ -2326,7 +2329,7 @@ func _draw_cleaner(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	var side := Vector2(-d.y, d.x)
 	if not broken:
 		_cv().draw_colored_polygon(PackedVector2Array([tip, tip - d * u * 0.12 + side * u * 0.11, tip - d * u * 0.12 - side * u * 0.11]), Color(0.18, 0.50, 0.88, 0.85))
-	var feet := c + Vector2(0, u * 0.36)
+	var feet := c + Vector2(0, u * (0.10 if stain_view == "haut" else 0.36))
 	_cv().draw_set_transform(feet, 0.0, Vector2(1.0, 0.3))
 	_cv().draw_circle(Vector2.ZERO, u * 0.32, Color(0, 0, 0, 0.25))
 	_cv().draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(f * u, u))
@@ -2347,9 +2350,18 @@ func _draw_cleaner(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		for ex in [hx + 0.10, hx + 0.18]:
 			_cv().draw_line(Vector2(ex - 0.025, -0.73), Vector2(ex + 0.025, -0.68), Color(0.95, 0.3, 0.3), 0.018)
 			_cv().draw_line(Vector2(ex - 0.025, -0.68), Vector2(ex + 0.025, -0.73), Color(0.95, 0.3, 0.3), 0.018)
+	elif stain_view == "ecran" and world.stains.has(Vector2i(rb.pos, rb.ry)) and _smooth_t() >= 0.5:
+		# l'écran affiche une goutte : il y a une tache sous le robot
+		var gc := Vector2(hx + 0.14, -0.69)
+		_cv().draw_circle(gc + Vector2(0, 0.012), 0.032, Color("#ffb347"))
+		_cv().draw_colored_polygon(PackedVector2Array([gc + Vector2(-0.028, -0.004), gc + Vector2(0.028, -0.004), gc + Vector2(0, -0.055)]), Color("#ffb347"))
 	else:
 		for ex in [hx + 0.10, hx + 0.17]:
 			_cv().draw_arc(Vector2(ex, -0.69), 0.025, PI * 1.05, PI * 1.95, 6, Color("#6fe8ff"), 0.018)
+	if not broken and int(rb.get("frotte", -99)) == world.tick_n - 1:  # il vient de nettoyer : bulles de savon
+		for k in 6:
+			var a := float(k) * 1.1 + _t_now() * 2.0
+			_cv().draw_arc(Vector2(cos(a) * 0.30, -0.06 - absf(sin(a * 1.3)) * 0.12), 0.035 + 0.01 * (k % 3), 0, TAU, 10, Color(0.75, 0.9, 1.0, 0.9), 0.012)
 	var beacon := Color("#8a8f99") if broken else Color("#ffb347")
 	_cv().draw_circle(Vector2(hx + 0.14, -0.86), 0.07, Color(beacon, 0.25))
 	_cv().draw_circle(Vector2(hx + 0.14, -0.86), 0.03, beacon)
