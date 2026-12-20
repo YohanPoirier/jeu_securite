@@ -1,0 +1,89 @@
+{
+ "id": "debug_magasin",
+ "etiquette": "Debug",
+ "debug": true,
+ "theme": "magasin",
+ "titre": "Une journée au magasin",
+ "enonce": "Niveau de test : deux robots déjà programmés patrouillent chacun dans une allée, de 8 h à 20 h. Lance la journée (en vitesse ×2 ou ×10 si tu veux) pour regarder les clients, les caisses, les passants et la lumière du dehors.",
+ "plan": [
+  "##################",
+  "#GGGGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,............,,#",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,............,,#",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,KK,,,KK,,,KK,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "########O#########"
+ ],
+ "robots": [
+  {
+   "id": "robo1",
+   "nom": "Robo 1",
+   "depart": [
+    3,
+    4
+   ],
+   "orientation": "est"
+  },
+  {
+   "id": "robo2",
+   "nom": "Robo 2",
+   "depart": [
+    3,
+    6
+   ],
+   "orientation": "est"
+  }
+ ],
+ "reflexion": 200,
+ "panne_defaite": false,
+ "taches": {
+  "alea": [
+   4
+  ]
+ },
+ "clients": {
+  "nombre": 18,
+  "apparition": [
+   3,
+   8
+  ],
+  "ecart": 16,
+  "periode": 3,
+  "renverse": 0.5,
+  "pause": 0.2,
+  "sens_unique": true
+ },
+ "duree": 320,
+ "objectif": "tenir",
+ "mecontentement_max": 10,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "passants": 16,
+ "api": [
+  "avancer",
+  "nettoyer",
+  "sol",
+  "regarder",
+  "tourner"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for"
+ ],
+ "builtins": [
+  "range"
+ ],
+ "code_initial": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n",
+ "solutions": {
+  "robo1": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n",
+  "robo2": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
+ }
+}
