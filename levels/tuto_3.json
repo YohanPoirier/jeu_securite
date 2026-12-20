@@ -2,7 +2,7 @@
  "id": "tuto_3",
  "etiquette": "Tuto 3/7",
  "titre": "Toute une allée",
- "enonce": "Un client a fait tomber son panier : toute l'allée est sale, sauf la case du robot. Il faut avancer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
+ "enonce": "Hier soir, un client a fait tomber son panier : six cases de l'allée sont sales, juste devant le robot. Il faut avancer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -12,43 +12,48 @@
    "nom": "Robo",
    "depart": [
     1,
-    2
+    4
    ],
    "orientation": "est"
   }
  ],
  "plan": [
-  "#########",
-  "#RRRRRRR#",
-  "#.......#",
-  "#,K,,K,,#",
-  "####O####"
+  "############",
+  "#GGGGGGGGGG#",
+  "#,,,,,,,,,,#",
+  "#RRRRRRRRRR#",
+  "#..........#",
+  "#RRRRRRRRRR#",
+  "#,,,,,,,,,,#",
+  "#,KK,,,KK,,#",
+  "#,,,,,,,,,,#",
+  "######O#####"
  ],
  "taches": {
   "cases": [
    [
     2,
-    2
+    4
    ],
    [
     3,
-    2
+    4
    ],
    [
     4,
-    2
+    4
    ],
    [
     5,
-    2
+    4
    ],
    [
     6,
-    2
+    4
    ],
    [
     7,
-    2
+    4
    ]
   ]
  },

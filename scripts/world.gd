@@ -222,8 +222,8 @@ func _init_store() -> void:
 			rows[c.y] = [mini(rows[c.y][0], c.x), maxi(rows[c.y][1], c.x)]
 		elif cells[c] == "entree":
 			doors_in.append(c)
-		elif cells[c] == "caisse":
-			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		elif cells[c] == "caisse":  # le client paie devant la caisse (en dessous), sinon à côté
+			for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
 				if CLIENT_WALK.has(cells.get(c + d, "")) and cells.get(c + d, "") != "entree":
 					pay_cells.append(c + d)
 					break

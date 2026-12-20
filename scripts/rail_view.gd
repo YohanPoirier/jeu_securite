@@ -1228,7 +1228,7 @@ func _draw_exterior(lay: Dictionary) -> void:
 			var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
 			var d: int = maxi(dx, dy)
 			var h := _hash(c, r)
-			if r >= sr.end.y and r <= sr.end.y + 1 and dx <= 1:  # trottoir, seulement devant le magasin
+			if r == sr.end.y + 1 or world.cells.get(g - Vector2i(lay.ox, lay.oy), "") == "entree":  # trottoir le long du parking, et seuil de l'entrée
 				draw_rect(rc, Color("#d3d0c8"))
 				draw_rect(rc, Color("#bdb9af"), false, 1.0)
 			elif r >= sr.end.y + 2:  # parking devant le magasin
@@ -1240,6 +1240,8 @@ func _draw_exterior(lay: Dictionary) -> void:
 						_draw_car(rc, h, row % 3 == 0)
 				elif posmod(c, 3) == 0:
 					draw_line(rc.position + Vector2(cell * 0.2, cell * 0.5), rc.position + Vector2(cell * 0.8, cell * 0.5), Color(1, 1, 1, 0.6), 2.0)
+			elif d <= 1:  # pelouse rase au pied des murs
+				pass
 			elif h % 5 == 0:
 				_draw_tree(rc.get_center(), cell, h)
 			elif h % 7 == 1:
@@ -1540,7 +1542,7 @@ func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
 ## Caissier ou caissière (humain), debout derrière la caisse, vu de face : seul le haut dépasse.
 func _draw_cashier(rc: Rect2, h: int) -> void:
 	var s := rc.size.x
-	var cx := rc.position.x + s * 0.26
+	var cx := rc.position.x + s * 0.40
 	var y := rc.position.y
 	var skin: Color = SKINS[h % SKINS.size()]
 	var hair: Color = HAIRS[(h / 4) % HAIRS.size()]
@@ -1554,7 +1556,8 @@ func _draw_cashier(rc: Rect2, h: int) -> void:
 	draw_circle(Vector2(cx + s * 0.035, y + s * 0.115), maxf(1.0, s * 0.012), Color("#222222"))
 
 
-## Caisse automatique vue de face : tapis, façade avec bande jaune, borne à écran au bout.
+## Caisse vue de face : comptoir, tapis roulant (avec quelques articles) et, au bout, le terminal.
+## Un meuble de caisse fait en général deux cases ; le caissier se tient derrière la case de gauche.
 func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	var s := rc.size.x
 	var x := rc.position.x
@@ -1562,20 +1565,38 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	var left_end := not _same(p + Vector2i(-1, 0), "caisse")
 	var right_end := not _same(p + Vector2i(1, 0), "caisse")
 	draw_rect(Rect2(x, y + s * 0.88, s, s * 0.12), Color(0, 0, 0, 0.18))
-	draw_rect(Rect2(x, y + s * 0.40, s, s * 0.14), Color("#2b2f38"))
-	for t in 4:
-		var lx := x + s * (0.12 + 0.25 * t)
-		draw_line(Vector2(lx, y + s * 0.41), Vector2(lx, y + s * 0.53), Color("#4a505e"), 2.0)
+	# tapis roulant : bande sombre, rouleaux, articles posés dessus
+	var belt := Rect2(x, y + s * 0.34, s, s * 0.20)
+	draw_rect(belt, Color("#2b2f38"))
+	var k := 0.06
+	while k < 1.0:
+		draw_line(Vector2(x + s * k, belt.position.y + 2), Vector2(x + s * k, belt.end.y - 2), Color("#3f4552"), 1.5)
+		k += 0.16
+	draw_rect(Rect2(x, belt.position.y, s, s * 0.03), Color("#c3c9d4"))  # rebord
+	if not left_end:  # les articles avancent vers le caissier (à gauche)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _hash(p.x + 3, p.y + 9)
+		var ix := x + s * 0.08
+		for _i in rng.randi_range(1, 3):
+			var w := s * rng.randf_range(0.10, 0.18)
+			var hh := s * rng.randf_range(0.10, 0.22)
+			if ix + w > x + s * (0.45 if right_end else 0.95):
+				break
+			_box(Rect2(ix, belt.position.y + s * 0.12 - hh, w, hh), PROD[rng.randi_range(0, PROD.size() - 1)], 1.5, true, 0.8)
+			ix += w + s * rng.randf_range(0.05, 0.12)
+	# façade
 	draw_rect(Rect2(x, y + s * 0.54, s, s * 0.40), Color("#5a6070"))
 	draw_rect(Rect2(x + (5 if left_end else 0), y + s * 0.60, s - (5 if left_end else 0) - (5 if right_end else 0), s * 0.06), Color("#ffd34d"))
-	for yy in [s * 0.40, s * 0.94]:
+	for yy in [s * 0.34, s * 0.54, s * 0.94]:
 		draw_line(Vector2(x, y + yy), Vector2(x + s, y + yy), OUTL, 1.2)
 	if left_end:
-		draw_line(Vector2(x, y + s * 0.40), Vector2(x, y + s * 0.94), OUTL, 1.4)
+		draw_line(Vector2(x, y + s * 0.34), Vector2(x, y + s * 0.94), OUTL, 1.4)
 	if right_end:
-		draw_line(Vector2(x + s, y + s * 0.40), Vector2(x + s, y + s * 0.94), OUTL, 1.4)
-		_box(Rect2(x + s * 0.45, y + s * 0.04, s * 0.48, s * 0.36), Color("#d9dde3"), 4)
-		draw_rect(Rect2(x + s * 0.50, y + s * 0.08, s * 0.38, s * 0.20), Color("#36b37e"))
+		draw_line(Vector2(x + s, y + s * 0.34), Vector2(x + s, y + s * 0.94), OUTL, 1.4)
+		# terminal de paiement et petit écran
+		draw_line(Vector2(x + s * 0.70, y + s * 0.34), Vector2(x + s * 0.70, y + s * 0.22), OUTL, 2.0)
+		_box(Rect2(x + s * 0.50, y + s * 0.04, s * 0.42, s * 0.20), Color("#d9dde3"), 3)
+		draw_rect(Rect2(x + s * 0.54, y + s * 0.07, s * 0.34, s * 0.13), Color("#36b37e"))
 
 
 ## Une tache au sol (forme tirée de la case). Le lait, très clair, a un contour bleuté et un reflet.
