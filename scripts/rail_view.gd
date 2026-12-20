@@ -591,9 +591,26 @@ func _draw_hud() -> void:
 		var label := String(rb.nom) + (" (HS)" if broken else "")
 		if world.store:  # sol clair : étiquette sur fond sombre, au-dessus du robot
 			var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
-			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
+			var pmax := int(rb.get("produit_max", -1))
+			var gw := 0.0  # place pour la jauge de produit (une goutte par dose), à droite du nom
+			if pmax > 0:
+				gw = 6.0 + pmax * 10.0
+			var lp := Vector2(c.x - (tw + gw) / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
+			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + gw + 12, 18)))
 			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
+			for k in maxi(pmax, 0):
+				var dc := lp + Vector2(6 + tw + 10.0 + k * 10.0, 11.0)
+				var pts := PackedVector2Array()
+				for j in 9:
+					var a := PI * float(j) / 8.0
+					pts.append(dc + Vector2(cos(a) * 3.6, sin(a) * 3.6))
+				pts.append(dc + Vector2(0, -7.5))
+				if k < int(rb.produit):
+					_hud.draw_colored_polygon(pts, Color(0.35, 0.78, 1.0))
+				else:
+					var loop := pts.duplicate()
+					loop.append(pts[0])
+					_hud.draw_polyline(loop, Color(0.55, 0.60, 0.68), 1.2)
 			if i == hover:
 				_hud.draw_string(font, Vector2(c.x - cell * 1.5, c.y + cell * 0.72), "clic : programmer",
 					HORIZONTAL_ALIGNMENT_CENTER, cell * 3.0, 13, Color(0.10, 0.11, 0.15))

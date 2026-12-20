@@ -192,7 +192,7 @@ func test_produit() -> void:
 	var w := World.new(lv, compile_all(lv, {"robo": "nettoyer()\n"}), 1)
 	w.tick()
 	w.tick()
-	ok(not w.robots[0].hs and w.produit == 3, "produit/case propre : pas de panne, une dose utilisée")
+	ok(not w.robots[0].hs and int(w.robots[0].produit) == 3, "produit/case propre : pas de panne, une dose utilisée")
 
 
 func test_levels() -> void:
