@@ -64,7 +64,7 @@ var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
 var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
 var stains_cleaned := 0
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
-const CLIENT_WALK := ["couloir", "sol", "seuil", "limite"]  # les clients passent aussi les bandes jaunes
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
@@ -201,7 +201,7 @@ func _init_store() -> void:
 		for x in range(r0.x, r1.x + 1):
 			for y in range(r0.y, r1.y + 1):
 				var p := Vector2i(x, y)
-				if walkable(x, y) and not stains.has(p) and not occupied.has(p):
+				if cells.get(p, "") == "couloir" and not stains.has(p) and not occupied.has(p):
 					pool.append(p)
 		var picks: Array = []
 		for _k in mini(int(a[0]), pool.size()):
@@ -212,10 +212,14 @@ func _init_store() -> void:
 	var ccfg: Dictionary = level.get("clients", {})
 	var n := int(ccfg.get("nombre", 0))
 	var ends: Array = []
+	var doors_in: Array = []
 	for c in cells:
 		if cells[c] == "limite":
 			ends.append(c)
+		elif cells[c] == "entree":
+			doors_in.append(c)
 	ends.sort()
+	doors_in.sort()
 	if ends.size() < 2:
 		n = 0
 	var ap: Array = ccfg.get("apparition", [2, 10])
@@ -227,9 +231,18 @@ func _init_store() -> void:
 		var from: Vector2i = ends[a_i]
 		var to: Vector2i = ends[b_i]
 		var path := _client_path(from, to)
+		if not doors_in.is_empty():  # il entre par la porte, traverse l'allée, puis ressort
+			var door: Vector2i = doors_in[rng.randi_range(0, doors_in.size() - 1)]
+			path = _client_path(door, from) + path + _client_path(to, door)
+			from = door
+		# ce qu'il renverse tombe dans la zone du robot (sinon le robot n'y pourrait rien)
+		var spots: Array = []
+		for k in range(1, path.size() - 1):
+			if cells.get(path[k], "") == "couloir":
+				spots.append(k)
 		var spill := -1
-		if rng.randf() < float(ccfg.get("renverse", 0.0)) and path.size() > 2:
-			spill = rng.randi_range(1, path.size() - 2)
+		if rng.randf() < float(ccfg.get("renverse", 0.0)) and not spots.is_empty():
+			spill = int(spots[rng.randi_range(0, spots.size() - 1)]) + 1  # numéro du pas qui arrive sur cette case
 		clients.append({
 			"spawn": spawn, "periode": int(ccfg.get("periode", 2)), "state": "attente", "phase": "marche",
 			"x": from.x, "ry": from.y, "pos": from.x, "face": 1 if to.x >= from.x else -1,
@@ -417,10 +430,12 @@ func _build_straight() -> void:
 ## #  mur        .  couloir     ,  sol d'une salle     _  seuil (passage)
 ## E  étagère    F  fenêtre     P  porte verrouillée (le voleur la crochète, puis elle reste ouverte)
 ## Magasin : R rayon   G frigo   K caisse   s sol taché   L bande jaune (les clients passent, pas le robot)
+##           O entrée (dans le mur : les clients entrent et sortent par là)
+## Dans le magasin, « . » est la zone du robot (les taches n'apparaissent que là) et « , » le reste du sol.
 ## (espace) dehors
 func _build_from_plan(rows: Array) -> void:
 	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre", "P": "porte",
-		"R": "rayon", "G": "frigo", "K": "caisse", "L": "limite", "s": "couloir"}
+		"R": "rayon", "G": "frigo", "K": "caisse", "L": "limite", "s": "couloir", "O": "entree"}
 	length = 0
 	for y in rows.size():
 		var row: String = rows[y]

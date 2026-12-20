@@ -2,7 +2,7 @@
  "id": "tuto_7",
  "etiquette": "Tuto 7/7",
  "titre": "L'heure d'affluence",
- "enonce": "Le magasin est ouvert : les clients traversent l'allée, et certains renversent des choses. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Les bandes jaunes marquent le bout de sa zone : regarder() y répond \"mur\". Une boucle while True ne s'arrête jamais.",
+ "enonce": "Le magasin est ouvert : les clients traversent l'allée, et certains renversent des choses. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Les bandes jaunes marquent les bouts de sa zone : regarder() y répond \"mur\". Une boucle while True ne s'arrête jamais.",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -11,17 +11,18 @@
    "id": "robo",
    "nom": "Robo",
    "depart": [
-    1,
+    2,
     2
    ],
    "orientation": "est"
   }
  ],
  "plan": [
-  "############",
-  "#RRRRRRRRRR#",
-  "L..........L",
-  "############"
+  "##############",
+  "#GRRRRRRRRRRG#",
+  "#L..........L#",
+  "#,,,,,,,,,,,,#",
+  "######O#######"
  ],
  "taches": {
   "alea": [
@@ -36,7 +37,7 @@
   ],
   "ecart": 20,
   "periode": 2,
-  "renverse": 0.7,
+  "renverse": 0.6,
   "pause": 0.15
  },
  "api": [
