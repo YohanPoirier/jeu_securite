@@ -1228,12 +1228,12 @@ func _draw_exterior(lay: Dictionary) -> void:
 			var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
 			var d: int = maxi(dx, dy)
 			var h := _hash(c, r)
-			if r == sr.end.y + 1 or world.cells.get(g - Vector2i(lay.ox, lay.oy), "") == "entree":  # trottoir le long du parking, et seuil de l'entrée
+			if r == sr.end.y:  # trottoir au pied de la façade, le long du parking
 				draw_rect(rc, Color("#d3d0c8"))
 				draw_rect(rc, Color("#bdb9af"), false, 1.0)
-			elif r >= sr.end.y + 2:  # parking devant le magasin
+			elif r >= sr.end.y + 1:  # parking devant le magasin
 				draw_rect(rc, Color("#5b5f66"))
-				var row := r - sr.end.y - 2
+				var row := r - sr.end.y - 1
 				if row % 3 != 1:  # rangées de places ; l'allée de circulation au milieu
 					draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
 					if h % 5 < 3:
