@@ -27,7 +27,7 @@ func _init() -> void:
 		main.editors[rid].text = main.levels[i].solutions[rid]
 		main._on_run()
 		var guard := 0
-		while main.running and guard < 2000:
+		while main.running and guard < 5000:
 			main._process(0.1)
 			guard += 1
 		await process_frame
@@ -59,7 +59,7 @@ func _init() -> void:
 		main._on_run()
 		var w1 = main.world
 		var g := 0
-		while main.running and g < 2000:
+		while main.running and g < 5000:
 			main._process(0.1)
 			g += 1
 		traces.append([w1.tick_n, w1.status, w1.mecontentement, w1.clients.map(func(cl): return cl.spawn)])

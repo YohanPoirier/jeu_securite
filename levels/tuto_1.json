@@ -2,7 +2,7 @@
  "id": "tuto_1",
  "etiquette": "Tuto 1/7",
  "titre": "Nettoyer",
- "enonce": "Bienvenue au supermarché ! Le patron a acheté un robot nettoyeur pour remplacer la serpillière. Ton robot est posé sur une tache.\n\nUn robot ne fait que ce que dit son programme. Écris nettoyer() dans l'éditeur (clique sur le robot pour l'ouvrir), puis lance.",
+ "enonce": "Bienvenue au supermarché ! Le patron veut remplacer peu à peu ses employés par des robots, en commençant par le ménage. Avant l'ouverture, il essaie son premier robot nettoyeur. Ton robot est posé sur une tache.\n\nUn robot ne fait que ce que dit son programme. Écris nettoyer() dans l'éditeur (clique sur le robot pour l'ouvrir), puis lance.",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -21,6 +21,7 @@
   "######",
   "#RRRR#",
   "#....#",
+  "#,K,K#",
   "###O##"
  ],
  "taches": {

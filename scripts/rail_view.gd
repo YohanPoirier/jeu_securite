@@ -1181,6 +1181,9 @@ func _draw_store(lay: Dictionary) -> void:
 			"frigo":
 				_draw_fridge(rc, p)
 			"caisse":
+				for cs in world.cashiers:
+					if cs.pos == p:
+						_draw_cashier(rc, int(cs.look))
 				_draw_checkout(rc, p)
 	_draw_store_shell(lay)
 
@@ -1532,6 +1535,23 @@ func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
 		draw_line(Vector2(x, fy), Vector2(x, fy + fh), OUTL, 1.4)
 	if not _same(p + Vector2i(1, 0), "frigo"):
 		draw_line(Vector2(x + s, fy), Vector2(x + s, fy + fh), OUTL, 1.4)
+
+
+## Caissier ou caissière (humain), debout derrière la caisse, vu de face : seul le haut dépasse.
+func _draw_cashier(rc: Rect2, h: int) -> void:
+	var s := rc.size.x
+	var cx := rc.position.x + s * 0.26
+	var y := rc.position.y
+	var skin: Color = SKINS[h % SKINS.size()]
+	var hair: Color = HAIRS[(h / 4) % HAIRS.size()]
+	var shirt := Color("#e5534b")
+	_box(Rect2(cx - s * 0.15, y + s * 0.20, s * 0.30, s * 0.30), shirt, s * 0.07, true, 1.0)  # buste
+	draw_rect(Rect2(cx + s * 0.03, y + s * 0.26, s * 0.08, s * 0.05), Color.WHITE)  # badge
+	draw_circle(Vector2(cx, y + s * 0.11), s * 0.10, skin)
+	draw_arc(Vector2(cx, y + s * 0.11), s * 0.10, 0, TAU, 16, OUTL, 1.0)
+	draw_arc(Vector2(cx, y + s * 0.09), s * 0.10, PI * 1.05, PI * 1.95, 10, hair, s * 0.06)
+	draw_circle(Vector2(cx - s * 0.035, y + s * 0.115), maxf(1.0, s * 0.012), Color("#222222"))
+	draw_circle(Vector2(cx + s * 0.035, y + s * 0.115), maxf(1.0, s * 0.012), Color("#222222"))
 
 
 ## Caisse automatique vue de face : tapis, façade avec bande jaune, borne à écran au bout.

@@ -2,7 +2,7 @@
  "id": "tuto_6",
  "etiquette": "Tuto 6/7",
  "titre": "Une allée de longueur inconnue",
- "enonce": "Le patron veut un seul programme pour toutes ses allées. Il le testera dans des allées de longueurs différentes : impossible de savoir à l'avance combien de pas faire.\n\nregarder() décrit la case devant le robot : \"mur\" au bout de l'allée. Une boucle while répète tant qu'une condition est vraie :\n\nwhile regarder() != \"mur\":\n    avancer()",
+ "enonce": "Le patron veut un seul programme pour toutes ses allées. Il le testera dans des allées de longueurs différentes : impossible de savoir à l'avance combien de pas faire.\n\nregarder(direction) décrit la case voisine dans une direction (nord, sud, est ou ouest) : \"mur\" s'il y a un mur ou un meuble, \"client\" ou \"rien\". Une boucle while répète tant qu'une condition est vraie :\n\nwhile regarder(est) != \"mur\":\n    avancer()",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -22,25 +22,29 @@
    "#######",
    "#RRRRR#",
    "#.....#",
+   "#,K,K,#",
    "###O###"
   ],
   [
    "##########",
    "#RRRRRRRR#",
    "#........#",
-   "###O######"
+   "#,K,,,K,,#",
+   "#####O####"
   ],
   [
    "#############",
    "#RRRRRRRRRRR#",
    "#...........#",
-   "###O#########"
+   "#,K,,,,,,K,,#",
+   "######O######"
   ],
   [
    "################",
    "#RRRRRRRRRRRRRR#",
    "#..............#",
-   "###O############"
+   "#,K,,,,,,,,,K,,#",
+   "########O#######"
   ]
  ],
  "taches": {
@@ -66,6 +70,6 @@
  "objectif": "propre",
  "code_initial": "",
  "solutions": {
-  "robo": "while regarder() != \"mur\":\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
+  "robo": "while regarder(est) != \"mur\":\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
  }
 }

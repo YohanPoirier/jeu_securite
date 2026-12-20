@@ -663,7 +663,7 @@ func _refresh_toolbox() -> void:
 	for f in lv.get("api", []):
 		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
-		var args := "1" if World.API_ARITY[f] == 1 else ""
+		var args: String = {"tourner": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ""
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
 	for it in items:
 		var row := HBoxContainer.new()

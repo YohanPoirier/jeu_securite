@@ -2,7 +2,7 @@
  "id": "tuto_7",
  "etiquette": "Tuto 7/7",
  "titre": "L'heure d'affluence",
- "enonce": "Le magasin est ouvert : les clients traversent l'allée, et certains renversent des choses. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Les bandes jaunes marquent les bouts de sa zone : regarder() y répond \"mur\". Une boucle while True ne s'arrête jamais.",
+ "enonce": "Le magasin est ouvert : les clients entrent, parcourent l'allée, passent en caisse et ressortent. Certains renversent des choses en route. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Tant que regarder(nord) répond \"mur\", il est sous le rayon ; s'il répond \"rien\", il vient de sortir de l'allée. Une boucle while True ne s'arrête jamais.",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -19,9 +19,9 @@
  ],
  "plan": [
   "##############",
-  "#GRRRRRRRRRRG#",
-  "#L..........L#",
-  "#,,,,,,,,,,,,#",
+  "#,RRRRRRRRRR,#",
+  "#,..........,#",
+  "#,,K,,,,,,K,,#",
   "######O#######"
  ],
  "taches": {
@@ -35,10 +35,11 @@
    4,
    12
   ],
-  "ecart": 20,
-  "periode": 2,
-  "renverse": 0.6,
-  "pause": 0.15
+  "ecart": 28,
+  "periode": 3,
+  "renverse": 0.7,
+  "pause": 0.15,
+  "sens_unique": true
  },
  "api": [
   "avancer",
@@ -55,11 +56,11 @@
  "builtins": [
   "range"
  ],
- "duree": 180,
+ "duree": 270,
  "objectif": "tenir",
  "mecontentement_max": 5,
  "code_initial": "",
  "solutions": {
-  "robo": "while True:\n    while regarder() != \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    if sol() == \"sale\":\n        nettoyer()\n    tourner(ouest)\n    while regarder() != \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    if sol() == \"sale\":\n        nettoyer()\n    tourner(est)\n"
+  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
  }
 }

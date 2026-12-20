@@ -394,7 +394,7 @@ func test_plan() -> void:
 		if start >= 0 and opened < 0 and w3.doors[door].state == "ouverte":
 			opened = w3.tick_n
 	ok(start > 0 and opened - start == int(lv1.crochetage), "porte/le crochetage dure %d ticks" % int(lv1.crochetage), "%d -> %d" % [start, opened])
-	ok(opened > 0 and w3.walkable(door.x, door.y) and w3._look({"pos": door.x, "ry": door.y + 1, "dir": Vector2i(0, -1)}) != "mur",
+	ok(opened > 0 and w3.walkable(door.x, door.y) and w3._look({"pos": door.x, "ry": door.y + 1, "dir": Vector2i(0, -1)}, Vector2i(0, -1)) != "mur",
 		"porte/une fois crochetée, la porte reste ouverte (le robot peut passer)")
 	# assommé pendant qu'il crochète : la porte reste verrouillée
 	var sol1 := compile_all(lv1, lv1.solutions)
@@ -414,7 +414,7 @@ func test_plan() -> void:
 				stuck += 1
 	ok(caught_picking > 0 and stuck == 0, "porte/voleur assommé en plein crochetage : la porte reste verrouillée", "%d assommés en crochetant, %d portes bloquées" % [caught_picking, stuck])
 	var w4 := World.new(lv1, {}, 4)
-	ok(not w4.walkable(1, 3) and w4._look({"pos": 1, "ry": 4, "dir": Vector2i(0, -1)}) == "mur", "porte/verrouillée : un mur pour le robot")
+	ok(not w4.walkable(1, 3) and w4._look({"pos": 1, "ry": 4, "dir": Vector2i(0, -1)}, Vector2i(0, -1)) == "mur", "porte/verrouillée : un mur pour le robot")
 
 
 func test_mur() -> void:

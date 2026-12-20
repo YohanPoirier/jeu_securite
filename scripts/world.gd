@@ -21,7 +21,7 @@ const PyOps = preload("res://scripts/pyops.gd")
 
 const API_ARITY := {
 	"avancer": 0, "tourner": 1, "attendre": 1,
-	"regarder": 0, "assommer": 0,
+	"regarder": 1, "assommer": 0,
 	"nettoyer": 0, "sol": 0,
 }
 
@@ -29,15 +29,13 @@ const API_DOC := {
 	"avancer": "avancer() : avance d'une case dans la direction où tu regardes (1 tick)",
 	"tourner": "tourner(direction) : te tourne vers nord, sud, est ou ouest (1 tick)",
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
-	"regarder": "regarder() : décrit la case devant toi : \"mur\", \"voleur\" ou \"rien\" (instantané)",
+	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
 	"nettoyer": "nettoyer() : nettoie la case sous le robot (1 tick). Attention : si elle est déjà propre, ton robot tombe en panne !",
 	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
 }
-## Dans le magasin, regarder() voit les clients plutôt que les voleurs.
-const API_DOC_MAGASIN := {
-	"regarder": "regarder() : décrit la case devant toi : \"mur\", \"client\" ou \"rien\" (instantané)",
-}
+## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
+const API_DOC_MAGASIN := {}
 
 var level: Dictionary
 var length := 6
@@ -63,6 +61,7 @@ var clients: Array = []  # clients qui traversent le magasin
 var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
 var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
 var stains_cleaned := 0
+var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
 const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
@@ -211,30 +210,54 @@ func _init_store() -> void:
 				stains[p] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]
 	var ccfg: Dictionary = level.get("clients", {})
 	var n := int(ccfg.get("nombre", 0))
-	var ends: Array = []
+	# allées du robot (cases « . »), rangée par rangée : un client entre par la porte, parcourt une allée
+	# d'un bout à l'autre, passe à une caisse, puis ressort
+	var rows := {}
 	var doors_in: Array = []
+	var pay_cells: Array = []
 	for c in cells:
-		if cells[c] == "limite":
-			ends.append(c)
+		if cells[c] == "couloir":
+			if not rows.has(c.y):
+				rows[c.y] = [c.x, c.x]
+			rows[c.y] = [mini(rows[c.y][0], c.x), maxi(rows[c.y][1], c.x)]
 		elif cells[c] == "entree":
 			doors_in.append(c)
-	ends.sort()
+		elif cells[c] == "caisse":
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if CLIENT_WALK.has(cells.get(c + d, "")) and cells.get(c + d, "") != "entree":
+					pay_cells.append(c + d)
+					break
 	doors_in.sort()
-	if ends.size() < 2:
+	pay_cells.sort()
+	var row_keys: Array = rows.keys()
+	row_keys.sort()
+	if doors_in.is_empty() or row_keys.is_empty():
 		n = 0
 	var ap: Array = ccfg.get("apparition", [2, 10])
 	var gap := int(ccfg.get("ecart", 15))
 	for i in n:
 		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + i * gap
-		var a_i := rng.randi_range(0, ends.size() - 1)
-		var b_i := (a_i + 1 + rng.randi_range(0, ends.size() - 2)) % ends.size()
-		var from: Vector2i = ends[a_i]
-		var to: Vector2i = ends[b_i]
-		var path := _client_path(from, to)
-		if not doors_in.is_empty():  # il entre par la porte, traverse l'allée, puis ressort
-			var door: Vector2i = doors_in[rng.randi_range(0, doors_in.size() - 1)]
-			path = _client_path(door, from) + path + _client_path(to, door)
-			from = door
+		var ry: int = row_keys[rng.randi_range(0, row_keys.size() - 1)]
+		var e0 := Vector2i(rows[ry][0], ry)
+		var e1 := Vector2i(rows[ry][1], ry)
+		if CLIENT_WALK.has(cells.get(e0 + Vector2i(-1, 0), "")):  # le bout de l'allée, juste dehors
+			e0 += Vector2i(-1, 0)
+		if CLIENT_WALK.has(cells.get(e1 + Vector2i(1, 0), "")):
+			e1 += Vector2i(1, 0)
+		if rng.randf() < 0.5 and not ccfg.get("sens_unique", false):  # sens unique : tous de gauche à droite
+			var tmp := e0
+			e0 = e1
+			e1 = tmp
+		var door: Vector2i = doors_in[rng.randi_range(0, doors_in.size() - 1)]
+		var path := _client_path(door, e0) + _client_path(e0, e1)
+		var pay_at := -1
+		if not pay_cells.is_empty():
+			var pc: Vector2i = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
+			path += _client_path(e1, pc)
+			pay_at = path.size()
+			path += _client_path(pc, door)
+		else:
+			path += _client_path(e1, door)
 		# ce qu'il renverse tombe dans la zone du robot (sinon le robot n'y pourrait rien)
 		var spots: Array = []
 		for k in range(1, path.size() - 1):
@@ -245,11 +268,19 @@ func _init_store() -> void:
 			spill = int(spots[rng.randi_range(0, spots.size() - 1)]) + 1  # numéro du pas qui arrive sur cette case
 		clients.append({
 			"spawn": spawn, "periode": int(ccfg.get("periode", 2)), "state": "attente", "phase": "marche",
-			"x": from.x, "ry": from.y, "pos": from.x, "face": 1 if to.x >= from.x else -1,
-			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)),
-			"until": 0, "wf": from, "wt": from, "ws": 0, "pwf": from, "pwt": from, "pws": 0,
+			"x": door.x, "ry": door.y, "pos": door.x, "face": 1 if e0.x >= door.x else -1,
+			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)), "pay_at": pay_at,
+			"until": 0, "wf": door, "wt": door, "ws": 0, "pwf": door, "pwt": door, "pws": 0,
 			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
 		})
+	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
+	for c in cells:
+		if cells[c] == "caisse" and not _same_left(c, "caisse"):
+			cashiers.append({"pos": c, "look": rng.randi_range(0, 99)})
+
+
+func _same_left(c: Vector2i, kind: String) -> bool:
+	return cells.get(c + Vector2i(-1, 0), "") == kind
 
 
 ## Chemin d'un client (sans la case de départ), sur les cases où marchent les clients.
@@ -320,6 +351,10 @@ func _client_next(cl: Dictionary) -> void:
 	if cl.path.is_empty():
 		cl.state = "parti"
 		return
+	if cl.step == cl.pay_at and cl.phase != "paie":
+		cl.phase = "paie"  # il passe en caisse
+		_pause(cl, rng.randi_range(3, 5))
+		return
 	if cl.phase == "marche" and cl.step > 0 and rng.randf() < cl.pause_p:
 		cl.phase = "regarde"  # il s'arrête un instant devant le rayon
 		_pause(cl, rng.randi_range(2, 4))
@@ -336,13 +371,15 @@ func has_api(name: String) -> bool:
 
 
 func call_api(name: String, args: Array, rb: Dictionary):
+	if name == "regarder" and args.is_empty() and not store:  # ancien entrepôt : regarder() = devant
+		args = [""]
 	if args.size() != API_ARITY[name]:
 		return PyOps.err("TypeError : %s() attend %d argument(s), pas %d." % [name, API_ARITY[name], args.size()])
 	match name:
 		"avancer":
 			var to := Vector2i(rb.pos + rb.dir.x, rb.ry + rb.dir.y)
 			if not walkable(to.x, to.y):
-				return PyOps.err("avancer() : il y a un mur devant toi, le robot s'est cogné ! Vérifie avec regarder() avant d'avancer.")
+				return PyOps.err(("avancer() : il y a un obstacle devant toi, le robot s'est cogné ! Vérifie avec regarder(direction) avant d'avancer." if store else "avancer() : il y a un mur devant toi, le robot s'est cogné ! Vérifie avec regarder() avant d'avancer."))
 			rb.pos = to.x
 			rb.ry = to.y
 			return {"value": null, "cost": 1}
@@ -358,7 +395,12 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				return PyOps.err("ValueError : attendre(n) attend un nombre entier positif ou nul.")
 			return {"value": null, "cost": args[0]}
 		"regarder":
-			return {"value": _look(rb), "cost": 0}
+			var dv: Vector2i = rb.dir
+			if String(args[0]) != "":
+				if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):
+					return PyOps.err("ValueError : regarder(direction) attend nord, sud, est ou ouest.")
+				dv = DIRS[args[0]]
+			return {"value": _look(rb, dv), "cost": 0}
 		"nettoyer":
 			var here := Vector2i(rb.pos, rb.ry)
 			if not stains.has(here):
@@ -575,8 +617,8 @@ func walkable(x: int, ry: int) -> bool:
 
 ## Ce que voit un robot : la lampe n'éclaire que la case devant lui (un voleur sur sa propre case
 ## est dans son dos). Ce qui n'est pas praticable est un mur.
-func _look(rb: Dictionary) -> String:
-	var cell := Vector2i(rb.pos + rb.dir.x, rb.ry + rb.dir.y)
+func _look(rb: Dictionary, dv: Vector2i) -> String:
+	var cell := Vector2i(rb.pos + dv.x, rb.ry + dv.y)
 	for it in intruders:
 		if it.state == "actif" and it.x == cell.x and it.ry == cell.y:
 			return "voleur"
