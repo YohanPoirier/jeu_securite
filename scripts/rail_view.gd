@@ -1225,7 +1225,7 @@ func _draw_exterior(lay: Dictionary) -> void:
 			var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
 			var d: int = maxi(dx, dy)
 			var h := _hash(c, r)
-			if d <= 1 or (r == sr.end.y + 1 and dx <= 1):  # trottoir (plus large devant le magasin)
+			if r >= sr.end.y and r <= sr.end.y + 1 and dx <= 1:  # trottoir, seulement devant le magasin
 				draw_rect(rc, Color("#d3d0c8"))
 				draw_rect(rc, Color("#bdb9af"), false, 1.0)
 			elif r >= sr.end.y + 2:  # parking devant le magasin
