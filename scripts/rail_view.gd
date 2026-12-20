@@ -1217,6 +1217,7 @@ func _draw_exterior(lay: Dictionary) -> void:
 	var c_max: int = ceili((size.x - lay.x0) / cell) + 1
 	var r_min: int = floori(-lay.y0 / cell) - 1
 	var r_max: int = ceili((size.y - lay.y0) / cell) + 1
+	var city: bool = String(world.level.get("exterieur", "ville")) == "ville"
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#7dbb6b"))
 	for r in range(r_min, r_max + 1):
 		for c in range(c_min, c_max + 1):
@@ -1228,18 +1229,31 @@ func _draw_exterior(lay: Dictionary) -> void:
 			var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
 			var d: int = maxi(dx, dy)
 			var h := _hash(c, r)
-			if r == sr.end.y:  # trottoir au pied de la façade, le long du parking
+			var below := r - sr.end.y  # 0 : trottoir de la façade, 1 : places, 2 : allée du parking
+			if below == 0 or (city and below == 5):  # trottoirs
 				draw_rect(rc, Color("#d3d0c8"))
 				draw_rect(rc, Color("#bdb9af"), false, 1.0)
-			elif r >= sr.end.y + 1:  # parking devant le magasin
+			elif below == 1:  # une rangée de places
 				draw_rect(rc, Color("#5b5f66"))
-				var row := r - sr.end.y - 1
-				if row % 3 != 1:  # rangées de places ; l'allée de circulation au milieu
-					draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
-					if h % 5 < 3:
-						_draw_car(rc, h, row % 3 == 0)
-				elif posmod(c, 3) == 0:
+				draw_line(rc.position, rc.position + Vector2(0, cell), Color(1, 1, 1, 0.8), 2.0)
+				if h % 5 < 3:
+					_draw_car(rc, h, true)
+			elif below == 2:  # allée du parking
+				draw_rect(rc, Color("#5b5f66"))
+				if posmod(c, 3) == 0:
 					draw_line(rc.position + Vector2(cell * 0.2, cell * 0.5), rc.position + Vector2(cell * 0.8, cell * 0.5), Color(1, 1, 1, 0.6), 2.0)
+			elif city and (below == 3 or below == 4):  # la rue, deux voies
+				draw_rect(rc, Color("#45484e"))
+				if below == 3:
+					draw_rect(Rect2(rc.position, Vector2(cell, cell * 0.06)), Color("#c3c0b8"))  # bordure du trottoir
+					if posmod(c, 2) == 0:
+						draw_rect(Rect2(rc.position + Vector2(cell * 0.2, cell - 1.5), Vector2(cell * 0.6, 3)), Color(1, 1, 1, 0.75))
+					if h % 9 == 0:
+						_draw_car_side(rc, h, 1)
+				elif h % 11 == 0:
+					_draw_car_side(rc, h, -1)
+			elif city:
+				_draw_roof(rc, c, r, sr)
 			elif d <= 1:  # pelouse rase au pied des murs
 				pass
 			elif h % 5 == 0:
@@ -1255,6 +1269,80 @@ func _draw_exterior(lay: Dictionary) -> void:
 			for j in 4:
 				var yy := mat.position.y + mat.size.y * (0.2 + 0.2 * j)
 				draw_line(Vector2(mat.position.x + 3, yy), Vector2(mat.end.x - 3, yy), Color("#5d6472"), 1.0)
+
+
+## Immeubles voisins vus du ciel : toits par îlots (couleurs, bords, parapets), quelques
+## climatiseurs, lucarnes et réservoirs. Une ruelle sépare les îlots du magasin.
+const ROOFS := [Color("#b9b2a6"), Color("#a8a29a"), Color("#c7bfb1"), Color("#9e9a94"), Color("#b5a48f"), Color("#8f99a3"), Color("#a3907e")]
+
+
+func _block(c: int, r: int, sr: Rect2i) -> Vector2i:
+	# îlots de 4 × 3 cases, comptés à partir du magasin (ruelle d'une case tout autour du magasin)
+	return Vector2i(floori(float(c - sr.position.x + 1) / 4.0), floori(float(r - sr.position.y + 1) / 3.0))
+
+
+func _draw_roof(rc: Rect2, c: int, r: int, sr: Rect2i) -> void:
+	var s := rc.size.x
+	var dx: int = maxi(sr.position.x - c, c - (sr.end.x - 1))
+	var dy: int = maxi(sr.position.y - r, r - (sr.end.y - 1))
+	if maxi(dx, dy) == 1:  # ruelle pavée autour du magasin
+		draw_rect(rc, Color("#8d8a84"))
+		draw_rect(rc, Color("#7f7c76"), false, 1.0)
+		return
+	var b := _block(c, r, sr)
+	var bh := _hash(b.x * 7 + 3, b.y * 13 + 5)
+	var roof: Color = ROOFS[bh % ROOFS.size()]
+	draw_rect(rc, roof)
+	var lw := maxf(2.0, s * 0.06)
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var nb: Vector2i = Vector2i(c, r) + d
+		var same: bool = _block(nb.x, nb.y, sr) == b
+		var ndx: int = maxi(sr.position.x - nb.x, nb.x - (sr.end.x - 1))
+		var ndy: int = maxi(sr.position.y - nb.y, nb.y - (sr.end.y - 1))
+		if maxi(ndx, ndy) <= 1 or nb.y >= sr.end.y:
+			same = false
+		if same:
+			continue
+		var a: Vector2
+		var e: Vector2
+		if d.x != 0:
+			var xx := rc.end.x if d.x > 0 else rc.position.x
+			a = Vector2(xx, rc.position.y)
+			e = Vector2(xx, rc.end.y)
+		else:
+			var yy := rc.end.y if d.y > 0 else rc.position.y
+			a = Vector2(rc.position.x, yy)
+			e = Vector2(rc.end.x, yy)
+		var inward := -Vector2(d) * lw * 0.5
+		draw_line(a + inward, e + inward, roof.lightened(0.18), lw)  # parapet
+		draw_line(a, e, OUTL, 1.5)
+		if d == Vector2i(0, 1) or d == Vector2i(1, 0):  # ombre portée vers le bas et la droite
+			draw_line(a + Vector2(d) * lw, e + Vector2(d) * lw, Color(0, 0, 0, 0.25), lw * 1.5)
+	var h := _hash(c, r)
+	var ctr := rc.get_center()
+	if h % 7 == 0:  # climatiseur
+		_box(Rect2(ctr - Vector2(s * 0.18, s * 0.14), Vector2(s * 0.36, s * 0.28)), Color("#d7dade"), 2, true, 1.0)
+		draw_circle(ctr, s * 0.09, Color("#8a8f99"))
+		draw_line(ctr - Vector2(s * 0.08, 0), ctr + Vector2(s * 0.08, 0), Color("#5d636d"), 1.5)
+	elif h % 11 == 1:  # lucarne
+		_box(Rect2(ctr - Vector2(s * 0.20, s * 0.13), Vector2(s * 0.40, s * 0.26)), Color("#a9cfe6"), 1, true, 1.0)
+		draw_line(ctr - Vector2(s * 0.12, s * 0.06), ctr + Vector2(s * 0.02, -s * 0.10), Color(1, 1, 1, 0.6), 1.5)
+	elif h % 13 == 2:  # réservoir
+		draw_circle(ctr, s * 0.20, Color("#8f7d6a"))
+		draw_arc(ctr, s * 0.20, 0, TAU, 20, OUTL, 1.2)
+		draw_arc(ctr, s * 0.12, 0, TAU, 16, Color("#6d5d4d"), 1.2)
+
+
+## Voiture qui roule dans la rue, vue de dessus (vers la droite si dir > 0).
+func _draw_car_side(rc: Rect2, h: int, dir: int) -> void:
+	var s := rc.size.x
+	var col: Color = [Color("#d94f4f"), Color("#4a90d9"), Color("#f2f2f2"), Color("#2d3445"), Color("#f2b134"), Color("#5cb85c")][(h / 5) % 6]
+	var body := Rect2(rc.position + Vector2(s * 0.06, s * 0.22), Vector2(s * 0.88, s * 0.56))
+	draw_rect(Rect2(body.position + Vector2(3, 3), body.size), Color(0, 0, 0, 0.25))
+	_box(body, col, s * 0.12, true, 1.0)
+	var wx := body.position.x + (s * 0.52 if dir > 0 else s * 0.16)
+	_box(Rect2(wx, body.position.y + s * 0.06, s * 0.14, body.size.y - s * 0.12), Color("#2a3140"), s * 0.04, false)
+	_box(Rect2(body.position.x + s * 0.34, body.position.y + s * 0.08, s * 0.16, body.size.y - s * 0.16), col.darkened(0.12), s * 0.04, false)
 
 
 ## Voiture garée, vue de dessus (nez vers le magasin si `up`).
