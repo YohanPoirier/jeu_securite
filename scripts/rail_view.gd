@@ -134,10 +134,8 @@ func _layout() -> Dictionary:
 		b = world.bounds
 	var mx := MX
 	var my := MY
-	if world != null and world.store:  # magasin : un peu de magasin autour de la zone, puis l'extérieur
-		var ext := String(world.level.get("exterieur", "verdure"))
-		mx = 7 if ext == "quartier" else 2
-		my = 3
+	if world != null and world.store:
+		return _store_layout()
 	var cols := b.size.x + 2 * mx
 	var rows := b.size.y + 2 * my
 	var avail_w := size.x  # l'échelle ne dépend ni de l'éditeur ni des sorties : ouvrir un panneau ne dézoome pas
@@ -149,6 +147,65 @@ func _layout() -> Dictionary:
 		"y0": inset_top + (avail_h - cell * rows) / 2.0 + pan.y,
 		"ox": mx - b.position.x, "oy": my - b.position.y,
 	}
+
+
+## Magasin « plein écran » : la vue est cadrée sur l'intérieur du magasin (les murs font le cadre) ;
+## on ne voit jamais l'extérieur. La case (x, y) du monde est en colonne ox + x, rangée oy + y.
+const STORE_FRAME := 0.25  # marge (en cases) autour de l'intérieur, pour l'épaisseur des murs
+
+
+func _interior_bounds() -> Rect2i:
+	var first := true
+	var r := Rect2i()
+	for p in world.cells:
+		var kind: String = world.cells[p]
+		if kind == "mur" or kind == "entree":
+			continue
+		if first:
+			r = Rect2i(p, Vector2i.ONE)
+			first = false
+		else:
+			r = r.merge(Rect2i(p, Vector2i.ONE))
+	return r
+
+
+func _store_layout() -> Dictionary:
+	var b := _interior_bounds()
+	var avail_w := size.x
+	var avail_h := size.y - inset_top - inset_bottom
+	var cw := float(b.size.x) + 2.0 * STORE_FRAME
+	var ch := float(b.size.y) + 2.0 * STORE_FRAME
+	var cell: float = minf(avail_w / cw, avail_h / ch) * zoom
+	return {
+		"cols": b.size.x, "rows": b.size.y, "cell": cell,
+		"x0": (avail_w - cell * b.size.x) / 2.0 + pan.x,
+		"y0": inset_top + (avail_h - cell * b.size.y) / 2.0 + pan.y,
+		"ox": -b.position.x, "oy": -b.position.y,
+	}
+
+
+## Magasin : limite le déplacement de la vue pour que l'extérieur ne soit jamais visible ; si le magasin
+## est plus petit que la place libre (entre l'éditeur et les sorties), il reste dedans.
+func _store_pan_limits(p: Vector2) -> Vector2:
+	var saved := pan
+	pan = Vector2.ZERO
+	var lay := _layout()
+	pan = saved
+	var cell: float = lay.cell
+	var m := STORE_FRAME * cell
+	var L: float = lay.x0 - m
+	var R: float = lay.x0 + lay.cols * cell + m
+	var T: float = lay.y0 - m
+	var B: float = lay.y0 + lay.rows * cell + m
+	var fl := inset_left
+	var fr := size.x - inset_right
+	var ft := inset_top
+	var fb := size.y - inset_bottom
+	var x1 := fl - L
+	var x2 := fr - R
+	var y1 := ft - T
+	var y2 := fb - B
+	return Vector2(clampf(p.x, minf(x1, x2), maxf(x1, x2)), clampf(p.y, minf(y1, y2), maxf(y1, y2)))
 
 
 ## Retour à la vue d'origine (zoom 1, scène centrée).
@@ -190,6 +247,8 @@ func _process(delta: float) -> void:
 	elif not _returning:
 		set_process(false)
 		return
+	if world.store:
+		target = _store_pan_limits(target)
 	var k := 1.0 - exp(-delta * 10.0)
 	pan = pan.lerp(target, k)
 	if follow_id == "" and pan.distance_to(target) < 0.5:
@@ -225,6 +284,9 @@ func _manual_move() -> void:
 
 
 func _clamp_pan() -> void:
+	if world != null and world.store:
+		pan = _store_pan_limits(pan)
+		return
 	var lay := _layout()
 	var w: float = lay.cell * lay.cols
 	var h: float = lay.cell * lay.rows
@@ -1154,7 +1216,7 @@ func _draw_store(lay: Dictionary) -> void:
 	var tex := _terrazzo()
 	var k := cell / float(TZ)
 	var o := Vector2(lay.x0, lay.y0)
-	_draw_exterior(lay)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#1f232b"))  # hors du magasin : on ne voit rien
 	# sol du magasin : seulement à l'intérieur des murs
 	draw_set_transform(o, 0.0, Vector2(k, k))
 	for p in world.cells:
@@ -1722,7 +1784,7 @@ func _draw_store_shell(lay: Dictionary) -> void:
 			draw_line(mid - nrm, mid + nrm, OUTL, 1.0)
 		else:
 			draw_line(sg[0] - dir2 * t / 2.0, sg[1] + dir2 * t / 2.0, wall, t)
-	for sn in signs:  # enseigne posée dehors, devant l'entrée
+	for sn in []:  # (enseigne dehors : plus affichée, la vue reste dans le magasin)
 		var rc3: Rect2 = sn[0]
 		var out: Vector2 = sn[1]
 		var fs := int(clampf(cell * 0.20, 9, 15))
