@@ -264,8 +264,8 @@ func _init_store() -> void:
 	var gap := int(ccfg.get("ecart", 15))
 	var queue := mini(int(ccfg.get("file", 3)), n)  # les premiers attendent devant la porte avant l'ouverture
 	# entrées et sorties du trottoir : juste hors de l'écran, pas trop loin
-	var sx0 := bounds.position.x - 3
-	var sx1 := bounds.end.x + 2
+	var sx0 := sidewalk_x.x + 2  # (bounds inclut déjà le trottoir : on part de ses bouts)
+	var sx1 := sidewalk_x.y - 2
 	for i in n:
 		var qgap := int(ccfg.get("ecart_file", 10))  # écart entre les clients de la file, à l'ouverture
 		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + (i - queue) * gap + queue * qgap
@@ -314,7 +314,11 @@ func _init_store() -> void:
 			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)), "pay_at": pay_at,
 			"id": i, "start_at": start_at, "lane_k": lane_k, "co_state": "", "stage": stage, "lane": -1, "door": real_door, "s_out": s_out,
 			"until": 0, "wf": door, "wt": door, "ws": 0, "pwf": door, "pwt": door, "pws": 0,
-			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
+			"salis": {}, "fache_until": 0,
+			# apparence tirée à part (même niveau → mêmes clients à chaque essai) : ceux qui font la queue
+			# avant l'ouverture ne changent pas au lancement
+			"cart": (hash(String(level.get("id", "")) + "c%d" % i) % 10) < 6,
+			"look": hash(String(level.get("id", "")) + "l%d" % i) % 100,
 		})
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
 	var reserved := {}

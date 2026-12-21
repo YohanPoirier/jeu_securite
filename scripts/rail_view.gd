@@ -498,8 +498,23 @@ func _draw() -> void:
 		_draw_store(lay)
 		var cls: Array = world.clients.filter(func(cl): return cl.state == "actif" or (cl.state == "attente" and cl.get("file", false)))
 		cls.sort_custom(func(a, b): return _thief_visual(a).y < _thief_visual(b).y)
+		# ordre de dessin autour de la porte : ceux qui sont dedans (ils « remontent » de derrière la
+		# façade), l'ouverture sombre, ceux qui passent la porte (assombris, masqués par la façade),
+		# la façade, puis le trottoir et ceux qui y marchent (devant la façade)
+		var door_row := float(world.sidewalk_y - 1)
 		for cl in cls:
-			_draw_client(lay, cl)
+			if _thief_visual(cl).y < door_row:
+				_draw_client(lay, cl)
+		_draw_door_openings(lay)
+		for cl in cls:
+			var dy: float = _thief_visual(cl).y - door_row
+			if dy >= 0.0 and dy < 0.999:
+				_draw_client(lay, cl)
+		_draw_facade_front(lay)
+		_draw_sidewalk(lay)
+		for cl in cls:
+			if _thief_visual(cl).y - door_row >= 0.999:
+				_draw_client(lay, cl)
 		_draw_price_bubbles(lay)
 		_fg.queue_redraw()
 		_hud.queue_redraw()
@@ -1232,13 +1247,27 @@ func _draw_facade_front(lay: Dictionary) -> void:
 	var m := STORE_FRAME * cell * 0.65
 	var top: float = lay.y0 + lay.rows * cell
 	var fr := Rect2(Vector2(lay.x0 - m, top), Vector2(lay.cols * cell + 2.0 * m, FACADE_H * cell))
-	draw_rect(fr, Color("#e9e6df"))
-	draw_rect(Rect2(fr.position, Vector2(fr.size.x, cell * 0.16)), Color("#2f6fd1"))  # bandeau
-	draw_rect(Rect2(Vector2(fr.position.x, fr.end.y - cell * 0.10), Vector2(fr.size.x, cell * 0.10)), Color("#8a8f99"))  # soubassement
 	var doors := {}
 	for p in world.cells:
 		if world.cells[p] == "entree":
 			doors[lay.ox + p.x] = true
+	# le mur, sans peindre les ouvertures des portes (ce qui passe la porte reste visible dedans)
+	var d_top := top + cell * 0.28
+	var d_bot := top + cell * 0.28 + (FACADE_H - 0.38) * cell
+	var wall := Color("#e9e6df")
+	draw_rect(Rect2(fr.position, Vector2(fr.size.x, d_top - top)), wall)
+	draw_rect(Rect2(Vector2(fr.position.x, d_bot), Vector2(fr.size.x, fr.end.y - d_bot)), wall)
+	var xs: Array = []
+	for col in doors:
+		xs.append(lay.x0 + col * cell + cell * 0.04)
+	xs.sort()
+	var xa := fr.position.x
+	for xd in xs:
+		draw_rect(Rect2(Vector2(xa, d_top), Vector2(xd - xa, d_bot - d_top)), wall)
+		xa = xd + cell * 0.92
+	draw_rect(Rect2(Vector2(xa, d_top), Vector2(fr.end.x - xa, d_bot - d_top)), wall)
+	draw_rect(Rect2(fr.position, Vector2(fr.size.x, cell * 0.16)), Color("#2f6fd1"))  # bandeau
+	draw_rect(Rect2(Vector2(fr.position.x, fr.end.y - cell * 0.10), Vector2(fr.size.x, cell * 0.10)), Color("#8a8f99"))  # soubassement
 	# vitrines (une sur deux cases, hors entrée)
 	for col in range(0, lay.cols):
 		if doors.has(col) or doors.has(col - 1) or doors.has(col + 1) or col % 2 == 1:
@@ -1259,7 +1288,6 @@ func _draw_facade_front(lay: Dictionary) -> void:
 				near = minf(near, _thief_visual(cl).distance_to(door_c))
 		var op := clampf(1.6 - near, 0.0, 1.0)
 		op = op * op * (3.0 - 2.0 * op)
-		draw_rect(dr, Color("#3a3f4b"))  # l'ouverture (l'intérieur, sombre)
 		var pw := dr.size.x / 2.0 * (1.0 - 0.85 * op)
 		for side in [0, 1]:
 			var pr := Rect2(Vector2(dr.position.x if side == 0 else dr.end.x - pw, dr.position.y), Vector2(pw, dr.size.y))
@@ -1283,6 +1311,16 @@ func _draw_facade_front(lay: Dictionary) -> void:
 		var sign := Rect2(Vector2(dr.get_center().x - cell * 0.6, top + cell * 0.01), Vector2(cell * 1.2, cell * 0.14))
 		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
 	draw_rect(fr, OUTL, false, 1.2)
+
+
+## Le fond sombre des portes d'entrée (dessiné avant ceux qui les passent, puis la façade par-dessus).
+func _draw_door_openings(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var top: float = lay.y0 + lay.rows * cell
+	for p in world.cells:
+		if world.cells[p] == "entree":
+			var col: int = lay.ox + p.x
+			draw_rect(Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.38) * cell)), Color("#2a2e37"))
 
 
 ## (ancien) enseigne posée sur le trottoir
@@ -1406,8 +1444,7 @@ func _draw_store(lay: Dictionary) -> void:
 				_draw_checkout(rc, p)
 	_draw_checkout_flow(lay)
 	_draw_store_shell(lay)
-	_draw_facade_front(lay)
-	_draw_sidewalk(lay)
+
 
 
 ## Case à l'intérieur du magasin (sol ou meuble) : ni mur, ni entrée, ni dehors.
@@ -2419,11 +2456,17 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var c := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y + 0.5) * u)
 	# la façade est plus haute qu'une case : sous l'intérieur, on décale vers le bas (pieds sur le seuil
 	# de la porte, puis sur le trottoir)
-	c.y += clampf(vp.y - float(world.sidewalk_y - 2), 0.0, 1.0) * (FACADE_H - 1.0) * u
+	var dd: float = vp.y - float(world.sidewalk_y - 1)  # < 0 : dedans ; 0 → 1 : dans la porte ; 1 : trottoir
+	if dd >= 0.0:
+		c.y += (FACADE_H - 1.0) * u
+	var saved_mod := modulate_person
+	if dd >= 0.0 and dd < 0.999:  # il passe la porte : il disparaît dans le noir (ou en ressort)
+		var bri := clampf(dd * 1.3, 0.08, 1.0)
+		modulate_person = Color(saved_mod.r * bri, saved_mod.g * bri, saved_mod.b * bri)
 	c.y -= _counter_lift(vp) * u  # devant une caisse : on le dessine contre le comptoir
 	var face: float = float(cl.face)
 	# caddie ou panier seulement dans le magasin (on le prend en entrant) ; dehors, un sac s'il a acheté
-	var inside: bool = vp.y < float(world.sidewalk_y) - 0.5
+	var inside: bool = dd < 0.0
 	var has_cart: bool = cl.cart and inside
 	var has_basket: bool = (not cl.cart) and inside
 	var has_bag: bool = (not inside) and int(cl.get("items", 0)) > 0
@@ -2550,6 +2593,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			var card := Rect2(bp - Vector2(u * 0.15, u * 0.26), Vector2(u * 0.30, u * 0.18))
 			_box(card, Color("#2f6fd1"), 3, true, 1.0)
 			draw_rect(Rect2(card.position + Vector2(u * 0.04, u * 0.05), Vector2(u * 0.07, u * 0.05)), Color("#f6d27a"))
+	modulate_person = saved_mod
 	if int(cl.fache_until) > world.tick_n:  # bulle fâchée
 		var bp := feet + Vector2(face * u * 0.05, -u * 1.10)
 		var br := maxf(9.0, u * 0.16)
