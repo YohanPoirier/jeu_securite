@@ -1,8 +1,8 @@
 {
  "id": "tuto_7",
- "etiquette": "Tuto 7/7",
- "titre": "L'heure d'affluence",
- "enonce": "Le magasin est ouvert : les clients entrent, parcourent l'allée, passent en caisse et ressortent. Certains renversent des choses en route. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Tant que regarder(nord) répond \"mur\", il est sous le rayon ; s'il répond \"rien\", il vient de sortir de l'allée. Une boucle while True ne s'arrête jamais.",
+ "etiquette": "Tuto 7/8",
+ "titre": "Taches tenaces",
+ "enonce": "Hier soir, on a renversé de la confiture et du soda : certaines taches sont tenaces. Il faut parfois frotter deux ou trois fois la même case avant qu'elle soit propre (la tache pâlit à chaque passage).\n\nLe magasin ouvre à 8 h : pas le temps de frotter chaque case trois fois. Le robot doit frotter tant que c'est sale :\n\nwhile sol() == \"sale\":\n    nettoyer()",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -11,42 +11,51 @@
    "id": "robo",
    "nom": "Robo",
    "depart": [
-    3,
+    2,
     4
    ],
    "orientation": "est"
   }
  ],
  "plan": [
-  "################",
-  "#GGGGGGGGGGGGGG#",
-  "#,,,,,,,,,,,,,,#",
-  "#,,RRRRRRRRRR,,#",
-  "#,,..........,,#",
-  "#,,RRRRRRRRRR,,#",
-  "#,,,,,,,,,,,,,,#",
-  "#,KK,,,KK,,,KK,#",
-  "#,,,,,,,,,,,,,,#",
-  "#######O########"
+  "##############",
+  "#GGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,#",
+  "#,RRRRRRRRRR,#",
+  "#,..........,#",
+  "#,RRRRRRRRRR,#",
+  "#,,,,,,,,,,,,#",
+  "#,,KK,,,,KK,,#",
+  "#,,,,,,,,,,,,#",
+  "#######O######"
  ],
- "clients": {
-  "nombre": 10,
-  "apparition": [
-   4,
-   12
+ "taches": {
+  "cases": [
+   [
+    11,
+    4
+   ]
   ],
-  "ecart": 24,
-  "periode": 3,
-  "renverse": 0.7,
-  "pause": 0.15,
-  "sens_unique": true
+  "alea": [
+   3,
+   [
+    3,
+    4
+   ],
+   [
+    10,
+    4
+   ]
+  ],
+  "tenacite": [
+   1,
+   3
+  ]
  },
  "api": [
   "avancer",
   "nettoyer",
-  "sol",
-  "regarder",
-  "tourner"
+  "sol"
  ],
  "syntaxe": [
   "boucle_while",
@@ -56,15 +65,14 @@
  "builtins": [
   "range"
  ],
- "duree": 270,
- "objectif": "tenir",
- "mecontentement_max": 5,
+ "duree": 26,
+ "objectif": "propre",
  "code_initial": "",
  "solutions": {
-  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
+  "robo": "for i in range(9):\n    avancer()\n    while sol() == \"sale\":\n        nettoyer()\n"
  },
  "heures": [
-  8.0,
-  20.0
+  6.5,
+  8.0
  ]
 }

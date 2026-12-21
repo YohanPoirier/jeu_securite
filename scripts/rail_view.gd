@@ -591,26 +591,9 @@ func _draw_hud() -> void:
 		var label := String(rb.nom) + (" (HS)" if broken else "")
 		if world.store:  # sol clair : étiquette sur fond sombre, au-dessus du robot
 			var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-			var pmax := int(rb.get("produit_max", -1))
-			var gw := 0.0  # place pour la jauge de produit (une goutte par dose), à droite du nom
-			if pmax > 0:
-				gw = 6.0 + pmax * 10.0
-			var lp := Vector2(c.x - (tw + gw) / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
-			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + gw + 12, 18)))
+			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
+			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
 			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
-			for k in maxi(pmax, 0):
-				var dc := lp + Vector2(6 + tw + 10.0 + k * 10.0, 11.0)
-				var pts := PackedVector2Array()
-				for j in 9:
-					var a := PI * float(j) / 8.0
-					pts.append(dc + Vector2(cos(a) * 3.6, sin(a) * 3.6))
-				pts.append(dc + Vector2(0, -7.5))
-				if k < int(rb.produit):
-					_hud.draw_colored_polygon(pts, Color(0.35, 0.78, 1.0))
-				else:
-					var loop := pts.duplicate()
-					loop.append(pts[0])
-					_hud.draw_polyline(loop, Color(0.55, 0.60, 0.68), 1.2)
 			if i == hover:
 				_hud.draw_string(font, Vector2(c.x - cell * 1.5, c.y + cell * 0.72), "clic : programmer",
 					HORIZONTAL_ALIGNMENT_CENTER, cell * 3.0, 13, Color(0.10, 0.11, 0.15))
@@ -2247,7 +2230,14 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 
 ## Une tache au sol (forme tirée de la case). Le lait, très clair, a un contour bleuté et un reflet.
 func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
-	var cols: Array = STAIN_COL.get(kind, STAIN_COL["jus"])
+	var cols0: Array = STAIN_COL.get(kind, STAIN_COL["jus"])
+	# une tache tenace pâlit à chaque passage (plus elle a de passages restants, plus elle est foncée)
+	var hp := float(world.stain_hp.get(p, 1))
+	var mx := float(world.stain_max.get(p, 1))
+	var fade := 1.0 if mx <= 1.0 else 0.35 + 0.65 * hp / mx
+	var cols: Array = [Color(cols0[0], (cols0[0] as Color).a * fade), Color(cols0[1], (cols0[1] as Color).a * fade)]
+	if mx > 1.0 and hp >= mx:  # tache tenace pas encore entamée : bord plus épais, foncé
+		cols[1] = (cols0[1] as Color).darkened(0.25)
 	var ctr := rc.get_center()
 	var s := rc.size.x
 	var rng := RandomNumberGenerator.new()
@@ -2256,7 +2246,7 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 		for k in 5:  # en travers de la case : les traces dépassent de chaque côté du robot
 			var fp := ctr + Vector2(-s * 0.40 + k * s * 0.20, (s * 0.10 if k % 2 else -s * 0.06) + s * 0.04)
 			draw_set_transform(fp, 1.4, Vector2(1.0, 0.62))
-			draw_circle(Vector2.ZERO, s * 0.10, Color(cols[0], 0.85))
+			draw_circle(Vector2.ZERO, s * 0.10, Color(cols[0], (cols[0] as Color).a * 0.85))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	# tache large et basse : elle dépasse à gauche et à droite du robot, et ses éclaboussures
@@ -2267,7 +2257,7 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 		var a := i * TAU / 16.0
 		var rad := base * rng.randf_range(0.78, 1.12)
 		pts.append(ctr + Vector2(cos(a) * rad * 1.55, sin(a) * rad * 0.80 + s * 0.06))
-	draw_colored_polygon(pts, Color(cols[0], 0.94))
+	draw_colored_polygon(pts, Color(cols[0], (cols[0] as Color).a * 0.94))
 	var loop := pts.duplicate()
 	loop.append(pts[0])
 	draw_polyline(loop, cols[1], 2.0 if kind == "lait" else 1.5, true)

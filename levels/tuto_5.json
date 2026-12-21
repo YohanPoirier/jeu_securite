@@ -1,8 +1,8 @@
 {
  "id": "tuto_5",
- "etiquette": "Tuto 5/7",
+ "etiquette": "Tuto 5/8",
  "titre": "Regarder par terre",
- "enonce": "Quelques taches au hasard dans l'allée : elles ne seront visibles qu'au lancement, et changent à chaque essai.\n\nLe réservoir du robot ne contient que 4 doses de produit : une pour chaque tache. Chaque nettoyer() utilise une dose, même sur une case propre !\n\nsol() répond \"sale\" ou \"propre\". Pour n'agir que si c'est sale :\n\nif sol() == \"sale\":\n    nettoyer()",
+ "enonce": "Quelques taches au hasard dans l'allée : elles ne seront visibles qu'au lancement, et changent à chaque essai.\n\nLe magasin ouvre à 8 h : le robot n'a pas le temps de frotter toutes les cases. Il ne doit nettoyer que là où c'est sale.\n\nsol() répond \"sale\" ou \"propre\". Pour n'agir que si c'est sale :\n\nif sol() == \"sale\":\n    nettoyer()",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -30,14 +30,20 @@
   "#######O######"
  ],
  "taches": {
+  "cases": [
+   [
+    11,
+    4
+   ]
+  ],
   "alea": [
-   4,
+   3,
    [
     3,
     4
    ],
    [
-    11,
+    10,
     4
    ]
   ]
@@ -54,15 +60,14 @@
  "builtins": [
   "range"
  ],
- "duree": 40,
+ "duree": 16,
  "objectif": "propre",
  "code_initial": "",
  "solutions": {
   "robo": "for i in range(9):\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"
  },
  "heures": [
-  6.0,
-  7.5
- ],
- "produit": 4
+  6.5,
+  8.0
+ ]
 }

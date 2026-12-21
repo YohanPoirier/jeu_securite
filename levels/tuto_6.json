@@ -1,6 +1,6 @@
 {
  "id": "tuto_6",
- "etiquette": "Tuto 6/7",
+ "etiquette": "Tuto 6/8",
  "titre": "Une allée de longueur inconnue",
  "enonce": "Le patron veut un seul programme pour toutes ses allées. Il le testera dans des allées de longueurs différentes : impossible de savoir à l'avance combien de pas faire.\n\nregarder(direction) décrit la case voisine dans une direction (nord, sud, est ou ouest) : \"mur\" s'il y a un mur ou un meuble, \"client\" ou \"rien\". Tant que regarder(nord) répond \"mur\", le robot est sous le rayon, donc dans l'allée.\n\nUne boucle while répète tant qu'une condition est vraie :\n\nwhile regarder(nord) == \"mur\":\n    avancer()",
  "theme": "magasin",
@@ -93,8 +93,7 @@
   "robo": "while regarder(nord) == \"mur\":\n    if sol() == \"sale\":\n        nettoyer()\n    avancer()\n"
  },
  "heures": [
-  6.0,
-  7.5
- ],
- "produit": 3
+  6.5,
+  8.0
+ ]
 }

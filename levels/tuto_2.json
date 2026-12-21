@@ -1,6 +1,6 @@
 {
  "id": "tuto_2",
- "etiquette": "Tuto 2/7",
+ "etiquette": "Tuto 2/8",
  "titre": "Un pas en avant",
  "enonce": "Cette fois, la tache est sur la case devant le robot. avancer() le fait avancer d'une case dans la direction où il regarde ; nettoyer() nettoie la case où il se trouve.\n\nLes instructions s'exécutent dans l'ordre, une ligne après l'autre.",
  "theme": "magasin",
@@ -50,7 +50,7 @@
   "robo": "avancer()\nnettoyer()\n"
  },
  "heures": [
-  6.0,
-  7.5
+  6.5,
+  8.0
  ]
 }

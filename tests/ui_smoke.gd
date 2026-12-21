@@ -7,7 +7,7 @@ func _init() -> void:
 	await process_frame
 	var fails := 0
 	var L1 := _idx(main, "tuto_5")
-	var L2 := _idx(main, "tuto_7")
+	var L2 := _idx(main, "tuto_8")
 	for i in main.levels.size():
 		if main.levels[i].get("debug", false):
 			continue

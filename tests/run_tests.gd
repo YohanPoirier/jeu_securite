@@ -180,19 +180,27 @@ func play(level: Dictionary, compiled: Dictionary, seed_value: int) -> World:
 
 
 func test_produit() -> void:
-	# scène 5 : nettoyer partout gaspille le produit (4 doses pour 4 taches) : on perd
+	# scène 5 : frotter toutes les cases prend trop de temps (le magasin ouvre) : on perd
 	var lv := load_level("tuto_5")
 	var c := compile_all(lv, {"robo": "nettoyer()\nfor i in range(9):\n    avancer()\n    nettoyer()\n"})
 	var lost := 0
 	for s in range(1, 21):
 		if play(lv, c, s).status == "defaite":
 			lost += 1
-	ok(lost == 20, "produit/nettoyer partout : défaite faute de produit", "(%d/20)" % lost)
-	# nettoyer une case propre n'est plus une panne
+	ok(lost == 20, "taches/frotter partout : trop lent", "(%d/20)" % lost)
+	# frotter une case propre n'est pas une panne, juste du temps perdu
 	var w := World.new(lv, compile_all(lv, {"robo": "nettoyer()\n"}), 1)
 	w.tick()
 	w.tick()
-	ok(not w.robots[0].hs and int(w.robots[0].produit) == 3, "produit/case propre : pas de panne, une dose utilisée")
+	ok(not w.robots[0].hs, "taches/case propre : pas de panne")
+	# scène 7 : un seul passage ne suffit pas pour les taches tenaces
+	var l7 := load_level("tuto_7")
+	var c7 := compile_all(l7, {"robo": "for i in range(9):\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"})
+	lost = 0
+	for s in range(1, 41):
+		if play(l7, c7, s).status == "defaite":
+			lost += 1
+	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
 
 
 func test_levels() -> void:

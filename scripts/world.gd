@@ -31,7 +31,7 @@ const API_DOC := {
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
-	"nettoyer": "nettoyer() : nettoie la case sous le robot (1 tick). Chaque nettoyage utilise une dose de produit, même si la case est déjà propre !",
+	"nettoyer": "nettoyer() : frotte la case sous le robot (1 tick). Certaines taches tenaces demandent plusieurs passages : sol() dit s'il en reste.",
 	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
 }
 ## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
@@ -61,6 +61,8 @@ var clients: Array = []  # clients qui traversent le magasin
 var mecontentement := 0  # +1 chaque fois qu'un client marche sur une case sale
 var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas de jauge)
 var stains_cleaned := 0
+var stain_hp: Dictionary = {}  # passages de nettoyage encore nécessaires pour chaque tache
+var stain_max: Dictionary = {}  # passages nécessaires au départ (pour le dessin : la tache pâlit)
 var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
 var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, look, cart}
 var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
@@ -185,13 +187,6 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 ## renverser quelque chose en route), "pause" (probabilité de s'arrêter un instant devant un rayon)}
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
-	# réservoir de produit nettoyant de chaque robot : « produit » du robot, sinon celui du niveau (-1 = illimité)
-	var specs: Array = level.get("robots", [])
-	for i in robots.size():
-		var spec: Dictionary = specs[i] if i < specs.size() else {}
-		var n := int(spec.get("produit", level.get("produit", -1)))
-		robots[i]["produit"] = n
-		robots[i]["produit_max"] = n
 	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
 	# (juste sous la rangée du mur du bas, qui est dessinée comme la façade du magasin)
 	for c in cells.keys():
@@ -211,7 +206,7 @@ func _init_store() -> void:
 	var tcfg: Dictionary = level.get("taches", {})
 	for c in tcfg.get("cases", []):
 		var p := Vector2i(int(c[0]), int(c[1]))
-		stains[p] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]
+		_add_stain(p, STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)], tcfg.get("tenacite", 1))
 	if tcfg.has("alea"):
 		var a: Array = tcfg["alea"]  # [nombre, coin, coin] ou [nombre] : n'importe où sur le sol
 		var pool: Array = []
@@ -233,7 +228,7 @@ func _init_store() -> void:
 			picks.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 		if not level.get("apercu", false):  # aperçu avant le lancement : le sol a l'air propre
 			for p in picks:
-				stains[p] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]
+				_add_stain(p, STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)], tcfg.get("tenacite", 1))
 	var ccfg: Dictionary = level.get("clients", {})
 	var n := int(ccfg.get("nombre", 0))
 	# allées du robot (cases « . »), rangée par rangée : un client entre par la porte, parcourt une allée
@@ -326,6 +321,18 @@ func _init_store() -> void:
 			cashiers.append({"pos": c, "look": rng.randi_range(0, 99)})
 
 
+## Pose une tache ; « tenacite » : nombre de passages de nettoyer() nécessaires (un entier, ou [min, max]).
+func _add_stain(p: Vector2i, kind: String, tenacite) -> void:
+	var n := 1
+	if tenacite is Array:
+		n = rng.randi_range(int(tenacite[0]), int(tenacite[1]))
+	else:
+		n = int(tenacite)
+	stains[p] = kind
+	stain_hp[p] = maxi(1, n)
+	stain_max[p] = maxi(1, n)
+
+
 func _same_left(c: Vector2i, kind: String) -> bool:
 	return cells.get(c + Vector2i(-1, 0), "") == kind
 
@@ -392,7 +399,7 @@ func _client_arrive(cl: Dictionary) -> void:
 		cl.pos = cl.x
 		_client_step_on(cl)
 	if cl.step == cl.spill and not stains.has(Vector2i(cl.x, cl.ry)):
-		stains[Vector2i(cl.x, cl.ry)] = STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)]  # oups !
+		_add_stain(Vector2i(cl.x, cl.ry), STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)], level.get("clients", {}).get("tenacite", 1))  # oups !
 		cl.salis[Vector2i(cl.x, cl.ry)] = true  # c'est lui qui l'a fait : il ne s'en plaint pas
 		cl.spill = -1
 	_client_next(cl)
@@ -458,13 +465,13 @@ func call_api(name: String, args: Array, rb: Dictionary):
 		"nettoyer":
 			var here := Vector2i(rb.pos, rb.ry)
 			rb["frotte"] = tick_n  # pour le dessin : bulles de savon
-			if int(rb.get("produit", -1)) == 0:  # réservoir vide : le robot frotte à sec, sans effet
-				return {"value": null, "cost": 1}
-			if int(rb.get("produit", -1)) > 0:
-				rb.produit -= 1  # une dose, même sur une case déjà propre
-			if stains.has(here):
-				stains.erase(here)
-				stains_cleaned += 1
+			if stains.has(here):  # un passage de moins ; la tache part au dernier (sur du propre : du temps perdu)
+				stain_hp[here] = int(stain_hp.get(here, 1)) - 1
+				if int(stain_hp[here]) <= 0:
+					stains.erase(here)
+					stain_hp.erase(here)
+					stain_max.erase(here)
+					stains_cleaned += 1
 			return {"value": null, "cost": 1}
 		"sol":
 			return {"value": "sale" if stains.has(Vector2i(rb.pos, rb.ry)) else "propre", "cost": 0}
@@ -550,6 +557,8 @@ func _build_from_plan(rows: Array) -> void:
 					doors[Vector2i(x, y)] = {"state": "fermee"}
 				if ch == "s":  # sol taché dès le départ
 					stains[Vector2i(x, y)] = STAIN_KINDS[(x * 7 + y * 3) % STAIN_KINDS.size()]
+					stain_hp[Vector2i(x, y)] = 1
+					stain_max[Vector2i(x, y)] = 1
 	for y in rows.size():
 		for x in String(rows[y]).length():
 			if String(rows[y])[x] == "F":
@@ -818,20 +827,12 @@ func _end_store() -> void:
 		return
 	var duree := int(level.get("duree", 0))
 	if level.get("objectif", "propre") == "propre":
-		var reste := false  # un robot en état de marche a-t-il encore du produit ?
-		for rb in robots:
-			if not rb.hs and int(rb.get("produit", -1)) != 0:
-				reste = true
-		if not reste and not stains.is_empty():
-			status = "defaite"
-			message = "Plus de produit nettoyant, et il reste des taches ! Vérifie avec sol() avant de nettoyer."
-			return
 		if stains.is_empty():
 			status = "victoire"
 			message = "Le sol est impeccable !"
 		elif duree > 0 and tick_n >= duree:
 			status = "defaite"
-			message = "Le temps est écoulé : il reste des taches."
+			message = "C'est l'heure de l'ouverture et il reste des taches ! Ne frotte que là où c'est sale." if store else "Le temps est écoulé : il reste des taches."
 	elif duree > 0 and tick_n >= duree:
 		status = "victoire"
 		message = "La journée est finie : les clients sont contents !" if mecontentement == 0 else "La journée est finie : %d client(s) mécontent(s), c'est acceptable." % mecontentement

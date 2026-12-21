@@ -1,6 +1,6 @@
 {
  "id": "tuto_3",
- "etiquette": "Tuto 3/7",
+ "etiquette": "Tuto 3/8",
  "titre": "Toute une allée",
  "enonce": "Hier soir, un client a fait tomber son panier : six cases de l'allée sont sales, juste devant le robot. Il faut avancer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
  "theme": "magasin",
@@ -71,7 +71,7 @@
   "robo": "avancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\n"
  },
  "heures": [
-  6.0,
-  7.5
+  6.5,
+  8.0
  ]
 }
