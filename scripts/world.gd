@@ -340,6 +340,25 @@ func _init_store() -> void:
 			"cart": (hash(String(level.get("id", "")) + "c%d" % i) % 10) < 6,
 			"look": hash(String(level.get("id", "")) + "l%d" % i) % 100,
 		})
+	# figurants (niveaux de test) : ils font des allers-retours sur un parcours donné, sans courses
+	var figs: Array = level.get("figurants", [])
+	for j in figs.size():
+		var fg: Dictionary = figs[j]
+		var pts: Array = []
+		for q in fg.chemin:
+			pts.append(Vector2i(int(q[0]), int(q[1])))
+		var p0: Vector2i = pts[0]
+		var fid := clients.size()
+		clients.append({
+			"spawn": int(fg.get("depart", 1)), "periode": int(fg.get("periode", 3)), "state": "attente", "phase": "marche",
+			"x": p0.x, "ry": p0.y, "pos": p0.x, "face": 1, "file": false,
+			"path": _route(pts), "route": pts, "step": 0, "spill": -1, "pause_p": 0.0, "pay_at": -1,
+			"id": fid, "start_at": -1, "lane_k": Vector2i(-999, -999), "co_state": "", "stage": "figurant", "lane": -1,
+			"door": p0, "s_out": p0, "until": 0, "wf": p0, "wt": p0, "ws": 0, "pwf": p0, "pwt": p0, "pws": 0,
+			"salis": {}, "fache_until": 0, "items": 2,
+			"cart": bool(fg.get("caddie", false)),
+			"look": hash(String(level.get("id", "")) + "f%d" % j) % 100,
+		})
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
@@ -431,6 +450,10 @@ func _client_stage(cl: Dictionary) -> bool:
 			cl.phase = "file"
 			_pause(cl, 1)  # il attend son tour
 			return false
+		"figurant":  # au bout de son parcours, il repart dans l'autre sens
+			cl.route.reverse()
+			cl.path = _route(cl.route)
+			return true
 		"caisse":  # il a payé : la caisse se libère, il ressort
 			lanes[int(cl.lane)].occupant = -1
 			cl.stage = "sortie"
@@ -589,6 +612,8 @@ func _client_next(cl: Dictionary) -> void:
 		# quelqu'un qui vient en face (on se croise) : on passe ; sinon on attend qu'il avance
 		var crossing: bool = other.wt == here or (not other.path.is_empty() and other.path[0] == here)
 		blocked = blocked or not crossing
+	if bool(level.get("bousculade", false)):  # (niveau de test : chacun passe à travers les autres)
+		blocked = false
 	if blocked and int(cl.get("wait", 0)) < WAIT_MAX:
 		cl["wait"] = int(cl.get("wait", 0)) + 1
 		cl.phase = "attend"
@@ -598,6 +623,20 @@ func _client_next(cl: Dictionary) -> void:
 	cl.phase = "marche"
 	cl.step += 1
 	_walk(cl, cl.path.pop_front())
+
+
+## Parcours en lignes droites entre des points (sans le point de départ).
+func _route(pts: Array) -> Array:
+	var out: Array = []
+	for k in range(1, pts.size()):
+		var a: Vector2i = pts[k - 1]
+		var b: Vector2i = pts[k]
+		var d := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+		var c := a
+		while c != b:
+			c += d
+			out.append(c)
+	return out
 
 
 ## Attente maximale (en ticks) derrière quelqu'un : au-delà, on passe quand même (jamais de blocage).
