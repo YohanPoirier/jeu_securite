@@ -203,7 +203,7 @@ func _init_store() -> void:
 	_compute_bounds()
 	# passants (décor, tirés à part pour ne pas changer le reste)
 	var prng := RandomNumberGenerator.new()
-	prng.seed = seed_used * 7 + 3
+	prng.seed = hash(String(level.get("id", ""))) % 100000 + 3  # le même à chaque essai : pas de saut à l'ouverture
 	var duree_p := int(level.get("duree", 60))
 	for _k in int(level.get("passants", maxi(2, duree_p / 25))):
 		passersby.append({"t0": prng.randf_range(-20.0, float(duree_p)), "dir": 1 if prng.randf() < 0.5 else -1,
