@@ -4,7 +4,7 @@
  "debug": true,
  "theme": "magasin",
  "titre": "Une journée au magasin",
- "enonce": "Niveau de test : deux robots déjà programmés patrouillent chacun dans une allée, de 8 h à 20 h. Lance la journée (en vitesse ×2 ou ×10 si tu veux) pour regarder les clients, les caisses, les passants et la lumière du dehors.",
+ "enonce": "Niveau de test : deux robots déjà programmés patrouillent chacun dans une allée, de 8 h à 20 h. Beaucoup de clients et seulement deux caisses : des files d'attente se forment. Lance la journée (en vitesse ×2 ou ×10 si tu veux) pour regarder.",
  "plan": [
   "##################",
   "#GGGGGGGGGGGGGGGG#",
@@ -15,7 +15,7 @@
   "#,,............,,#",
   "#,,RRRRRRRRRRRR,,#",
   "#,,,,,,,,,,,,,,,,#",
-  "#,,KK,,,KK,,,KK,,#",
+  "#,,,,,,KK,,,,KK,,#",
   "#,,,,,,,,,,,,,,,,#",
   "########O#########"
  ],
@@ -42,14 +42,14 @@
  "reflexion": 200,
  "panne_defaite": false,
  "clients": {
-  "nombre": 18,
+  "nombre": 26,
   "apparition": [
-   3,
-   8
+   2,
+   5
   ],
-  "ecart": 16,
+  "ecart": 7,
   "periode": 3,
-  "renverse": 0.5,
+  "renverse": 0.35,
   "pause": 0.2,
   "sens_unique": true
  },

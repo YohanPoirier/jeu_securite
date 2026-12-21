@@ -2187,7 +2187,7 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 		var k: Vector2i = co.k
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)  # case du caissier (gauche du meuble)
 		var belt_y := lr.position.y + s * 0.355  # dessus du tapis
-		var scan_x := lr.position.x + s * 0.66
+		var scan_x := lr.position.x + s * 0.75
 		var right_x := lr.position.x + s * 1.80
 		var taken: bool = t >= send + world.CO_PRICE + world.CO_PAY
 		for j in n:
@@ -2200,7 +2200,7 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 				var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
 				x = lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
 			elif not taken:  # scanné : poussé au bout, côté caissier
-				x = lr.position.x + s * (0.08 + 0.09 * float(j))
+				x = lr.position.x + s * (0.09 + 0.09 * float(j))
 			else:
 				continue
 			var col: Color = PROD[(int(cl.look) + j * 3) % PROD.size()]
@@ -2228,7 +2228,7 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 		var txt := ("%.2f €" % float(co.prix)).replace(".", ",")
 		var fs := int(clampf(s * 0.18, 10, 16))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var bp := Vector2(lr.position.x + s * 0.40, lr.position.y - s * 0.18)
+		var bp := Vector2(lr.position.x + s * 0.72, lr.position.y - s * 0.18)
 		_speech(Rect2(bp - Vector2(tw / 2.0 + 7, fs + 6), Vector2(tw + 14, fs + 10)), bp + Vector2(0, 6))
 		draw_string(font, bp - Vector2(tw / 2.0, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
 
@@ -2276,7 +2276,7 @@ func _speech(r: Rect2, tip: Vector2) -> void:
 ## Caissier ou caissière (humain), debout derrière la caisse, vu de face : seul le haut dépasse.
 func _draw_cashier(rc: Rect2, h: int) -> void:
 	var s := rc.size.x
-	var cx := rc.position.x + s * 0.40
+	var cx := rc.position.x + s * 0.72
 	var y := rc.position.y
 	var skin: Color = SKINS[h % SKINS.size()]
 	var hair: Color = HAIRS[(h / 4) % HAIRS.size()]
@@ -2299,14 +2299,23 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	var left_end := not _same(p + Vector2i(-1, 0), "caisse")
 	var right_end := not _same(p + Vector2i(1, 0), "caisse")
 	draw_rect(Rect2(x, y + s * 0.88, s, s * 0.12), Color(0, 0, 0, 0.18))
-	# tapis roulant : bande sombre, rouleaux, articles posés dessus
-	var belt := Rect2(x, y + s * 0.34, s, s * 0.20)
-	draw_rect(belt, Color("#2b2f38"))
-	var k := 0.06
-	while k < 1.0:
-		draw_line(Vector2(x + s * k, belt.position.y + 2), Vector2(x + s * k, belt.end.y - 2), Color("#3f4552"), 1.5)
-		k += 0.16
-	draw_rect(Rect2(x, belt.position.y, s, s * 0.03), Color("#c3c9d4"))  # rebord
+	# dessus du meuble, de gauche à droite : zone de décharge (articles scannés), plan du caissier
+	# avec le scanner (case de gauche), puis le tapis roulant (cases suivantes)
+	var top := Rect2(x, y + s * 0.34, s, s * 0.20)
+	if left_end:
+		draw_rect(Rect2(x, top.position.y, s * 0.48, top.size.y), Color("#b9bfca"))  # décharge (bac inox)
+		draw_rect(Rect2(x + s * 0.03, top.position.y + s * 0.05, s * 0.42, top.size.y - s * 0.08), Color("#cfd4dc"))
+		draw_line(Vector2(x + s * 0.48, top.position.y), Vector2(x + s * 0.48, top.end.y), OUTL, 1.0)
+		draw_rect(Rect2(x + s * 0.48, top.position.y, s * 0.52, top.size.y), Color("#8d95a3"))  # plan du caissier
+		_box(Rect2(x + s * 0.62, top.position.y + s * 0.05, s * 0.26, top.size.y - s * 0.09), Color("#1d2430"), 2, true, 1.0)  # scanner
+		draw_line(Vector2(x + s * 0.64, top.position.y + s * 0.10), Vector2(x + s * 0.86, top.position.y + s * 0.10), Color(1, 0.25, 0.25, 0.8), 1.5)
+	else:  # tapis roulant
+		draw_rect(top, Color("#2b2f38"))
+		var k := 0.06
+		while k < 1.0:
+			draw_line(Vector2(x + s * k, top.position.y + 2), Vector2(x + s * k, top.end.y - 2), Color("#3f4552"), 1.5)
+			k += 0.16
+	draw_rect(Rect2(x, top.position.y, s, s * 0.03), Color("#c3c9d4"))  # rebord
 	# façade
 	draw_rect(Rect2(x, y + s * 0.54, s, s * 0.40), Color("#5a6070"))
 	draw_rect(Rect2(x + (5 if left_end else 0), y + s * 0.60, s - (5 if left_end else 0) - (5 if right_end else 0), s * 0.06), Color("#ffd34d"))
@@ -2314,12 +2323,30 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 		draw_line(Vector2(x, y + yy), Vector2(x + s, y + yy), OUTL, 1.2)
 	if left_end:
 		draw_line(Vector2(x, y + s * 0.34), Vector2(x, y + s * 0.94), OUTL, 1.4)
+		# petit écran du prix, tout à gauche, tourné vers le client
+		draw_line(Vector2(x + s * 0.20, y + s * 0.34), Vector2(x + s * 0.20, y + s * 0.02), OUTL, 2.0)  # sur un mât, au-dessus des articles
+		_box(Rect2(x + s * 0.02, y - s * 0.16, s * 0.38, s * 0.19), Color("#d9dde3"), 3)
+		draw_rect(Rect2(x + s * 0.05, y - s * 0.13, s * 0.32, s * 0.13), Color("#1f3b2c"))
+		var price := _price_on_screen(p)
+		if price != "":
+			var font := ThemeDB.fallback_font
+			var fs := int(clampf(s * 0.085, 6, 11))
+			draw_string(font, Vector2(x + s * 0.05, y - s * 0.13 + s * 0.13 / 2.0 + fs * 0.36), price, HORIZONTAL_ALIGNMENT_CENTER, s * 0.32, fs, Color("#7dff9f"))
 	if right_end:
 		draw_line(Vector2(x + s, y + s * 0.34), Vector2(x + s, y + s * 0.94), OUTL, 1.4)
-		# terminal de paiement et petit écran
-		draw_line(Vector2(x + s * 0.70, y + s * 0.34), Vector2(x + s * 0.70, y + s * 0.22), OUTL, 2.0)
-		_box(Rect2(x + s * 0.50, y + s * 0.04, s * 0.42, s * 0.20), Color("#d9dde3"), 3)
-		draw_rect(Rect2(x + s * 0.54, y + s * 0.07, s * 0.34, s * 0.13), Color("#36b37e"))
+
+
+## Texte affiché sur l'écran de la caisse dont la case de gauche est k : le total du client en cours,
+## dès que tous ses articles sont scannés (sinon rien).
+func _price_on_screen(k: Vector2i) -> String:
+	for cl in world.clients:
+		if cl.state != "actif" or not cl.has("co") or cl.co.k != k:
+			continue
+		var t := _t_now() - float(cl.co.t0)
+		var send: float = world.checkout_scan_end(int(cl.co.n))
+		if t >= send - 0.5 and t < send + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
+			return ("%.2f" % float(cl.co.prix)).replace(".", ",")
+	return ""
 
 
 ## Une tache au sol (forme tirée de la case). Le lait, très clair, a un contour bleuté et un reflet.
@@ -2466,7 +2493,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		var tco := _t_now() - float(cl.co.t0)
 		var tt1: float = world.checkout_scan_end(int(cl.co.n))
 		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
-			head = "face"
+			head = "dos"  # il regarde le caissier, derrière le comptoir
 	var hc := Vector2(0, -0.74)
 	if h % 3 == 0 and head != "face":  # cheveux longs, derrière la tête
 		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
@@ -2495,10 +2522,6 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			hp.append(hc + Vector2(-0.04, -0.09))
 			hp.append(hc + Vector2(-0.19, -0.02))
 		draw_colored_polygon(hp, hair)
-	if head == "dos":  # bras levé vers l'étagère (par-dessus la tête), un article à la main
-		draw_line(Vector2(0.10, -0.50), Vector2(0.24, -0.98), shirt.darkened(0.12), 0.065)
-		_box(Rect2(0.19, -1.13, 0.11, 0.13), PROD[(h + int(cl.get("items", 0)) * 3) % PROD.size()], 0.015, true, 0.008)
-		draw_circle(Vector2(0.24, -0.99), 0.035, skin)
 	if head == "face":
 		draw_circle(hc + Vector2(-0.065, 0.01), 0.022, Color("#222222"))
 		draw_circle(hc + Vector2(0.065, 0.01), 0.022, Color("#222222"))

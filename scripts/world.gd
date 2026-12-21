@@ -317,8 +317,12 @@ func _init_store() -> void:
 			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
 		})
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
+	var reserved := {}
 	for ln in pay_cells:
-		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1})
+		reserved[ln[0]] = true
+		reserved[ln[1]] = true
+	for ln in pay_cells:
+		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1, "spots": _queue_spots(ln[0], reserved)})
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
 		if cells[c] == "caisse" and not _same_left(c, "caisse"):
@@ -387,12 +391,35 @@ func _client_stage(cl: Dictionary) -> bool:
 	return true
 
 
-## Place n° q dans la file d'une caisse : derrière le bout du tapis, vers la droite (ou en dessous).
+## Places de la file d'attente d'une caisse, de la première à la dernière : les cases de sol les plus
+## proches du bout du tapis, derrière lui (à droite), sans gêner les autres caisses.
+func _queue_spots(start: Vector2i, reserved: Dictionary) -> Array:
+	var out: Array = []
+	var seen := {start: true}
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size() and out.size() < 12:
+		var c: Vector2i = queue[head]
+		head += 1
+		for d in [Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0)]:
+			var nb: Vector2i = c + d
+			if seen.has(nb) or nb.x < start.x or absi(nb.y - start.y) > 2:
+				continue
+			seen[nb] = true
+			var kind: String = cells.get(nb, "")
+			if kind == "sol" or kind == "couloir":
+				queue.append(nb)
+				if not reserved.has(nb):
+					out.append(nb)
+	return out
+
+
+## Place n° q dans la file d'une caisse (au-delà de la dernière place prévue : il reste à la dernière).
 func _queue_spot(ln: Dictionary, q: int) -> Vector2i:
-	var p: Vector2i = ln.start + Vector2i(q + 1, 0)
-	if CLIENT_WALK.has(cells.get(p, "")) and cells.get(p, "") != "entree":
-		return p
-	return ln.start + Vector2i(q, 1)
+	var spots: Array = ln.spots
+	if spots.is_empty():
+		return ln.start
+	return spots[mini(q, spots.size() - 1)]
 
 
 ## Minutage d'un passage en caisse (en ticks, depuis l'arrivée au bout du tapis).
