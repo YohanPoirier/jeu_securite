@@ -19,6 +19,7 @@ func _init() -> void:
 	test_gating()
 	test_levels()
 	test_produit()
+	test_caisses()
 	test_hs()
 	test_reflexion()
 	test_tuto()
@@ -201,6 +202,28 @@ func test_produit() -> void:
 		if play(l7, c7, s).status == "defaite":
 			lost += 1
 	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
+
+
+func test_caisses() -> void:
+	# jamais deux clients en même temps sur la même caisse (les autres attendent leur tour)
+	var lv := load_level("debug_magasin")
+	var c := compile_all(lv, lv.solutions)
+	var conflits := 0
+	var attente := 0
+	for sd in range(1, 11):
+		var w := World.new(lv, c, sd)
+		while w.status == "en_cours":
+			w.tick()
+			var occ := {}
+			for cl in w.clients:
+				if cl.state == "actif" and cl.stage == "caisse" and (cl.co_state == "vide" or cl.co_state == "paie"):
+					if occ.has(cl.lane):
+						conflits += 1
+					occ[cl.lane] = true
+				if cl.state == "actif" and cl.phase == "file":
+					attente += 1
+	ok(conflits == 0, "caisses/un client à la fois", "(%d conflits)" % conflits)
+	ok(attente > 0, "caisses/des clients font la queue")
 
 
 func test_levels() -> void:

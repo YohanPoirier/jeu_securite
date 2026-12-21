@@ -500,6 +500,7 @@ func _draw() -> void:
 		cls.sort_custom(func(a, b): return _thief_visual(a).y < _thief_visual(b).y)
 		for cl in cls:
 			_draw_client(lay, cl)
+		_draw_price_bubbles(lay)
 		_fg.queue_redraw()
 		_hud.queue_redraw()
 		return
@@ -2207,13 +2208,29 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 			_box(Rect2(Vector2(x - s * 0.05, belt_y - ih), Vector2(s * 0.10, ih)), col, 2, true, 1.0)
 			if absf(t - sc) < 0.18:  # bip du scanner
 				draw_line(Vector2(scan_x - s * 0.06, belt_y - s * 0.02), Vector2(scan_x + s * 0.06, belt_y - s * 0.02), Color(1, 0.2, 0.2, 0.9), 3.0)
-		if t >= send and t < send + world.CO_PRICE + world.CO_PAY:  # le caissier annonce le prix
-			var txt := ("%.2f €" % float(co.prix)).replace(".", ",")
-			var fs := int(clampf(s * 0.18, 10, 16))
-			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var bp := Vector2(lr.position.x + s * 0.40, lr.position.y - s * 0.18)
-			_speech(Rect2(bp - Vector2(tw / 2.0 + 7, fs + 6), Vector2(tw + 14, fs + 10)), bp + Vector2(0, 6))
-			draw_string(font, bp - Vector2(tw / 2.0, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
+
+
+
+## Bulles des caissiers qui annoncent le prix (dessinées après les clients, pour rester visibles).
+func _draw_price_bubbles(lay: Dictionary) -> void:
+	var s: float = lay.cell
+	var font := ThemeDB.fallback_font
+	for cl in world.clients:
+		if not cl.has("co") or cl.state != "actif":
+			continue
+		var co: Dictionary = cl.co
+		var t := _t_now() - float(co.t0)
+		var send: float = world.checkout_scan_end(int(co.n))
+		if t < send or t >= send + world.CO_PRICE + world.CO_PAY:
+			continue
+		var k: Vector2i = co.k
+		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)
+		var txt := ("%.2f €" % float(co.prix)).replace(".", ",")
+		var fs := int(clampf(s * 0.18, 10, 16))
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var bp := Vector2(lr.position.x + s * 0.40, lr.position.y - s * 0.18)
+		_speech(Rect2(bp - Vector2(tw / 2.0 + 7, fs + 6), Vector2(tw + 14, fs + 10)), bp + Vector2(0, 6))
+		draw_string(font, bp - Vector2(tw / 2.0, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
 
 
 ## Décalage vers le haut (en cases) d'un client devant une caisse (case juste sous un comptoir),
@@ -2230,7 +2247,6 @@ func _counter_lift(vp: Vector2) -> float:
 			if w > 0.0 and world.cells.get(Vector2i(x0 + dx, y0 + dy - 1), "") == "caisse":
 				acc += w
 	return 0.32 * acc
-
 
 ## Articles encore dans le caddie (ou le panier) : pendant le passage en caisse, ceux déjà posés sur
 ## le tapis n'y sont plus, jusqu'à ce qu'il les reprenne.
@@ -2440,31 +2456,66 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		_box(Rect2(0.07, -0.33, 0.15, 0.17), Color("#d9b77e"), 0.015, true, 0.008)
 		draw_rect(Rect2(0.09, -0.37, 0.04, 0.05), PROD[h % PROD.size()])
 		draw_circle(Vector2(0.12, -0.34), 0.03, skin)
-	# grosse tête ronde, cheveux, yeux, sourire (ou mine fâchée)
+	# grosse tête ronde, cheveux, yeux, sourire (ou mine fâchée). La tête se tourne :
+	# « dos » quand il prend un article dans le rayon (on voit l'arrière de sa tête, bras levé),
+	# « face » quand il parle au caissier (annonce du prix, paiement), sinon de profil.
+	var head := "profil"
+	if cl.get("phase", "") == "regarde" and not angry:
+		head = "dos"
+	elif cl.has("co") and cl.get("state", "") == "actif" and not angry:
+		var tco := _t_now() - float(cl.co.t0)
+		var tt1: float = world.checkout_scan_end(int(cl.co.n))
+		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
+			head = "face"
 	var hc := Vector2(0, -0.74)
-	if h % 3 == 0:  # cheveux longs, derrière la tête
+	if h % 3 == 0 and head != "face":  # cheveux longs, derrière la tête
 		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
+	if h % 3 == 0 and head == "face":
+		_box(Rect2(-0.21, -0.84, 0.42, 0.28), hair, 0.08, false)
 	draw_circle(hc, 0.19, skin)
+	if head == "dos":  # l'arrière de la tête : tout en cheveux, une oreille
+		draw_circle(hc, 0.19, hair)
+		draw_circle(hc + Vector2(-0.18, 0.02), 0.035, skin)
+		draw_circle(hc + Vector2(0.18, 0.02), 0.035, skin)
 	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
-	var hp := PackedVector2Array()
-	for j in 13:
-		var a := PI * (1.0 + float(j) / 12.0)
-		hp.append(hc + Vector2(cos(a), sin(a)) * 0.195)
-	hp.append(hc + Vector2(0.19, -0.02))
-	hp.append(hc + Vector2(0.09, -0.11))
-	hp.append(hc + Vector2(-0.04, -0.09))
-	hp.append(hc + Vector2(-0.19, -0.02))
-	draw_colored_polygon(hp, hair)
-	draw_circle(hc + Vector2(0.08, 0.01), 0.022, Color("#222222"))
-	draw_circle(hc + Vector2(0.155, 0.01), 0.018, Color("#222222"))
-	if angry:
-		draw_line(hc + Vector2(0.05, -0.05), hc + Vector2(0.10, -0.03), Color("#222222"), 0.014)
-		draw_line(hc + Vector2(0.18, -0.05), hc + Vector2(0.13, -0.03), Color("#222222"), 0.014)
-		draw_arc(hc + Vector2(0.12, 0.11), 0.035, PI * 1.15, PI * 1.85, 6, Color("#222222"), 0.012)
-	else:
-		draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)
-		draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
-		draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
+	if head != "dos":
+		var hp := PackedVector2Array()
+		for j in 13:
+			var a := PI * (1.0 + float(j) / 12.0)
+			hp.append(hc + Vector2(cos(a), sin(a)) * 0.195)
+		if head == "face":  # frange symétrique
+			hp.append(hc + Vector2(0.19, -0.02))
+			hp.append(hc + Vector2(0.10, -0.10))
+			hp.append(hc + Vector2(0.0, -0.07))
+			hp.append(hc + Vector2(-0.10, -0.10))
+			hp.append(hc + Vector2(-0.19, -0.02))
+		else:
+			hp.append(hc + Vector2(0.19, -0.02))
+			hp.append(hc + Vector2(0.09, -0.11))
+			hp.append(hc + Vector2(-0.04, -0.09))
+			hp.append(hc + Vector2(-0.19, -0.02))
+		draw_colored_polygon(hp, hair)
+	if head == "dos":  # bras levé vers l'étagère (par-dessus la tête), un article à la main
+		draw_line(Vector2(0.10, -0.50), Vector2(0.24, -0.98), shirt.darkened(0.12), 0.065)
+		_box(Rect2(0.19, -1.13, 0.11, 0.13), PROD[(h + int(cl.get("items", 0)) * 3) % PROD.size()], 0.015, true, 0.008)
+		draw_circle(Vector2(0.24, -0.99), 0.035, skin)
+	if head == "face":
+		draw_circle(hc + Vector2(-0.065, 0.01), 0.022, Color("#222222"))
+		draw_circle(hc + Vector2(0.065, 0.01), 0.022, Color("#222222"))
+		draw_arc(hc + Vector2(0.0, 0.06), 0.045, PI * 0.15, PI * 0.85, 8, Color("#222222"), 0.012)
+		for sx in [-0.12, 0.12]:
+			draw_circle(hc + Vector2(sx, 0.06), 0.03, Color(0.95, 0.6, 0.6, 0.5))
+	elif head == "profil":
+		draw_circle(hc + Vector2(0.08, 0.01), 0.022, Color("#222222"))
+		draw_circle(hc + Vector2(0.155, 0.01), 0.018, Color("#222222"))
+		if angry:
+			draw_line(hc + Vector2(0.05, -0.05), hc + Vector2(0.10, -0.03), Color("#222222"), 0.014)
+			draw_line(hc + Vector2(0.18, -0.05), hc + Vector2(0.13, -0.03), Color("#222222"), 0.014)
+			draw_arc(hc + Vector2(0.12, 0.11), 0.035, PI * 1.15, PI * 1.85, 6, Color("#222222"), 0.012)
+		else:
+			draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)
+			draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
+			draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
 		var co: Dictionary = cl.co

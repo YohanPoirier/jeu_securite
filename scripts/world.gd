@@ -63,6 +63,7 @@ var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas d
 var stains_cleaned := 0
 var stain_hp: Dictionary = {}  # passages de nettoyage encore nécessaires pour chaque tache
 var stain_max: Dictionary = {}  # passages nécessaires au départ (pour le dessin : la tache pâlit)
+var lanes: Array = []  # caisses : {start (bout du tapis), pay (devant le caissier), queue (clients en attente), occupant}
 var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
 var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, look, cart}
 var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
@@ -291,17 +292,11 @@ func _init_store() -> void:
 		var pay_at := -1
 		var start_at := -1
 		var lane_k := Vector2i(-999, -999)
-		if not pay_cells.is_empty():
-			var lane: Array = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
-			path += _client_path(e1, lane[0])
-			start_at = path.size()  # au bout du tapis : il pose ses articles
-			path += _client_path(lane[0], lane[1])
-			pay_at = path.size()  # devant le caissier : il paie et reprend ses articles
-			lane_k = lane[1] + Vector2i(0, -1)
-			path += _client_path(lane[1], door)
-		else:
-			path += _client_path(e1, door)
-		path += _client_path(door, s_out)
+		var stage := "courses"
+		if pay_cells.is_empty():  # pas de caisse : il ressort directement
+			path += _client_path(e1, door) + _client_path(door, s_out)
+			stage = "sortie"
+		# sinon, le reste du chemin (file d'attente, caisse, sortie) est décidé au bout de l'allée
 		var real_door := door
 		door = s_in
 		# ce qu'il renverse tombe dans la zone du robot (sinon le robot n'y pourrait rien)
@@ -317,10 +312,13 @@ func _init_store() -> void:
 			"x": door.x, "ry": door.y, "pos": door.x, "face": (1 if real_door.x >= door.x else -1) if i < queue else (1 if e0.x >= door.x else -1),
 			"file": i < queue,
 			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)), "pay_at": pay_at,
-			"start_at": start_at, "lane_k": lane_k, "co_state": "",
+			"id": i, "start_at": start_at, "lane_k": lane_k, "co_state": "", "stage": stage, "lane": -1, "door": real_door, "s_out": s_out,
 			"until": 0, "wf": door, "wt": door, "ws": 0, "pwf": door, "pwt": door, "pws": 0,
 			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
 		})
+	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
+	for ln in pay_cells:
+		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1})
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
 		if cells[c] == "caisse" and not _same_left(c, "caisse"):
@@ -337,6 +335,64 @@ func _add_stain(p: Vector2i, kind: String, tenacite) -> void:
 	stains[p] = kind
 	stain_hp[p] = maxi(1, n)
 	stain_max[p] = maxi(1, n)
+
+
+## Suite du parcours d'un client arrivé au bout de son chemin actuel. Renvoie true s'il a un nouveau
+## chemin (ou rien à faire de plus), false s'il attend sur place (il réessaiera au prochain tick).
+##   courses → (choix de la caisse la moins chargée) file → caisse → sortie
+func _client_stage(cl: Dictionary) -> bool:
+	var here := Vector2i(cl.x, cl.ry)
+	match String(cl.stage):
+		"courses":
+			var best := 0
+			for i in lanes.size():
+				var load_i: int = lanes[i].queue.size() + (1 if int(lanes[i].occupant) >= 0 else 0)
+				var load_b: int = lanes[best].queue.size() + (1 if int(lanes[best].occupant) >= 0 else 0)
+				if load_i < load_b:
+					best = i
+			cl.lane = best
+			lanes[best].queue.append(int(cl.id))
+			cl.stage = "file"
+			return _client_stage(cl)
+		"file":
+			var ln: Dictionary = lanes[int(cl.lane)]
+			var me := int(cl.id)
+			var q: int = ln.queue.find(me)
+			if q == 0 and int(ln.occupant) < 0:  # son tour : il va au bout du tapis
+				ln.queue.pop_front()
+				ln.occupant = me
+				cl.stage = "caisse"
+				cl.path = _client_path(here, ln.start)
+				cl.start_at = int(cl.step) + cl.path.size()
+				cl.path += _client_path(ln.start, ln.pay)
+				cl.pay_at = int(cl.start_at) + _client_path(ln.start, ln.pay).size()
+				cl.lane_k = ln.pay + Vector2i(0, -1)
+				if cl.start_at == cl.step:  # il y est déjà
+					return true
+				return true
+			var spot := _queue_spot(ln, q)
+			if spot != here:  # il avance dans la file
+				cl.path = _client_path(here, spot)
+				if not cl.path.is_empty():
+					return true
+			cl.face = -1
+			cl.phase = "file"
+			_pause(cl, 1)  # il attend son tour
+			return false
+		"caisse":  # il a payé : la caisse se libère, il ressort
+			lanes[int(cl.lane)].occupant = -1
+			cl.stage = "sortie"
+			cl.path = _client_path(here, cl.door) + _client_path(cl.door, cl.s_out)
+			return true
+	return true
+
+
+## Place n° q dans la file d'une caisse : derrière le bout du tapis, vers la droite (ou en dessous).
+func _queue_spot(ln: Dictionary, q: int) -> Vector2i:
+	var p: Vector2i = ln.start + Vector2i(q + 1, 0)
+	if CLIENT_WALK.has(cells.get(p, "")) and cells.get(p, "") != "entree":
+		return p
+	return ln.start + Vector2i(q, 1)
 
 
 ## Minutage d'un passage en caisse (en ticks, depuis l'arrivée au bout du tapis).
@@ -429,9 +485,6 @@ func _client_arrive(cl: Dictionary) -> void:
 
 
 func _client_next(cl: Dictionary) -> void:
-	if cl.path.is_empty():
-		cl.state = "parti"
-		return
 	# passage en caisse : il vide son caddie sur le tapis, le caissier scanne les articles un par un,
 	# annonce le prix, le client paie puis reprend ses articles (le dessin suit le même minutage)
 	if cl.step == cl.start_at and cl.co_state == "":
@@ -450,6 +503,11 @@ func _client_next(cl: Dictionary) -> void:
 		var co: Dictionary = cl.co
 		var fin: float = float(co.t0) + checkout_scan_end(int(co.n)) + CO_PRICE + CO_PAY + CO_TAKE
 		_pause(cl, maxi(1, int(ceil(fin - float(tick_n)))))
+		return
+	if cl.path.is_empty() and not _client_stage(cl):
+		return
+	if cl.path.is_empty():
+		cl.state = "parti"
 		return
 	var above: String = cells.get(Vector2i(cl.x, cl.ry - 1), "")
 	if cl.phase == "marche" and cl.step > 0 and (above == "rayon" or above == "frigo") and rng.randf() < cl.pause_p:
