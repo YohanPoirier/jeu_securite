@@ -531,7 +531,7 @@ func _client_step_on(cl: Dictionary) -> void:
 func _client_arrive(cl: Dictionary) -> void:
 	# il remplit son caddie en passant devant les rayons (au plus 4 articles visibles)
 	var above: String = cells.get(Vector2i(cl.wt.x, cl.wt.y - 1), "")
-	if (above == "rayon" or above == "frigo") and (int(cl.look) + int(cl.step)) % 3 == 0:
+	if cl.wf != cl.wt and (above == "rayon" or above == "frigo") and (int(cl.look) + int(cl.step)) % 3 == 0:
 		cl["items"] = int(cl.get("items", 0)) + 1
 	if cl.wt != Vector2i(cl.x, cl.ry):
 		cl.x = cl.wt.x
@@ -576,9 +576,43 @@ func _client_next(cl: Dictionary) -> void:
 		cl["items"] = int(cl.get("items", 0)) + 1
 		_pause(cl, rng.randi_range(2, 4))
 		return
+	# on ne marche pas sur les autres : la case suivante est-elle prise (par un client ou un robot) ?
+	var here := Vector2i(cl.x, cl.ry)
+	var nxt: Vector2i = cl.path[0]
+	var blocked := _robot_on(nxt)
+	var other := _client_on(cl, nxt)
+	if not other.is_empty():
+		# quelqu'un qui vient en face (on se croise) : on passe ; sinon on attend qu'il avance
+		var crossing: bool = other.wt == here or (not other.path.is_empty() and other.path[0] == here)
+		blocked = blocked or not crossing
+	if blocked and int(cl.get("wait", 0)) < WAIT_MAX:
+		cl["wait"] = int(cl.get("wait", 0)) + 1
+		cl.phase = "attend"
+		_pause(cl, 1)
+		return
+	cl["wait"] = 0
 	cl.phase = "marche"
 	cl.step += 1
 	_walk(cl, cl.path.pop_front())
+
+
+## Attente maximale (en ticks) derrière quelqu'un : au-delà, on passe quand même (jamais de blocage).
+const WAIT_MAX := 6
+
+
+## Un autre client actif sur la case p (ou qui s'y rend) ; {} s'il n'y en a pas.
+func _client_on(cl: Dictionary, p: Vector2i) -> Dictionary:
+	for o in clients:
+		if o.state == "actif" and int(o.id) != int(cl.id) and (Vector2i(o.x, o.ry) == p or o.wt == p):
+			return o
+	return {}
+
+
+func _robot_on(p: Vector2i) -> bool:
+	for rb in robots:
+		if Vector2i(rb.pos, rb.ry) == p:
+			return true
+	return false
 
 
 # ---------- API fournie aux programmes ----------

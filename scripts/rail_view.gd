@@ -517,6 +517,7 @@ func _draw() -> void:
 		for cl in cls:
 			if _thief_visual(cl).y - door_row >= 0.999:
 				_draw_client(lay, cl)
+		_draw_passersby(lay)
 		_draw_price_bubbles(lay)
 		_fg.queue_redraw()
 		_hud.queue_redraw()
@@ -1247,18 +1248,6 @@ func _draw_sidewalk_decor(lay: Dictionary, y0: float, light: Color) -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_rect(Rect2(base + Vector2(-1.5, -cell * 0.85), Vector2(3, cell * 0.85)), Color("#3a3f4b"))
 		draw_circle(base + Vector2(0, -cell * 0.88), cell * 0.07, Color("#fff3c4") if on else Color("#9aa2b0"))
-	# passants
-	# ils marchent en boucle, sur une horloge de décor qui tourne même avant l'ouverture
-	var span := float(world.sidewalk_x.y - world.sidewalk_x.x + 8)
-	for ps in world.passersby:
-		var per := float(ps.per)
-		var cycle := span * per * 1.6  # un passage, puis une pause hors de l'écran
-		var t := fposmod(deco_t - float(ps.t0), cycle)
-		var xs: float = float(world.sidewalk_x.x - 4) if ps.dir > 0 else float(world.sidewalk_x.y + 4)
-		var px2: float = xs + float(ps.dir) * t / per
-		if px2 < world.sidewalk_x.x - 4 or px2 > world.sidewalk_x.y + 4:
-			continue
-		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) - 0.05), int(ps.dir), int(ps.look), false, true, light, ps.get("tenue", {}))
 	# clients sur le trottoir
 	for cl in world.clients:
 		if cl.state == "actif" and world.cells.get(_thief_cell(cl), "") == "trottoir":
@@ -2535,14 +2524,13 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 						draw_circle(hc + Vector2(sx, 0.01), 0.048, Color("#1e2430"))
 					draw_arc(hc + Vector2(sx, 0.01), 0.048, 0, TAU, 14, ink, 0.012, true)
 				draw_line(hc + Vector2(-0.017, 0.0), hc + Vector2(0.017, 0.0), ink, 0.012)
-			elif head == "profil":
-				if fill:
-					draw_circle(hc + Vector2(0.115, 0.01), 0.048, Color("#1e2430"))
-				draw_arc(hc + Vector2(0.115, 0.01), 0.048, 0, TAU, 14, ink, 0.012, true)
-				draw_line(hc + Vector2(0.067, 0.0), hc + Vector2(-0.06, -0.02), ink, 0.012)
-			else:
-				draw_line(hc + Vector2(-0.19, -0.01), hc + Vector2(-0.13, -0.02), ink, 0.012)
-				draw_line(hc + Vector2(0.19, -0.01), hc + Vector2(0.13, -0.02), ink, 0.012)
+			elif head == "profil":  # (tête de trois quarts : les deux yeux, le verre du fond plus petit)
+				for e in [[0.075, 0.036], [0.152, 0.032]]:
+					if fill:
+						draw_circle(hc + Vector2(e[0], 0.01), e[1], Color("#1e2430"))
+					draw_arc(hc + Vector2(e[0], 0.01), e[1], 0, TAU, 14, ink, 0.011, true)
+				draw_line(hc + Vector2(0.111, 0.005), hc + Vector2(0.12, 0.005), ink, 0.011)
+				draw_line(hc + Vector2(0.039, 0.0), hc + Vector2(-0.03, -0.015), ink, 0.011)
 		"casquette", "bonnet":
 			var dome := PackedVector2Array()
 			var r := 0.205
@@ -2578,6 +2566,19 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 				draw_arc(hc, 0.165, PI * 0.02, PI * 0.55, 10, hair, 0.065)
 
 
+## Queue de cheval : de a à b (relatifs au centre de la tête), effilée, avec son élastique en a.
+func _ponytail(hc: Vector2, a: Vector2, b: Vector2, hair: Color, tie: Color) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x)
+	var pts := PackedVector2Array([hc + a + n * 0.05, hc + a.lerp(b, 0.5) + n * 0.062, hc + b + n * 0.015,
+		hc + b - n * 0.015, hc + a.lerp(b, 0.5) - n * 0.062, hc + a - n * 0.05])
+	draw_colored_polygon(pts, hair)
+	var pl := pts.duplicate()
+	pl.append(pts[0])
+	draw_polyline(pl, OUTL, 0.01, true)
+	draw_circle(hc + a, 0.03, tie)
+
+
 ## Une jambe : pantalon, short (haut de la jambe seulement, puis la peau) ou jupe (jambe nue).
 func _leg(r: Rect2, bs: int, pants: Color, skin: Color) -> void:
 	if bs == 0:
@@ -2598,28 +2599,55 @@ func _skirt(col: Color) -> void:
 	draw_polyline(pl, OUTL, 0.012, true)
 
 
+## Demi-largeur du corps (gélule de -0.56 à -0.18, coins arrondis de 0.14) à la hauteur y, pour que
+## les motifs du haut restent dans le corps.
+func _body_hw(y: float) -> float:
+	var r := 0.14
+	var dy := 0.0
+	if y < -0.56 + r:
+		dy = (-0.56 + r) - y
+	elif y > -0.18 - r:
+		dy = y - (-0.18 - r)
+	return 0.15 - r + sqrt(maxf(0.0, r * r - dy * dy)) - 0.012
+
+
+## Bande verticale du haut entre x0 et x1, de y0 à y1, coupée au bord du corps.
+func _body_band(x0: float, x1: float, y0: float, y1: float, col: Color) -> void:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for k in 13:
+		var y := lerpf(y0, y1, float(k) / 12.0)
+		var hw := _body_hw(y)
+		left.append(Vector2(clampf(x0, -hw, hw), y))
+		right.append(Vector2(clampf(x1, -hw, hw), y))
+	right.reverse()
+	left.append_array(right)
+	draw_colored_polygon(left, col)
+
+
 ## Motif du haut : 0 uni, 1 rayé, 2 col blanc, 3 veste ouverte (sur un t-shirt clair).
 func _top_detail(ts: int, shirt: Color, view: String) -> void:
 	var dark := shirt.darkened(0.25)
 	var light := Color("#f4f2ec") if shirt.get_luminance() < 0.8 else Color("#c7c3ba")
 	if ts == 1:
 		for y in [-0.47, -0.39, -0.31, -0.23]:
-			draw_line(Vector2(-0.145, y), Vector2(0.145, y), dark, 0.025)
+			var hw := _body_hw(y)
+			draw_line(Vector2(-hw, y), Vector2(hw, y), dark, 0.025)
 	elif ts == 2:
 		if view == "profil":
-			draw_colored_polygon(PackedVector2Array([Vector2(0.02, -0.555), Vector2(0.13, -0.53), Vector2(0.06, -0.47)]), light)
+			draw_colored_polygon(PackedVector2Array([Vector2(0.0, -0.548), Vector2(0.085, -0.525), Vector2(0.045, -0.465)]), light)
 		elif view == "face":
-			draw_colored_polygon(PackedVector2Array([Vector2(-0.09, -0.555), Vector2(0.09, -0.555), Vector2(0.0, -0.46)]), light)
+			draw_colored_polygon(PackedVector2Array([Vector2(-0.065, -0.545), Vector2(0.065, -0.545), Vector2(0.0, -0.465)]), light)
 		else:
-			draw_line(Vector2(-0.09, -0.545), Vector2(0.09, -0.545), light, 0.025)
+			draw_line(Vector2(-0.055, -0.543), Vector2(0.055, -0.543), light, 0.022)
 	elif ts == 3:
 		if view == "profil":
-			draw_rect(Rect2(0.085, -0.54, 0.05, 0.33), light)
-			draw_line(Vector2(0.085, -0.54), Vector2(0.085, -0.21), dark, 0.012)
+			_body_band(0.075, 0.2, -0.55, -0.20, light)
+			draw_line(Vector2(0.075, -0.53), Vector2(0.075, -0.21), dark, 0.012)
 		elif view == "face":
-			draw_rect(Rect2(-0.045, -0.555, 0.09, 0.36), light)
-			draw_line(Vector2(-0.045, -0.55), Vector2(-0.045, -0.20), dark, 0.012)
-			draw_line(Vector2(0.045, -0.55), Vector2(0.045, -0.20), dark, 0.012)
+			_body_band(-0.045, 0.045, -0.55, -0.20, light)
+			draw_line(Vector2(-0.045, -0.53), Vector2(-0.045, -0.21), dark, 0.012)
+			draw_line(Vector2(0.045, -0.53), Vector2(0.045, -0.21), dark, 0.012)
 		else:
 			draw_line(Vector2(0.0, -0.55), Vector2(0.0, -0.20), dark, 0.012)
 
@@ -2818,36 +2846,40 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var hc := Vector2(0, -0.74)
 	# coiffure, ce qui est derrière la tête : 0 court, 1 long, 2 chignon, 3 bouclé, 4 chauve,
 	# 5 queue de cheval, 6 en épis
-	if hs == 3:  # bouclé : une masse ronde autour de la tête
-		draw_circle(hc + Vector2(-0.025 if head == "profil" else 0.0, -0.035), 0.235, hair)
+	var hat := acc == "bonnet" or acc == "casquette"
+	if hs == 3:  # bouclé : une masse ronde autour de la tête (plus petite sous un chapeau)
+		var mc := hc + Vector2(-0.045 if head == "profil" else 0.0, 0.0 if hat else -0.03)
+		var mr := 0.205 if hat else 0.225
+		draw_circle(mc, mr, hair)
+		for j in 7:  # le bord frisé
+			var a := PI * (0.95 + 1.1 * float(j) / 6.0)
+			draw_circle(mc + Vector2(cos(a), sin(a)) * mr, 0.04, hair)
 	if hs == 1 and head == "dos" and vert != 0:  # de dos : les cheveux longs tombent sur le dos
-		_box(Rect2(-0.17, -0.84, 0.34, 0.32), hair, 0.08, false)
+		_box(Rect2(-0.17, -0.84, 0.34, 0.32), hair, 0.08, true, 0.012)
 	elif hs == 1 and head != "face":  # cheveux longs, derrière la tête
-		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
+		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, true, 0.012)
 	if hs == 1 and head == "face":
-		_box(Rect2(-0.21, -0.84, 0.42, 0.28), hair, 0.08, false)
-	if hs == 2 and head != "dos":  # chignon
+		_box(Rect2(-0.21, -0.84, 0.42, 0.28), hair, 0.08, true, 0.012)
+	if hs == 2 and head != "dos" and acc != "bonnet" and not (acc == "casquette" and head == "face"):  # chignon
 		var bun := hc + (Vector2(-0.15, -0.12) if head == "profil" else Vector2(0, -0.19))
 		draw_circle(bun, 0.078, hair)
 		draw_arc(bun, 0.078, 0, TAU, 14, OUTL, 0.012, true)
-	if hs == 5 and head == "profil":  # queue de cheval
-		_box(Rect2(-0.28, -0.82, 0.10, 0.25), hair, 0.05, true, 0.01)
-		draw_rect(Rect2(-0.22, -0.83, 0.05, 0.035), shirt.darkened(0.3))
+	if hs == 5 and head == "profil":  # queue de cheval, attachée à l'arrière de la tête
+		_ponytail(hc, Vector2(-0.17, -0.07), Vector2(-0.31, 0.17), hair, shirt.darkened(0.3))
 	draw_circle(hc, 0.19, skin)
 	if head == "dos":  # l'arrière de la tête : tout en cheveux (chauve : une couronne en bas)
 		if hs == 4:
 			draw_arc(hc, 0.155, PI * 0.12, PI * 0.88, 12, hair, 0.07)
 		else:
 			draw_circle(hc, 0.19, hair)
-		if hs == 2:
+		if hs == 2 and acc != "bonnet" and acc != "casquette":
 			draw_circle(hc + Vector2(0, -0.10), 0.078, hair.darkened(0.12))
 			draw_arc(hc + Vector2(0, -0.10), 0.078, 0, TAU, 14, OUTL, 0.012, true)
-		if hs == 5:
-			_box(Rect2(-0.045, -0.66, 0.09, 0.22), hair, 0.045, true, 0.01)
-			draw_rect(Rect2(-0.045, -0.67, 0.09, 0.03), shirt.darkened(0.3))
 	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
+	if hs == 5 and head == "dos":  # queue de cheval qui tombe dans le dos
+		_ponytail(hc, Vector2(0.0, 0.02), Vector2(0.0, 0.25), hair.darkened(0.08), shirt.darkened(0.3))
 	if hs == 4 and head == "profil":  # chauve : cheveux sur l'arrière du crâne
-		draw_arc(hc, 0.16, PI * 0.55, PI * 0.95, 8, hair, 0.06)
+		draw_arc(hc, 0.165, PI * 0.58, PI * 0.92, 8, hair, 0.045)
 	if hs == 4 and head == "face":
 		draw_arc(hc, 0.165, PI * 0.88, PI * 1.08, 5, hair, 0.05)
 		draw_arc(hc, 0.165, -PI * 0.08, PI * 0.12, 5, hair, 0.05)
@@ -2921,6 +2953,25 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_arc(bp + Vector2(0, k * 0.9), k * 0.7, PI * 1.15, PI * 1.85, 8, Color.WHITE, 1.8)
 		draw_line(bp + Vector2(-k * 1.1, -k * 0.9), bp + Vector2(-k * 0.25, -k * 0.45), Color.WHITE, 1.8)
 		draw_line(bp + Vector2(k * 1.1, -k * 0.9), bp + Vector2(k * 0.25, -k * 0.45), Color.WHITE, 1.8)
+
+
+## Passants : ils marchent sur la moitié du trottoir côté rue (devant les clients, qui longent la
+## façade), dessinés après eux.
+func _draw_passersby(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var light := _daylight(_hour_now())
+	# passants
+	# ils marchent en boucle, sur une horloge de décor qui tourne même avant l'ouverture
+	var span := float(world.sidewalk_x.y - world.sidewalk_x.x + 8)
+	for ps in world.passersby:
+		var per := float(ps.per)
+		var cycle := span * per * 1.6  # un passage, puis une pause hors de l'écran
+		var t := fposmod(deco_t - float(ps.t0), cycle)
+		var xs: float = float(world.sidewalk_x.x - 4) if ps.dir > 0 else float(world.sidewalk_x.y + 4)
+		var px2: float = xs + float(ps.dir) * t / per
+		if px2 < world.sidewalk_x.x - 4 or px2 > world.sidewalk_x.y + 4:
+			continue
+		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) + 0.28), int(ps.dir), int(ps.look), false, true, light, ps.get("tenue", {}))
 
 
 ## Le robot nettoyeur : socle à roues, corps blanc et bleu, tête-écran avec des yeux, gyrophare orange.

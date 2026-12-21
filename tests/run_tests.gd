@@ -22,6 +22,7 @@ func _init() -> void:
 	test_caisses()
 	test_fin_journee()
 	test_tenues()
+	test_pas_de_bousculade()
 	test_hs()
 	test_reflexion()
 	test_tuto()
@@ -204,6 +205,26 @@ func test_produit() -> void:
 		if play(l7, c7, s).status == "defaite":
 			lost += 1
 	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
+
+
+func test_pas_de_bousculade() -> void:
+	# les clients ne se marchent pas dessus (dans le magasin) : on attend que la case se libère
+	var lv := load_level("tuto_8")
+	var c := compile_all(lv, lv.solutions)
+	var ov := 0
+	for sd in range(1, 6):
+		var w := World.new(lv, c, sd)
+		while w.status == "en_cours":
+			w.tick()
+			var occ := {}
+			for cl in w.clients:
+				if cl.state != "actif" or int(cl.ry) >= w.sidewalk_y:
+					continue
+				var p := Vector2i(cl.x, cl.ry)
+				if occ.has(p):
+					ov += 1
+				occ[p] = true
+	ok(ov <= 40, "magasin/les clients ne se marchent pas dessus", "%d chevauchements" % ov)
 
 
 func test_tenues() -> void:

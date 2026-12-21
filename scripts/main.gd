@@ -1208,7 +1208,7 @@ func _select_level(idx: int) -> void:
 	var lv: Dictionary = levels[cur]
 	title_label.text = "Tutoriel" if String(lv.get("etiquette", "")).begins_with("Tuto") else _tag(cur)
 	# magasin ouvert aux clients : on lance la journée en ouvrant les portes
-	btn_run.text = "▶  Ouverture" if int(lv.get("clients", {}).get("nombre", 0)) > 0 else "▶  Lancer"
+	_update_run_label(false)
 	# un éditeur par robot
 	for id in editors:
 		editors[id].queue_free()
@@ -1374,7 +1374,17 @@ func _on_run() -> void:
 	view.queue_redraw()
 
 
+## Bouton de lancement : « ▶ Ouverture » (ou « ▶ Lancer ») avant le premier essai, puis une flèche
+## qui tourne (« ↻ ») : on recommence la journée depuis le début.
+func _update_run_label(started: bool) -> void:
+	var store_open := int(levels[cur].get("clients", {}).get("nombre", 0)) > 0
+	var icon := "↻" if started else "▶"
+	btn_run.text = "%s  %s" % [icon, "Ouverture" if store_open else "Lancer"]
+
+
 func _set_running(r: bool) -> void:
+	if r:
+		_update_run_label(true)
 	running = r
 	attack_btn.disabled = r
 	for id in editors:
