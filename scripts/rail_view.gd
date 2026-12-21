@@ -2511,13 +2511,18 @@ var stain_view := OS.get_environment("TACHE_VISU")
 ## des pieds (unité : la case). Le caddie est vu de bout : derrière lui (plus haut) quand il monte, sans
 ## montrer les articles ; devant ses jambes quand il descend, avec les articles au fond. La tête est
 ## dessinée ensuite par _draw_client.
+## Caddie d'un client qui monte : [décalage vertical, décalage horizontal, échelle, dessiné par-dessus]
+var cart_back: Array = [-0.08, 0.0, 1.0, false]
+
+
 func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bool, has_bag: bool, swing: float,
 		shirt: Color, skin: Color, pants: Color, hair: Color, h: int) -> void:
 	var grey := Color("#6d7888")
 	var up := vert < 0
 	var lift := absf(swing) * 2.0  # la jambe qui avance se lève un peu
-	if has_cart and up:  # caddie derrière lui, plus haut
-		_cart_end(-0.62, false, h, 0)
+	var cb: Array = cart_back
+	if has_cart and up and not bool(cb[3]):  # caddie devant lui (donc dessiné derrière, plus haut)
+		_cart_end(float(cb[0]), false, h, 0, float(cb[1]), float(cb[2]))
 	if has_basket and up:
 		_box(Rect2(-0.27, -0.36, 0.15, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
 	if has_bag and up:
@@ -2532,6 +2537,8 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 		_box(Rect2(-0.205, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
 		_box(Rect2(0.135, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
 	_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+	if has_cart and up and bool(cb[3]):  # variante : caddie dessiné par-dessus (grillage transparent)
+		_cart_end(float(cb[0]), false, h, 0, float(cb[1]), float(cb[2]))
 	if has_cart and not up:  # caddie devant ses jambes, articles au fond, mains sur la poignée
 		_box(Rect2(-0.20, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
 		_box(Rect2(0.13, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
@@ -2553,23 +2560,24 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 
 ## Caddie vu de bout (de devant ou de derrière), décalé verticalement de dy (en cases), avec n articles
 ## posés au fond du panier si show_items.
-func _cart_end(dy: float, show_items: bool, h: int, n: int) -> void:
+func _cart_end(dy: float, show_items: bool, h: int, n: int, dx := 0.0, sc := 1.0) -> void:
 	var grey := Color("#6d7888")
-	var top := -0.40 + dy
-	var bot := -0.14 + dy
-	draw_line(Vector2(-0.15, bot), Vector2(-0.15, bot + 0.10), grey, 0.025)
-	draw_line(Vector2(0.15, bot), Vector2(0.15, bot + 0.10), grey, 0.025)
-	draw_circle(Vector2(-0.15, bot + 0.11), 0.035, Color("#333333"))
-	draw_circle(Vector2(0.15, bot + 0.11), 0.035, Color("#333333"))
+	var top := -0.40 * sc + dy
+	var bot := -0.14 * sc + dy
+	var o := Vector2(dx, 0)
+	draw_line(o + Vector2(-0.15, bot) * Vector2(sc, 1), o + Vector2(-0.15 * sc, bot + 0.10 * sc), grey, 0.025)
+	draw_line(o + Vector2(0.15 * sc, bot), o + Vector2(0.15 * sc, bot + 0.10 * sc), grey, 0.025)
+	draw_circle(o + Vector2(-0.15 * sc, bot + 0.11 * sc), 0.035 * sc, Color("#333333"))
+	draw_circle(o + Vector2(0.15 * sc, bot + 0.11 * sc), 0.035 * sc, Color("#333333"))
 	if show_items:
 		for k in n:
 			var ih := 0.07 + 0.04 * float((h + k) % 3) / 2.0
 			_box(Rect2(-0.16 + k * 0.08, bot - 0.005 - ih, 0.065, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
-	var basket := PackedVector2Array([Vector2(-0.24, top), Vector2(0.24, top), Vector2(0.19, bot), Vector2(-0.19, bot)])
+	var basket := PackedVector2Array([o + Vector2(-0.24 * sc, top), o + Vector2(0.24 * sc, top), o + Vector2(0.19 * sc, bot), o + Vector2(-0.19 * sc, bot)])
 	draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
 	for k in range(1, 4):
 		var f := float(k) / 4.0
-		draw_line(Vector2(lerpf(-0.24, 0.24, f), top), Vector2(lerpf(-0.19, 0.19, f), bot), Color("#8d98a8"), 0.008)
+		draw_line(o + Vector2(lerpf(-0.24, 0.24, f) * sc, top), o + Vector2(lerpf(-0.19, 0.19, f) * sc, bot), Color("#8d98a8"), 0.008)
 	var bl := basket.duplicate()
 	bl.append(basket[0])
 	draw_polyline(bl, grey, 0.017, true)
@@ -2595,9 +2603,14 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var has_bag: bool = (not inside) and int(cl.get("items", 0)) > 0
 	# vu de dos quand il monte (vert = -1), de face quand il descend (vert = 1), de profil sinon
 	var vert := 0
-	if not cl.has("_vp") and cl.get("state", "") == "actif" and _t_now() >= float(cl.ws) and cl.wt != cl.wf:
-		var dv: Vector2i = cl.wt - cl.wf
-		if dv.x == 0:
+	if not cl.has("_vp") and cl.get("state", "") == "actif":
+		var tv := _t_now()
+		var dv := Vector2i.ZERO
+		if tv >= float(cl.ws):
+			dv = cl.wt - cl.wf
+		elif tv < float(cl.pws) + float(cl.periode):  # fin du pas précédent (avant le début du suivant)
+			dv = cl.pwt - cl.pwf
+		if dv.x == 0 and dv.y != 0:
 			vert = signi(dv.y)
 	if vert != 0:
 		face = 1.0
