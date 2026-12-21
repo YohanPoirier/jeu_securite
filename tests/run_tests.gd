@@ -20,6 +20,7 @@ func _init() -> void:
 	test_levels()
 	test_produit()
 	test_caisses()
+	test_fin_journee()
 	test_hs()
 	test_reflexion()
 	test_tuto()
@@ -202,6 +203,20 @@ func test_produit() -> void:
 		if play(l7, c7, s).status == "defaite":
 			lost += 1
 	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
+
+
+func test_fin_journee() -> void:
+	# la journée ne finit que quand le dernier client est sorti
+	var lv := load_level("tuto_8")
+	var c := compile_all(lv, lv.solutions)
+	var restes := 0
+	for sd in range(1, 11):
+		var w := play(lv, c, sd)
+		if w.status == "victoire":
+			for cl in w.clients:
+				if cl.state != "parti":
+					restes += 1
+	ok(restes == 0, "magasin/fin seulement quand tout le monde est sorti", str(restes))
 
 
 func test_caisses() -> void:

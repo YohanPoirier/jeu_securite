@@ -964,6 +964,14 @@ func _end_store() -> void:
 			status = "defaite"
 			message = "C'est l'heure de l'ouverture et il reste des taches ! Ne frotte que là où c'est sale." if store else "Le temps est écoulé : il reste des taches."
 	elif duree > 0 and tick_n >= duree:
+		# 20 h : on ne fait plus entrer personne, mais la journée ne finit que quand
+		# le dernier client est sorti (garde-fou : deux fois la durée).
+		for cl in clients:
+			if cl.state == "attente":
+				cl.state = "parti"
+		for cl in clients:
+			if cl.state != "parti" and tick_n < 2 * duree:
+				return
 		status = "victoire"
 		message = "La journée est finie : les clients sont contents !" if mecontentement == 0 else "La journée est finie : %d client(s) mécontent(s), c'est acceptable." % mecontentement
 
@@ -975,7 +983,7 @@ func heure(t: float) -> float:
 	var d := float(level.get("duree", 0))
 	if d <= 0.0:
 		return float(h[0])
-	return lerpf(float(h[0]), float(h[1]), clampf(t / d, 0.0, 1.0))
+	return lerpf(float(h[0]), float(h[1]), maxf(t / d, 0.0))  # après la fermeture, l'heure continue
 
 
 func tick() -> void:
