@@ -246,15 +246,16 @@ func _init_store() -> void:
 		elif cells[c] == "entree":
 			doors_in.append(c)
 		elif cells[c] == "caisse" and cells.get(c + Vector2i(-1, 0), "") != "caisse":
-			# une caisse (meuble de une ou plusieurs cases) : le client longe le tapis par devant,
-			# depuis le bout du tapis jusqu'au caissier (case de gauche), où il paie
+			# une caisse : comptoir avec le caissier à gauche et le tapis vers la droite ; la rangée du
+			# dessous est sa file : on y entre par la droite, on pose ses articles à deux cases du
+			# caissier, on paie devant lui, puis on ressort par la gauche
 			var right: Vector2i = c
 			while cells.get(right + Vector2i(1, 0), "") == "caisse":
 				right += Vector2i(1, 0)
 			var front_pay: Vector2i = c + Vector2i(0, 1)
-			var front_start: Vector2i = right + Vector2i(0, 1)
+			var front_start: Vector2i = c + Vector2i(mini(2, right.x - c.x), 1)
 			if CLIENT_WALK.has(cells.get(front_pay, "")) and CLIENT_WALK.has(cells.get(front_start, "")):
-				pay_cells.append([front_start, front_pay])
+				pay_cells.append([front_start, front_pay, right + Vector2i(1, 1)])
 	doors_in.sort()
 	pay_cells.sort()
 	var row_keys: Array = rows.keys()
@@ -272,7 +273,7 @@ func _init_store() -> void:
 		for k in range(1, 4):
 			reserved[dcell + Vector2i(0, -k)] = true
 	for ln in pay_cells:
-		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1, "spots": _queue_spots(ln[0], reserved)})
+		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1, "spots": _queue_spots(ln[0], ln[2], reserved)})
 	checkout_zone = {}
 	for ln in lanes:
 		checkout_zone[ln.start] = true
@@ -408,25 +409,16 @@ func _client_stage(cl: Dictionary) -> bool:
 	return true
 
 
-## Places de la file d'attente d'une caisse, de la première à la dernière : les cases de sol les plus
-## proches du bout du tapis, derrière lui (à droite), sans gêner les autres caisses.
-func _queue_spots(start: Vector2i, reserved: Dictionary) -> Array:
+## Places de la file d'attente d'une caisse : le long du tapis, dans la rangée de la file, de la case
+## après le bout du tapis où l'on pose ses articles jusqu'à une case après la fin du comptoir.
+func _queue_spots(start: Vector2i, last: Vector2i, reserved: Dictionary) -> Array:
 	var out: Array = []
-	var seen := {start: true}
-	var queue: Array = [start]
-	var head := 0
-	while head < queue.size() and out.size() < 6:
-		var c: Vector2i = queue[head]
-		head += 1
-		for d in [Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0)]:
-			var nb: Vector2i = c + d
-			if seen.has(nb) or nb.x < start.x or nb.y > start.y or nb.y < start.y - 1:
-				continue
-			seen[nb] = true
-			var kind: String = cells.get(nb, "")
-			if (kind == "sol" or kind == "couloir") and not reserved.has(nb):
-				queue.append(nb)
-				out.append(nb)
+	for x in range(start.x + 1, last.x + 1):
+		var p := Vector2i(x, start.y)
+		var kind: String = cells.get(p, "")
+		if not (kind == "sol" or kind == "couloir") or reserved.has(p):
+			break
+		out.append(p)
 	return out
 
 
@@ -535,7 +527,7 @@ func _client_next(cl: Dictionary) -> void:
 		cl.phase = "vide"
 		cl["items"] = clampi(int(cl.get("items", 0)), 1, 4)
 		var n := int(cl.items)
-		cl["co"] = {"k": cl.lane_k, "t0": float(tick_n), "n": n, "prix": n * 3 + (int(cl.look) % 5) + 0.01 * float((int(cl.look) * 37) % 100)}
+		cl["co"] = {"k": cl.lane_k, "s": Vector2i(cl.x, cl.ry), "t0": float(tick_n), "n": n, "prix": n * 3 + (int(cl.look) % 5) + 0.01 * float((int(cl.look) * 37) % 100)}
 		cl.face = -1
 		_pause(cl, int(ceil(CO_PLACE * n + 0.5)))
 		return

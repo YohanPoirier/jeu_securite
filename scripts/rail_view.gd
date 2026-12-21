@@ -2225,7 +2225,8 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)  # case du caissier (gauche du meuble)
 		var belt_y := lr.position.y + s * 0.355  # dessus du tapis
 		var scan_x := lr.position.x + s * 0.75
-		var right_x := lr.position.x + s * 1.80
+		var sc_cell: Vector2i = co.get("s", k + Vector2i(1, 1))  # où le client pose ses articles
+		var right_x := lr.position.x + (float(sc_cell.x - k.x) + 0.5) * s
 		var taken: bool = t >= send + world.CO_PRICE + world.CO_PAY
 		for j in n:
 			var put: float = world.CO_PLACE * float(j) + 0.3
