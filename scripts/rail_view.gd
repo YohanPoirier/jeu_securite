@@ -2507,6 +2507,74 @@ var deco_t := 0.0  # horloge du décor (passants), en ticks : avance aussi avant
 var stain_view := OS.get_environment("TACHE_VISU")
 
 
+## Corps d'un client vu de dos (vert = -1, il monte) ou de face (vert = 1, il descend), dans le repère
+## des pieds (unité : la case). Le caddie est vu de bout : derrière lui (plus haut) quand il monte, sans
+## montrer les articles ; devant ses jambes quand il descend, avec les articles au fond. La tête est
+## dessinée ensuite par _draw_client.
+func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bool, has_bag: bool, swing: float,
+		shirt: Color, skin: Color, pants: Color, hair: Color, h: int) -> void:
+	var grey := Color("#6d7888")
+	var up := vert < 0
+	var lift := absf(swing) * 2.0  # la jambe qui avance se lève un peu
+	if has_cart and up:  # caddie derrière lui, plus haut
+		_cart_end(-0.62, false, h, 0)
+	if has_basket and up:
+		_box(Rect2(-0.27, -0.36, 0.15, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
+	if has_bag and up:
+		_box(Rect2(-0.27, -0.30, 0.14, 0.15), Color("#d9b77e"), 0.015, true, 0.008)
+	# jambes
+	var l1 := lift if swing > 0.0 else 0.0
+	var l2 := lift if swing <= 0.0 else 0.0
+	_box(Rect2(-0.10, -0.24 - l1, 0.08, 0.24), pants, 0.04, false)
+	_box(Rect2(0.02, -0.24 - l2, 0.08, 0.24), pants, 0.04, false)
+	# bras le long du corps (de face avec un caddie : tendus vers la poignée, dessinés après)
+	if not (has_cart and not up):
+		_box(Rect2(-0.205, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
+		_box(Rect2(0.135, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
+	_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+	if has_cart and not up:  # caddie devant ses jambes, articles au fond, mains sur la poignée
+		_box(Rect2(-0.20, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
+		_box(Rect2(0.13, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
+		_cart_end(0.14, true, h, mini(_items_in_hand(cl), 4))
+		draw_line(Vector2(-0.25, -0.24), Vector2(0.25, -0.24), grey, 0.025)
+		draw_circle(Vector2(-0.16, -0.25), 0.035, skin)
+		draw_circle(Vector2(0.16, -0.25), 0.035, skin)
+	if has_basket and not up:  # panier à la main, articles qui dépassent
+		var nb := mini(_items_in_hand(cl), 3)
+		for k in nb:
+			_box(Rect2(0.15 + k * 0.04, -0.33 - 0.02 * float(k % 2), 0.035, 0.07), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
+		_box(Rect2(0.13, -0.28, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
+		draw_circle(Vector2(0.17, -0.31), 0.03, skin)
+	if has_bag and not up:  # sac de courses, tenu bas
+		_box(Rect2(0.13, -0.27, 0.15, 0.17), Color("#d9b77e"), 0.015, true, 0.008)
+		draw_rect(Rect2(Rect2(0.15, -0.31, 0.04, 0.05)), PROD[h % PROD.size()])
+		draw_circle(Vector2(0.17, -0.29), 0.03, skin)
+
+
+## Caddie vu de bout (de devant ou de derrière), décalé verticalement de dy (en cases), avec n articles
+## posés au fond du panier si show_items.
+func _cart_end(dy: float, show_items: bool, h: int, n: int) -> void:
+	var grey := Color("#6d7888")
+	var top := -0.40 + dy
+	var bot := -0.14 + dy
+	draw_line(Vector2(-0.15, bot), Vector2(-0.15, bot + 0.10), grey, 0.025)
+	draw_line(Vector2(0.15, bot), Vector2(0.15, bot + 0.10), grey, 0.025)
+	draw_circle(Vector2(-0.15, bot + 0.11), 0.035, Color("#333333"))
+	draw_circle(Vector2(0.15, bot + 0.11), 0.035, Color("#333333"))
+	if show_items:
+		for k in n:
+			var ih := 0.07 + 0.04 * float((h + k) % 3) / 2.0
+			_box(Rect2(-0.16 + k * 0.08, bot - 0.005 - ih, 0.065, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
+	var basket := PackedVector2Array([Vector2(-0.24, top), Vector2(0.24, top), Vector2(0.19, bot), Vector2(-0.19, bot)])
+	draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
+	for k in range(1, 4):
+		var f := float(k) / 4.0
+		draw_line(Vector2(lerpf(-0.24, 0.24, f), top), Vector2(lerpf(-0.19, 0.19, f), bot), Color("#8d98a8"), 0.008)
+	var bl := basket.duplicate()
+	bl.append(basket[0])
+	draw_polyline(bl, grey, 0.017, true)
+
+
 func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var u: float = lay.cell
 	var vp: Vector2 = cl["_vp"] if cl.has("_vp") else _thief_visual(cl)
@@ -2525,7 +2593,15 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var has_cart: bool = cl.cart and inside
 	var has_basket: bool = (not cl.cart) and inside
 	var has_bag: bool = (not inside) and int(cl.get("items", 0)) > 0
-	var feet := c + Vector2(-face * u * 0.20 if has_cart else 0.0, u * 0.36)
+	# vu de dos quand il monte (vert = -1), de face quand il descend (vert = 1), de profil sinon
+	var vert := 0
+	if not cl.has("_vp") and cl.get("state", "") == "actif" and _t_now() >= float(cl.ws) and cl.wt != cl.wf:
+		var dv: Vector2i = cl.wt - cl.wf
+		if dv.x == 0:
+			vert = signi(dv.y)
+	if vert != 0:
+		face = 1.0
+	var feet := c + Vector2(-face * u * 0.20 if has_cart and vert == 0 else 0.0, u * 0.36)
 	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
 	var tt := deco_t if cl.has("_vp") else _t_now()
 	var b := -absf(sin(tt * PI * 1.0)) * u * 0.025 if moving else 0.0
@@ -2536,11 +2612,13 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var skin: Color = SKINS[(h / 30) % SKINS.size()] * modulate_person
 	var pants: Color = (Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")) * modulate_person
 	var angry: bool = int(cl.fache_until) > world.tick_n
-	draw_set_transform(feet + Vector2(face * u * 0.16, 0), 0.0, Vector2(1.0, 0.33))
-	draw_circle(Vector2.ZERO, u * (0.42 if has_cart else 0.2), Color(0, 0, 0, 0.20))
+	draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
+	draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
 	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
 	var o := 0.012
-	if has_cart:  # caddie devant le client ; les articles sont posés au fond, derrière le grillage
+	if vert != 0:
+		_draw_client_vert(cl, vert, has_cart, has_basket, has_bag, swing, shirt, skin, pants, hair, h)
+	elif has_cart:  # caddie devant le client ; les articles sont posés au fond, derrière le grillage
 		var cx := 0.10
 		var basket := PackedVector2Array([Vector2(cx + 0.12, -0.40), Vector2(cx + 0.56, -0.40), Vector2(cx + 0.50, -0.12), Vector2(cx + 0.18, -0.12)])
 		var n := mini(_items_in_hand(cl), 4)
@@ -2560,32 +2638,36 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_circle(Vector2(cx + 0.19, -0.03), 0.03, Color("#333333"))
 		draw_circle(Vector2(cx + 0.49, -0.03), 0.03, Color("#333333"))
 		draw_line(Vector2(cx + 0.12, -0.40), Vector2(cx + 0.06, -0.46), Color("#6d7888"), 0.02)  # poignée
-	# jambes courtes et arrondies (elles partent de sous le buste)
-	_box(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), pants, 0.04, false)
-	_box(Rect2(0.02 - swing, -0.24, 0.08, 0.24), pants, 0.04, false)
-	# corps en gélule
-	_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
-	if has_cart:  # bras tendu vers la poignée
-		draw_line(Vector2(0.06, -0.44), Vector2(0.15, -0.45), shirt.darkened(0.12), 0.06)
-		draw_circle(Vector2(0.16, -0.45), 0.032, skin)
-	elif has_basket:  # panier à la main, avec ses articles qui dépassent
-		draw_line(Vector2(0.06, -0.42), Vector2(0.13, -0.33), shirt.darkened(0.12), 0.06)
-		var nb := mini(_items_in_hand(cl), 3)
-		for k in nb:
-			_box(Rect2(0.10 + k * 0.045, -0.36 - 0.02 * float(k % 2), 0.04, 0.08), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
-		_box(Rect2(0.08, -0.30, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
-		draw_arc(Vector2(0.16, -0.30), 0.05, PI, TAU, 8, Color("#a02020"), 0.012)
-		draw_circle(Vector2(0.14, -0.32), 0.03, skin)
-	elif has_bag:  # sac de courses en papier
-		draw_line(Vector2(0.06, -0.42), Vector2(0.12, -0.34), shirt.darkened(0.12), 0.06)
-		_box(Rect2(0.07, -0.33, 0.15, 0.17), Color("#d9b77e"), 0.015, true, 0.008)
-		draw_rect(Rect2(0.09, -0.37, 0.04, 0.05), PROD[h % PROD.size()])
-		draw_circle(Vector2(0.12, -0.34), 0.03, skin)
+	if vert == 0:
+		# jambes courtes et arrondies (elles partent de sous le buste)
+		_box(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), pants, 0.04, false)
+		_box(Rect2(0.02 - swing, -0.24, 0.08, 0.24), pants, 0.04, false)
+		# corps en gélule
+		_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+		if has_cart:  # bras tendu vers la poignée
+			draw_line(Vector2(0.06, -0.44), Vector2(0.15, -0.45), shirt.darkened(0.12), 0.06)
+			draw_circle(Vector2(0.16, -0.45), 0.032, skin)
+		elif has_basket:  # panier à la main, avec ses articles qui dépassent
+			draw_line(Vector2(0.06, -0.42), Vector2(0.13, -0.33), shirt.darkened(0.12), 0.06)
+			var nb := mini(_items_in_hand(cl), 3)
+			for k in nb:
+				_box(Rect2(0.10 + k * 0.045, -0.36 - 0.02 * float(k % 2), 0.04, 0.08), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
+			_box(Rect2(0.08, -0.30, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
+			draw_arc(Vector2(0.16, -0.30), 0.05, PI, TAU, 8, Color("#a02020"), 0.012)
+			draw_circle(Vector2(0.14, -0.32), 0.03, skin)
+		elif has_bag:  # sac de courses en papier
+			draw_line(Vector2(0.06, -0.42), Vector2(0.12, -0.34), shirt.darkened(0.12), 0.06)
+			_box(Rect2(0.07, -0.33, 0.15, 0.17), Color("#d9b77e"), 0.015, true, 0.008)
+			draw_rect(Rect2(0.09, -0.37, 0.04, 0.05), PROD[h % PROD.size()])
+			draw_circle(Vector2(0.12, -0.34), 0.03, skin)
+
 	# grosse tête ronde, cheveux, yeux, sourire (ou mine fâchée). La tête se tourne :
 	# « dos » quand il prend un article dans le rayon (on voit l'arrière de sa tête, bras levé),
 	# « face » quand il parle au caissier (annonce du prix, paiement), sinon de profil.
 	var head := "profil"
-	if cl.get("phase", "") == "regarde" and not angry:
+	if vert != 0:
+		head = "dos" if vert < 0 else "face"
+	elif cl.get("phase", "") == "regarde" and not angry:
 		head = "dos"
 	elif cl.has("co") and cl.get("state", "") == "actif" and not angry:
 		var tco := _t_now() - float(cl.co.t0)
@@ -2593,15 +2675,15 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
 			head = "dos"  # il regarde le caissier, derrière le comptoir
 	var hc := Vector2(0, -0.74)
-	if h % 3 == 0 and head != "face":  # cheveux longs, derrière la tête
+	if h % 3 == 0 and head == "dos" and vert != 0:  # de dos : les cheveux longs tombent sur le dos
+		_box(Rect2(-0.17, -0.84, 0.34, 0.32), hair, 0.08, false)
+	elif h % 3 == 0 and head != "face":  # cheveux longs, derrière la tête
 		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
 	if h % 3 == 0 and head == "face":
 		_box(Rect2(-0.21, -0.84, 0.42, 0.28), hair, 0.08, false)
 	draw_circle(hc, 0.19, skin)
 	if head == "dos":  # l'arrière de la tête : tout en cheveux, une oreille
 		draw_circle(hc, 0.19, hair)
-		draw_circle(hc + Vector2(-0.18, 0.02), 0.035, skin)
-		draw_circle(hc + Vector2(0.18, 0.02), 0.035, skin)
 	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
 	if head != "dos":
 		var hp := PackedVector2Array()
@@ -2623,9 +2705,14 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if head == "face":
 		draw_circle(hc + Vector2(-0.065, 0.01), 0.022, Color("#222222"))
 		draw_circle(hc + Vector2(0.065, 0.01), 0.022, Color("#222222"))
-		draw_arc(hc + Vector2(0.0, 0.06), 0.045, PI * 0.15, PI * 0.85, 8, Color("#222222"), 0.012)
-		for sx in [-0.12, 0.12]:
-			draw_circle(hc + Vector2(sx, 0.06), 0.03, Color(0.95, 0.6, 0.6, 0.5))
+		if angry:  # sourcils froncés, bouche à l'envers
+			draw_line(hc + Vector2(-0.10, -0.05), hc + Vector2(-0.04, -0.03), Color("#222222"), 0.014)
+			draw_line(hc + Vector2(0.10, -0.05), hc + Vector2(0.04, -0.03), Color("#222222"), 0.014)
+			draw_arc(hc + Vector2(0.0, 0.11), 0.04, PI * 1.15, PI * 1.85, 8, Color("#222222"), 0.012)
+		else:
+			draw_arc(hc + Vector2(0.0, 0.06), 0.045, PI * 0.15, PI * 0.85, 8, Color("#222222"), 0.012)
+			for sx in [-0.12, 0.12]:
+				draw_circle(hc + Vector2(sx, 0.06), 0.03, Color(0.95, 0.6, 0.6, 0.5))
 	elif head == "profil":
 		draw_circle(hc + Vector2(0.08, 0.01), 0.022, Color("#222222"))
 		draw_circle(hc + Vector2(0.155, 0.01), 0.018, Color("#222222"))
