@@ -217,6 +217,11 @@ func test_fin_journee() -> void:
 				if cl.state != "parti":
 					restes += 1
 	ok(restes == 0, "magasin/fin seulement quand tout le monde est sorti", str(restes))
+	# fermeture anticipée des portes (clé « fermeture ») : plus personne n'entre, on finit plus tôt
+	var lv2 := lv.duplicate(true)
+	lv2.fermeture = 11.0
+	var w2 := play(lv2, c, 1)
+	ok(w2.status == "victoire" and w2.tick_n < int(lv.duree) and w2.closing_tick() == 95, "magasin/fermeture anticipée", "%s %d %d" % [w2.status, w2.tick_n, w2.closing_tick()])
 
 
 func test_caisses() -> void:

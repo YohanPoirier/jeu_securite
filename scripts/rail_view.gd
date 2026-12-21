@@ -1268,7 +1268,7 @@ func _draw_facade_front(lay: Dictionary) -> void:
 			doors[lay.ox + p.x] = true
 	# le mur, sans peindre les ouvertures des portes (ce qui passe la porte reste visible dedans)
 	var d_top := top + cell * 0.28
-	var d_bot := top + cell * 0.28 + (FACADE_H - 0.38) * cell
+	var d_bot := fr.end.y  # l'ouverture descend jusqu'au trottoir
 	var wall := Color("#e9e6df")
 	draw_rect(Rect2(fr.position, Vector2(fr.size.x, d_top - top)), wall)
 	draw_rect(Rect2(Vector2(fr.position.x, d_bot), Vector2(fr.size.x, fr.end.y - d_bot)), wall)
@@ -1282,7 +1282,12 @@ func _draw_facade_front(lay: Dictionary) -> void:
 		xa = xd + cell * 0.92
 	draw_rect(Rect2(Vector2(xa, d_top), Vector2(fr.end.x - xa, d_bot - d_top)), wall)
 	draw_rect(Rect2(fr.position, Vector2(fr.size.x, cell * 0.16)), Color("#2f6fd1"))  # bandeau
-	draw_rect(Rect2(Vector2(fr.position.x, fr.end.y - cell * 0.10), Vector2(fr.size.x, cell * 0.10)), Color("#8a8f99"))  # soubassement
+	# soubassement, interrompu aux portes
+	var sx := fr.position.x
+	for xd in xs:
+		draw_rect(Rect2(Vector2(sx, fr.end.y - cell * 0.10), Vector2(xd - sx, cell * 0.10)), Color("#8a8f99"))
+		sx = xd + cell * 0.92
+	draw_rect(Rect2(Vector2(sx, fr.end.y - cell * 0.10), Vector2(fr.end.x - sx, cell * 0.10)), Color("#8a8f99"))
 	# vitrines (une sur deux cases, hors entrée)
 	for col in range(0, lay.cols):
 		if doors.has(col) or doors.has(col - 1) or doors.has(col + 1) or col % 2 == 1:
@@ -1294,14 +1299,20 @@ func _draw_facade_front(lay: Dictionary) -> void:
 	# portes vitrées et enseigne
 	var font := ThemeDB.fallback_font
 	for col in doors:
-		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.38) * cell))
-		# portes coulissantes : elles s'ouvrent quand un client approche (à moins d'une case et demie)
+		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.28) * cell))
+		# portes coulissantes : elles ne s'ouvrent que pour un client dans l'axe de la porte qui a
+		# commencé à monter depuis le trottoir (ou qui arrive de l'intérieur pour sortir)
 		var door_c := Vector2(float(col - lay.ox), float(world.sidewalk_y - 1))
-		var near := 99.0
+		var op := 0.0
 		for cl in world.clients:
-			if cl.state == "actif":
-				near = minf(near, _thief_visual(cl).distance_to(door_c))
-		var op := clampf(1.6 - near, 0.0, 1.0)
+			if cl.state != "actif":
+				continue
+			var vq := _thief_visual(cl)
+			if absf(vq.x - door_c.x) > 0.3:
+				continue
+			var up := clampf((door_c.y + 1.0 - vq.y) / 0.3, 0.0, 1.0)  # depuis le trottoir
+			var down := clampf((vq.y - (door_c.y - 1.0)) / 0.4, 0.0, 1.0)  # depuis l'intérieur
+			op = maxf(op, minf(up, down))
 		op = op * op * (3.0 - 2.0 * op)
 		var pw := dr.size.x / 2.0 * (1.0 - 0.85 * op)
 		for side in [0, 1]:
@@ -1322,6 +1333,14 @@ func _draw_facade_front(lay: Dictionary) -> void:
 				yy -= cell * 0.09
 			draw_rect(Rect2(Vector2(dr.position.x, dr.position.y + gh - cell * 0.05), Vector2(dr.size.x, cell * 0.05)), Color("#5a6070"))
 		draw_rect(dr, Color("#5a6070"), false, 2.0)
+		# voyant à droite de la porte : vert quand le magasin est ouvert, rouge sinon
+		if not world.clients.is_empty():
+			var lc := Vector2(dr.end.x + cell * 0.14, dr.position.y + cell * 0.30)
+			var lit := Color("#3ddc6a") if world.doors_open() else Color("#ff4a3d")
+			_box(Rect2(lc - Vector2(cell * 0.075, cell * 0.075), Vector2(cell * 0.15, cell * 0.15)), Color("#3a3f4a"), cell * 0.03, true, 1.0)
+			draw_circle(lc, cell * 0.09, Color(lit, 0.25))
+			draw_circle(lc, cell * 0.05, lit)
+			draw_circle(lc + Vector2(-cell * 0.015, -cell * 0.015), cell * 0.015, Color(1, 1, 1, 0.7))
 		var fs := int(clampf(cell * 0.15, 8, 13))
 		var sign := Rect2(Vector2(dr.get_center().x - cell * 0.6, top + cell * 0.01), Vector2(cell * 1.2, cell * 0.14))
 		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
@@ -1342,7 +1361,7 @@ func _fade_in_door(lay: Dictionary, cl: Dictionary, dy: float) -> void:
 		if world.cells[p] != "entree":
 			continue
 		var col: int = lay.ox + p.x
-		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.38) * cell))
+		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.28) * cell))
 		var cx: float = lay.x0 + (lay.ox + vp.x + 0.5) * cell
 		var body := Rect2(Vector2(cx - cell * 0.45, dr.position.y), Vector2(cell * 0.9, dr.size.y))
 		var r := dr.intersection(body)
@@ -1357,7 +1376,7 @@ func _draw_door_openings(lay: Dictionary) -> void:
 	for p in world.cells:
 		if world.cells[p] == "entree":
 			var col: int = lay.ox + p.x
-			draw_rect(Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.38) * cell)), Color("#2a2e37"))
+			draw_rect(Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.28) * cell)), Color("#2a2e37"))
 
 
 ## (ancien) enseigne posée sur le trottoir

@@ -841,6 +841,8 @@ func _start(it: Dictionary, to: Vector2i, duration: int) -> void:
 	it.until = tick_n + duration
 	if to.x != it.x:
 		it.face = 1 if to.x > it.x else -1
+	elif store and to.y < it.ry and cells.get(to, "") == "entree":
+		it.face = 1  # en entrant, il se tourne vers la droite (le mur est à gauche de la porte)
 
 
 func _walk(it: Dictionary, to: Vector2i) -> void:
@@ -963,9 +965,10 @@ func _end_store() -> void:
 		elif duree > 0 and tick_n >= duree:
 			status = "defaite"
 			message = "C'est l'heure de l'ouverture et il reste des taches ! Ne frotte que là où c'est sale." if store else "Le temps est écoulé : il reste des taches."
-	elif duree > 0 and tick_n >= duree:
-		# 20 h : on ne fait plus entrer personne, mais la journée ne finit que quand
-		# le dernier client est sorti (garde-fou : deux fois la durée).
+	elif duree > 0 and tick_n >= closing_tick():
+		# fermeture des portes (« fermeture », par défaut l'heure de fin) : on ne fait plus entrer
+		# personne, et la journée ne finit que quand le dernier client est sorti (garde-fou : deux
+		# fois la durée).
 		for cl in clients:
 			if cl.state == "attente":
 				cl.state = "parti"
@@ -974,6 +977,21 @@ func _end_store() -> void:
 				return
 		status = "victoire"
 		message = "La journée est finie : les clients sont contents !" if mecontentement == 0 else "La journée est finie : %d client(s) mécontent(s), c'est acceptable." % mecontentement
+
+
+## Tick de la fermeture des portes : clé « fermeture » (une heure, par exemple 19.5), par défaut la
+## fin de la durée (l'heure de fin de « heures »).
+func closing_tick() -> int:
+	var d := float(level.get("duree", 0))
+	if not level.has("fermeture") or d <= 0.0:
+		return int(d)
+	var h: Array = level.get("heures", [8.0, 20.0])
+	return int(ceil(d * (float(level.fermeture) - float(h[0])) / (float(h[1]) - float(h[0]))))
+
+
+## Les portes sont-elles ouvertes (voyant vert) ? Pendant la journée, entre l'ouverture et la fermeture.
+func doors_open() -> bool:
+	return store and not clients.is_empty() and tick_n > 0 and (int(level.get("duree", 0)) <= 0 or tick_n < closing_tick())
 
 
 ## Heure affichée (en heures, par exemple 8.25 = 8 h 15) au temps t (en ticks), d'après « heures » : [début, fin]
