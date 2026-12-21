@@ -2294,49 +2294,79 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var vp: Vector2 = cl["_vp"] if cl.has("_vp") else _thief_visual(cl)
 	var c := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y + 0.5) * u)
 	var face: float = float(cl.face)
-	var feet := c + Vector2(-face * u * 0.15 if cl.cart else 0.0, u * 0.36)
+	var feet := c + Vector2(-face * u * 0.20 if cl.cart else 0.0, u * 0.36)
 	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
-	var b := -absf(sin(_t_now() * PI * 1.0)) * u * 0.03 if moving else 0.0
+	var tt := deco_t if cl.has("_vp") else _t_now()
+	var b := -absf(sin(tt * PI * 1.0)) * u * 0.025 if moving else 0.0
+	var swing := sin(tt * PI * 2.0) * 0.03 if moving else 0.0
 	var h: int = cl.look
 	var shirt: Color = SHIRTS[h % SHIRTS.size()] * modulate_person
 	var hair: Color = HAIRS[(h / 6) % HAIRS.size()] * modulate_person
 	var skin: Color = SKINS[(h / 30) % SKINS.size()] * modulate_person
 	var pants: Color = (Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")) * modulate_person
-	draw_set_transform(feet + Vector2(face * u * 0.12, 0), 0.0, Vector2(1.0, 0.35))
-	draw_circle(Vector2.ZERO, u * (0.40 if cl.cart else 0.2), Color(0, 0, 0, 0.22))
+	var angry: bool = int(cl.fache_until) > world.tick_n
+	draw_set_transform(feet + Vector2(face * u * 0.16, 0), 0.0, Vector2(1.0, 0.33))
+	draw_circle(Vector2.ZERO, u * (0.42 if cl.cart else 0.2), Color(0, 0, 0, 0.20))
 	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
 	var o := 0.012
-	if cl.cart:
-		draw_circle(Vector2(0.20, -0.03), 0.03, Color("#333333"))
-		draw_circle(Vector2(0.48, -0.03), 0.03, Color("#333333"))
-		var basket := PackedVector2Array([Vector2(0.12, -0.40), Vector2(0.56, -0.40), Vector2(0.50, -0.12), Vector2(0.18, -0.12)])
-		var rng := RandomNumberGenerator.new()
-		rng.seed = h
-		for k in 4:
-			draw_rect(Rect2(0.17 + k * 0.085, -0.47 + rng.randf() * 0.05, 0.07, 0.10), PROD[rng.randi_range(0, PROD.size() - 1)])
-		draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.45))
+	if cl.cart:  # caddie devant le client ; les articles sont posés au fond, derrière le grillage
+		var cx := 0.10
+		var basket := PackedVector2Array([Vector2(cx + 0.12, -0.40), Vector2(cx + 0.56, -0.40), Vector2(cx + 0.50, -0.12), Vector2(cx + 0.18, -0.12)])
+		var n := mini(int(cl.get("items", 0)), 4)
+		for k in n:
+			var ih := 0.08 + 0.05 * float((h + k) % 3) / 2.0
+			_box(Rect2(cx + 0.195 + k * 0.075, -0.125 - ih, 0.062, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
+		draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
+		for k in range(1, 5):
+			draw_line(Vector2(cx + 0.12 + k * 0.088, -0.40), Vector2(cx + 0.18 + k * 0.064, -0.12), Color("#8d98a8"), 0.008)
 		var bl := basket.duplicate()
 		bl.append(basket[0])
-		draw_polyline(bl, Color("#6d7888"), o * 1.5)
-		for k in range(1, 5):
-			draw_line(Vector2(0.12 + k * 0.088, -0.40), Vector2(0.15 + k * 0.07, -0.12), Color("#8d98a8"), 0.008)
-		draw_line(Vector2(0.12, -0.40), Vector2(0.06, -0.46), Color("#8d98a8"), 0.02)
-		draw_line(Vector2(0.15, -0.12), Vector2(0.18, -0.03), Color("#8d98a8"), 0.012)
-		draw_line(Vector2(0.50, -0.12), Vector2(0.48, -0.03), Color("#8d98a8"), 0.012)
-	var leg1 := PackedVector2Array([Vector2(-0.07, -0.38), Vector2(-0.13, -0.02), Vector2(-0.05, -0.02), Vector2(0.0, -0.32)])
-	var leg2 := PackedVector2Array([Vector2(0.0, -0.38), Vector2(0.08, -0.02), Vector2(0.15, -0.02), Vector2(0.07, -0.38)])
-	draw_colored_polygon(leg1, pants)
-	draw_colored_polygon(leg2, pants)
-	_box(Rect2(-0.13, -0.70, 0.26, 0.34), shirt, 0.07, true, 0.012)
-	if cl.cart:
-		draw_line(Vector2(0.05, -0.62), Vector2(0.08, -0.47), shirt.darkened(0.15), 0.06)
+		draw_polyline(bl, Color("#6d7888"), o * 1.4, true)
+		# châssis : deux montants, une barre basse, les roues au bout des montants
+		draw_line(Vector2(cx + 0.18, -0.12), Vector2(cx + 0.19, -0.04), Color("#6d7888"), 0.014)
+		draw_line(Vector2(cx + 0.50, -0.12), Vector2(cx + 0.49, -0.04), Color("#6d7888"), 0.014)
+		draw_line(Vector2(cx + 0.19, -0.06), Vector2(cx + 0.49, -0.06), Color("#6d7888"), 0.012)
+		draw_circle(Vector2(cx + 0.19, -0.03), 0.03, Color("#333333"))
+		draw_circle(Vector2(cx + 0.49, -0.03), 0.03, Color("#333333"))
+		draw_line(Vector2(cx + 0.12, -0.40), Vector2(cx + 0.06, -0.46), Color("#6d7888"), 0.02)  # poignée
+	# jambes courtes et arrondies (elles partent de sous le buste)
+	_box(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), pants, 0.04, false)
+	_box(Rect2(0.02 - swing, -0.24, 0.08, 0.24), pants, 0.04, false)
+	# corps en gélule
+	_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+	if cl.cart:  # bras tendu vers la poignée
+		draw_line(Vector2(0.06, -0.44), Vector2(0.15, -0.45), shirt.darkened(0.12), 0.06)
+		draw_circle(Vector2(0.16, -0.45), 0.032, skin)
 	else:  # panier à la main
-		draw_rect(Rect2(0.06, -0.42, 0.14, 0.10), Color("#e23b3b"))
-		draw_line(Vector2(0.08, -0.42), Vector2(0.13, -0.52), Color("#a02020"), 0.015)
-	draw_circle(Vector2(0, -0.82), 0.12, skin)
-	draw_colored_polygon(PackedVector2Array([Vector2(-0.12, -0.84), Vector2(-0.11, -0.93), Vector2(-0.03, -0.97),
-		Vector2(0.07, -0.96), Vector2(0.11, -0.88), Vector2(0.0, -0.90), Vector2(-0.06, -0.86)]), hair)
-	draw_circle(Vector2(0.06, -0.82), 0.014, Color("#222222"))
+		draw_line(Vector2(0.06, -0.42), Vector2(0.13, -0.33), shirt.darkened(0.12), 0.06)
+		_box(Rect2(0.08, -0.30, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
+		draw_arc(Vector2(0.16, -0.30), 0.05, PI, TAU, 8, Color("#a02020"), 0.012)
+		draw_circle(Vector2(0.14, -0.32), 0.03, skin)
+	# grosse tête ronde, cheveux, yeux, sourire (ou mine fâchée)
+	var hc := Vector2(0, -0.74)
+	if h % 3 == 0:  # cheveux longs, derrière la tête
+		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
+	draw_circle(hc, 0.19, skin)
+	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
+	var hp := PackedVector2Array()
+	for j in 13:
+		var a := PI * (1.0 + float(j) / 12.0)
+		hp.append(hc + Vector2(cos(a), sin(a)) * 0.195)
+	hp.append(hc + Vector2(0.19, -0.02))
+	hp.append(hc + Vector2(0.09, -0.11))
+	hp.append(hc + Vector2(-0.04, -0.09))
+	hp.append(hc + Vector2(-0.19, -0.02))
+	draw_colored_polygon(hp, hair)
+	draw_circle(hc + Vector2(0.08, 0.01), 0.022, Color("#222222"))
+	draw_circle(hc + Vector2(0.155, 0.01), 0.018, Color("#222222"))
+	if angry:
+		draw_line(hc + Vector2(0.05, -0.05), hc + Vector2(0.10, -0.03), Color("#222222"), 0.014)
+		draw_line(hc + Vector2(0.18, -0.05), hc + Vector2(0.13, -0.03), Color("#222222"), 0.014)
+		draw_arc(hc + Vector2(0.12, 0.11), 0.035, PI * 1.15, PI * 1.85, 6, Color("#222222"), 0.012)
+	else:
+		draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)
+		draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
+		draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if int(cl.fache_until) > world.tick_n:  # bulle fâchée
 		var bp := feet + Vector2(face * u * 0.05, -u * 1.10)

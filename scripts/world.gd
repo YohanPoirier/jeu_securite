@@ -366,6 +366,10 @@ func _client_step_on(cl: Dictionary) -> void:
 
 
 func _client_arrive(cl: Dictionary) -> void:
+	# il remplit son caddie en passant devant les rayons (au plus 4 articles visibles)
+	var above: String = cells.get(Vector2i(cl.wt.x, cl.wt.y - 1), "")
+	if (above == "rayon" or above == "frigo") and (int(cl.look) + int(cl.step)) % 3 == 0:
+		cl["items"] = int(cl.get("items", 0)) + 1
 	if cl.wt != Vector2i(cl.x, cl.ry):
 		cl.x = cl.wt.x
 		cl.ry = cl.wt.y
@@ -388,7 +392,8 @@ func _client_next(cl: Dictionary) -> void:
 		return
 	var above: String = cells.get(Vector2i(cl.x, cl.ry - 1), "")
 	if cl.phase == "marche" and cl.step > 0 and (above == "rayon" or above == "frigo") and rng.randf() < cl.pause_p:
-		cl.phase = "regarde"  # il s'arrête un instant devant le rayon
+		cl.phase = "regarde"  # il s'arrête un instant devant le rayon (et prend un article)
+		cl["items"] = int(cl.get("items", 0)) + 1
 		_pause(cl, rng.randi_range(2, 4))
 		return
 	cl.phase = "marche"
