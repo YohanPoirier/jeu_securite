@@ -41,11 +41,6 @@
  ],
  "reflexion": 200,
  "panne_defaite": false,
- "taches": {
-  "alea": [
-   4
-  ]
- },
  "clients": {
   "nombre": 18,
   "apparition": [
