@@ -2,7 +2,7 @@
  "id": "tuto_8",
  "etiquette": "Tuto 8/8",
  "titre": "L'heure d'affluence",
- "enonce": "Le magasin est ouvert : les clients entrent, parcourent l'allée, passent en caisse et ressortent. Certains renversent des choses en route. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 5, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Tant que regarder(nord) répond \"mur\", il est sous le rayon ; s'il répond \"rien\", il vient de sortir de l'allée. Une boucle while True ne s'arrête jamais.",
+ "enonce": "Le magasin est ouvert : les clients entrent, parcourent l'allée, passent en caisse et ressortent. Certains renversent des choses en route. Chaque fois qu'un client marche sur une tache, il est mécontent (voir la jauge en haut) : à 6, le patron arrête l'expérience.\n\nTon robot doit patrouiller sans fin d'un bout à l'autre de l'allée. Tant que regarder(nord) répond \"mur\", il est sous le rayon ; s'il répond \"rien\", il vient de sortir de l'allée. Une boucle while True ne s'arrête jamais.",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -25,9 +25,9 @@
   "#,,..........,,#",
   "#,,RRRRRRRRRR,,#",
   "#,,,,,,,,,,,,,,#",
-  "#,KK,,,KK,,,KK,#",
+  "#,,,KK,,,,KK,,,#",
   "#,,,,,,,,,,,,,,#",
-  "#######O########"
+  "#O##############"
  ],
  "clients": {
   "nombre": 10,
@@ -58,7 +58,7 @@
  ],
  "duree": 270,
  "objectif": "tenir",
- "mecontentement_max": 5,
+ "mecontentement_max": 6,
  "code_initial": "",
  "solutions": {
   "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"

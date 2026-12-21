@@ -63,6 +63,7 @@ var mec_max := 0  # on perd quand le mécontentement atteint ce seuil (0 = pas d
 var stains_cleaned := 0
 var stain_hp: Dictionary = {}  # passages de nettoyage encore nécessaires pour chaque tache
 var stain_max: Dictionary = {}  # passages nécessaires au départ (pour le dessin : la tache pâlit)
+var checkout_zone: Dictionary = {}  # cases réservées aux clients qui ont fini leurs courses
 var lanes: Array = []  # caisses : {start (bout du tapis), pay (devant le caissier), queue (clients en attente), occupant}
 var cashiers: Array = []  # caissiers humains : {pos (case de la caisse), look}
 var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, look, cart}
@@ -260,6 +261,24 @@ func _init_store() -> void:
 	row_keys.sort()
 	if doors_in.is_empty() or row_keys.is_empty():
 		n = 0
+	# les caisses : chacune a sa file d'attente et au plus un client en train de passer. Le couloir
+	# d'entrée (dans l'axe de la porte, sur 3 cases) reste libre ; la zone des caisses (bouts de
+	# tapis, places devant les caissiers, places des files) est interdite à ceux qui arrivent.
+	var reserved := {}
+	for ln in pay_cells:
+		reserved[ln[0]] = true
+		reserved[ln[1]] = true
+	for dcell in doors_in:
+		for k in range(1, 4):
+			reserved[dcell + Vector2i(0, -k)] = true
+	for ln in pay_cells:
+		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1, "spots": _queue_spots(ln[0], reserved)})
+	checkout_zone = {}
+	for ln in lanes:
+		checkout_zone[ln.start] = true
+		checkout_zone[ln.pay] = true
+		for sp in ln.spots:
+			checkout_zone[sp] = true
 	var ap: Array = ccfg.get("apparition", [2, 10])
 	var gap := int(ccfg.get("ecart", 15))
 	var queue := mini(int(ccfg.get("file", 3)), n)  # les premiers attendent devant la porte avant l'ouverture
@@ -288,7 +307,7 @@ func _init_store() -> void:
 		var s_out := Vector2i(sx1 if go_left else sx0, sidewalk_y)  # … et repart de l'autre côté
 		if i < queue:  # file d'attente devant la porte, en partant de la porte
 			s_in = Vector2i(door.x + 1 + i, sidewalk_y)
-		var path := _client_path(s_in, door) + _client_path(door, e0) + _client_path(e0, e1)
+		var path := _client_path(s_in, door) + _client_path(door, e0, checkout_zone) + _client_path(e0, e1, checkout_zone)
 		var pay_at := -1
 		var start_at := -1
 		var lane_k := Vector2i(-999, -999)
@@ -321,12 +340,6 @@ func _init_store() -> void:
 			"look": hash(String(level.get("id", "")) + "l%d" % i) % 100,
 		})
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
-	var reserved := {}
-	for ln in pay_cells:
-		reserved[ln[0]] = true
-		reserved[ln[1]] = true
-	for ln in pay_cells:
-		lanes.append({"start": ln[0], "pay": ln[1], "queue": [], "occupant": -1, "spots": _queue_spots(ln[0], reserved)})
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
 		if cells[c] == "caisse" and not _same_left(c, "caisse"):
@@ -402,19 +415,18 @@ func _queue_spots(start: Vector2i, reserved: Dictionary) -> Array:
 	var seen := {start: true}
 	var queue: Array = [start]
 	var head := 0
-	while head < queue.size() and out.size() < 12:
+	while head < queue.size() and out.size() < 6:
 		var c: Vector2i = queue[head]
 		head += 1
 		for d in [Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0)]:
 			var nb: Vector2i = c + d
-			if seen.has(nb) or nb.x < start.x or absi(nb.y - start.y) > 2:
+			if seen.has(nb) or nb.x < start.x or nb.y > start.y or nb.y < start.y - 1:
 				continue
 			seen[nb] = true
 			var kind: String = cells.get(nb, "")
-			if kind == "sol" or kind == "couloir":
+			if (kind == "sol" or kind == "couloir") and not reserved.has(nb):
 				queue.append(nb)
-				if not reserved.has(nb):
-					out.append(nb)
+				out.append(nb)
 	return out
 
 
@@ -448,7 +460,7 @@ func _same_left(c: Vector2i, kind: String) -> bool:
 
 
 ## Chemin d'un client (sans la case de départ), sur les cases où marchent les clients.
-func _client_path(from: Vector2i, to: Vector2i) -> Array:
+func _client_path(from: Vector2i, to: Vector2i, forbid: Dictionary = {}) -> Array:
 	var dist := {from: 0}
 	var prev := {}
 	var queue: Array = [from]
@@ -460,7 +472,7 @@ func _client_path(from: Vector2i, to: Vector2i) -> Array:
 			break
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var nb: Vector2i = c + d
-			if not dist.has(nb) and CLIENT_WALK.has(cells.get(nb, "")):
+			if not dist.has(nb) and CLIENT_WALK.has(cells.get(nb, "")) and (not forbid.has(nb) or nb == to):
 				dist[nb] = dist[c] + 1
 				prev[nb] = c
 				queue.append(nb)

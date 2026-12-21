@@ -211,6 +211,7 @@ func test_caisses() -> void:
 	var conflits := 0
 	var attente := 0
 	var hors := 0
+	var zone := 0
 	for sd in range(1, 11):
 		var w := World.new(lv, c, sd)
 		while w.status == "en_cours":
@@ -223,13 +224,18 @@ func test_caisses() -> void:
 					occ[cl.lane] = true
 				if cl.state == "actif" and cl.phase == "file":
 					attente += 1
+				if cl.state == "actif" and cl.stage == "courses" and w.checkout_zone.has(cl.wt) and int(cl.step) > 3:
+					zone += 1
 				if cl.state == "actif":  # un client ne marche que sur des cases existantes (pas de « vol »)
 					for pp in [cl.wf, cl.wt]:
 						var kk: String = w.cells.get(pp, "")
 						if kk == "" or kk == "mur":
 							hors += 1
+					if absi(cl.wf.x - cl.wt.x) + absi(cl.wf.y - cl.wt.y) > 1:  # jamais de saut
+						hors += 1
 	ok(conflits == 0, "caisses/un client à la fois", "(%d conflits)" % conflits)
-	ok(hors == 0, "clients/toujours sur le sol (porte, trottoir, magasin)", "(%d)" % hors)
+	ok(hors == 0, "clients/toujours sur le sol (porte, trottoir, magasin), sans saut", "(%d)" % hors)
+	ok(zone == 0, "clients/la zone des caisses est réservée à ceux qui ont fini", "(%d)" % zone)
 	ok(attente > 0, "caisses/des clients font la queue")
 
 
