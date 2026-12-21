@@ -4,7 +4,7 @@
  "debug": true,
  "theme": "magasin",
  "titre": "Croisements",
- "enonce": "Niveau de test : des clients font des allers-retours et se croisent dans toutes les situations (même sens, sens opposés, à angle droit), à l'horizontale et à la verticale. Ici, ils ont le droit de passer à travers les autres. Lance et regarde (en vitesse ×2 ou ×10 si tu veux).",
+ "enonce": "Niveau de test : des clients font des allers-retours et se croisent dans toutes les situations (même sens, sens opposés, à angle droit), à l'horizontale et à la verticale, avec les règles du jeu : on double ceux qui vont dans le même sens, on se croise face à face, et quand deux chemins se coupent, le premier arrivé passe et l'autre attend. Lance et regarde (en vitesse ×2 ou ×10 si tu veux).",
  "plan": [
   "##################",
   "#,,,,,,,,,,,,,,,,#",
@@ -249,7 +249,7 @@
    "caddie": false
   }
  ],
- "bousculade": true,
+ "bousculade": false,
  "duree": 900,
  "objectif": "tenir",
  "mecontentement_max": 999,

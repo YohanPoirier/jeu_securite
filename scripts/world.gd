@@ -609,9 +609,12 @@ func _client_next(cl: Dictionary) -> void:
 	var blocked := _robot_on(nxt)
 	var other := _client_on(cl, nxt)
 	if not other.is_empty():
-		# quelqu'un qui vient en face (on se croise) : on passe ; sinon on attend qu'il avance
+		# quelqu'un qui vient en face (on se croise) : on passe ; quelqu'un qui va dans le même sens :
+		# on le double (ça passe bien à l'écran) ; sinon (il traverse notre chemin, ou il est arrêté) :
+		# le premier arrivé passe, on attend qu'il libère la case
 		var crossing: bool = other.wt == here or (not other.path.is_empty() and other.path[0] == here)
-		blocked = blocked or not crossing
+		var same_way: bool = other.wt - other.wf == nxt - here
+		blocked = blocked or not (crossing or same_way)
 	if bool(level.get("bousculade", false)):  # (niveau de test : chacun passe à travers les autres)
 		blocked = false
 	if blocked and int(cl.get("wait", 0)) < WAIT_MAX:
