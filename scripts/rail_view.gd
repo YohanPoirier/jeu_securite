@@ -1403,6 +1403,7 @@ func _draw_store(lay: Dictionary) -> void:
 					if cs.pos == p:
 						_draw_cashier(rc, int(cs.look))
 				_draw_checkout(rc, p)
+	_draw_checkout_flow(lay)
 	_draw_store_shell(lay)
 	_draw_facade_front(lay)
 	_draw_sidewalk(lay)
@@ -2168,6 +2169,94 @@ func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
 		draw_line(Vector2(x + s, fy), Vector2(x + s, fy + fh), OUTL, 1.4)
 
 
+## Passage en caisse (dessin) : les articles posés sur le tapis avancent jusqu'au caissier, qui les
+## scanne (flash rouge) et les pousse au bout ; puis il annonce le prix dans une bulle.
+func _draw_checkout_flow(lay: Dictionary) -> void:
+	var s: float = lay.cell
+	var font := ThemeDB.fallback_font
+	for cl in world.clients:
+		if not cl.has("co") or cl.state != "actif":
+			continue
+		var co: Dictionary = cl.co
+		var t := _t_now() - float(co.t0)
+		var n := int(co.n)
+		var send: float = world.checkout_scan_end(n)
+		if t < 0.0 or t > send + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
+			continue
+		var k: Vector2i = co.k
+		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)  # case du caissier (gauche du meuble)
+		var belt_y := lr.position.y + s * 0.355  # dessus du tapis
+		var scan_x := lr.position.x + s * 0.66
+		var right_x := lr.position.x + s * 1.80
+		var taken: bool = t >= send + world.CO_PRICE + world.CO_PAY
+		for j in n:
+			var put: float = world.CO_PLACE * float(j) + 0.3
+			if t < put:
+				continue
+			var sc: float = world.checkout_scan_time(j)
+			var x: float
+			if t < sc:  # sur le tapis, il avance vers le caissier
+				var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
+				x = lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
+			elif not taken:  # scanné : poussé au bout, côté caissier
+				x = lr.position.x + s * (0.08 + 0.09 * float(j))
+			else:
+				continue
+			var col: Color = PROD[(int(cl.look) + j * 3) % PROD.size()]
+			var ih := s * (0.12 + 0.07 * float((int(cl.look) + j) % 3) / 2.0)
+			_box(Rect2(Vector2(x - s * 0.05, belt_y - ih), Vector2(s * 0.10, ih)), col, 2, true, 1.0)
+			if absf(t - sc) < 0.18:  # bip du scanner
+				draw_line(Vector2(scan_x - s * 0.06, belt_y - s * 0.02), Vector2(scan_x + s * 0.06, belt_y - s * 0.02), Color(1, 0.2, 0.2, 0.9), 3.0)
+		if t >= send and t < send + world.CO_PRICE + world.CO_PAY:  # le caissier annonce le prix
+			var txt := ("%.2f €" % float(co.prix)).replace(".", ",")
+			var fs := int(clampf(s * 0.18, 10, 16))
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var bp := Vector2(lr.position.x + s * 0.40, lr.position.y - s * 0.18)
+			_speech(Rect2(bp - Vector2(tw / 2.0 + 7, fs + 6), Vector2(tw + 14, fs + 10)), bp + Vector2(0, 6))
+			draw_string(font, bp - Vector2(tw / 2.0, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
+
+
+## Décalage vers le haut (en cases) d'un client devant une caisse (case juste sous un comptoir),
+## interpolé entre cases pour éviter les sauts.
+func _counter_lift(vp: Vector2) -> float:
+	var x0 := floori(vp.x)
+	var y0 := floori(vp.y)
+	var fx := vp.x - x0
+	var fy := vp.y - y0
+	var acc := 0.0
+	for dx in [0, 1]:
+		for dy in [0, 1]:
+			var w := (fx if dx == 1 else 1.0 - fx) * (fy if dy == 1 else 1.0 - fy)
+			if w > 0.0 and world.cells.get(Vector2i(x0 + dx, y0 + dy - 1), "") == "caisse":
+				acc += w
+	return 0.32 * acc
+
+
+## Articles encore dans le caddie (ou le panier) : pendant le passage en caisse, ceux déjà posés sur
+## le tapis n'y sont plus, jusqu'à ce qu'il les reprenne.
+func _items_in_hand(cl: Dictionary) -> int:
+	var n := int(cl.get("items", 0))
+	if not cl.has("co") or cl.get("state", "") != "actif":
+		return n
+	var co: Dictionary = cl.co
+	var t := _t_now() - float(co.t0)
+	if t >= world.checkout_scan_end(int(co.n)) + world.CO_PRICE + world.CO_PAY:
+		return n
+	var placed := 0
+	for j in int(co.n):
+		if t >= world.CO_PLACE * float(j) + 0.3:
+			placed += 1
+	return maxi(0, n - placed)
+
+
+## Bulle de dialogue blanche, avec une pointe vers `tip`.
+func _speech(r: Rect2, tip: Vector2) -> void:
+	var pts := PackedVector2Array([Vector2(tip.x - 5, r.end.y - 1), Vector2(tip.x + 5, r.end.y - 1), tip])
+	draw_colored_polygon(pts, Color.WHITE)
+	_box(r, Color.WHITE, 6, true, 1.2)
+	draw_colored_polygon(PackedVector2Array([Vector2(tip.x - 4, r.end.y - 2), Vector2(tip.x + 4, r.end.y - 2), tip - Vector2(0, 1)]), Color.WHITE)
+
+
 ## Caissier ou caissière (humain), debout derrière la caisse, vu de face : seul le haut dépasse.
 func _draw_cashier(rc: Rect2, h: int) -> void:
 	var s := rc.size.x
@@ -2202,17 +2291,6 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 		draw_line(Vector2(x + s * k, belt.position.y + 2), Vector2(x + s * k, belt.end.y - 2), Color("#3f4552"), 1.5)
 		k += 0.16
 	draw_rect(Rect2(x, belt.position.y, s, s * 0.03), Color("#c3c9d4"))  # rebord
-	if not left_end:  # les articles avancent vers le caissier (à gauche)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = _hash(p.x + 3, p.y + 9)
-		var ix := x + s * 0.08
-		for _i in rng.randi_range(1, 3):
-			var w := s * rng.randf_range(0.10, 0.18)
-			var hh := s * rng.randf_range(0.10, 0.22)
-			if ix + w > x + s * (0.45 if right_end else 0.95):
-				break
-			_box(Rect2(ix, belt.position.y + s * 0.12 - hh, w, hh), PROD[rng.randi_range(0, PROD.size() - 1)], 1.5, true, 0.8)
-			ix += w + s * rng.randf_range(0.05, 0.12)
 	# façade
 	draw_rect(Rect2(x, y + s * 0.54, s, s * 0.40), Color("#5a6070"))
 	draw_rect(Rect2(x + (5 if left_end else 0), y + s * 0.60, s - (5 if left_end else 0) - (5 if right_end else 0), s * 0.06), Color("#ffd34d"))
@@ -2299,6 +2377,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	# la façade est plus haute qu'une case : sous l'intérieur, on décale vers le bas (pieds sur le seuil
 	# de la porte, puis sur le trottoir)
 	c.y += clampf(vp.y - float(world.sidewalk_y - 2), 0.0, 1.0) * (FACADE_H - 1.0) * u
+	c.y -= _counter_lift(vp) * u  # devant une caisse : on le dessine contre le comptoir
 	var face: float = float(cl.face)
 	# caddie ou panier seulement dans le magasin (on le prend en entrant) ; dehors, un sac s'il a acheté
 	var inside: bool = vp.y < float(world.sidewalk_y) - 0.5
@@ -2323,7 +2402,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if has_cart:  # caddie devant le client ; les articles sont posés au fond, derrière le grillage
 		var cx := 0.10
 		var basket := PackedVector2Array([Vector2(cx + 0.12, -0.40), Vector2(cx + 0.56, -0.40), Vector2(cx + 0.50, -0.12), Vector2(cx + 0.18, -0.12)])
-		var n := mini(int(cl.get("items", 0)), 4)
+		var n := mini(_items_in_hand(cl), 4)
 		for k in n:
 			var ih := 0.08 + 0.05 * float((h + k) % 3) / 2.0
 			_box(Rect2(cx + 0.195 + k * 0.075, -0.125 - ih, 0.062, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
@@ -2350,7 +2429,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_circle(Vector2(0.16, -0.45), 0.032, skin)
 	elif has_basket:  # panier à la main, avec ses articles qui dépassent
 		draw_line(Vector2(0.06, -0.42), Vector2(0.13, -0.33), shirt.darkened(0.12), 0.06)
-		var nb := mini(int(cl.get("items", 0)), 3)
+		var nb := mini(_items_in_hand(cl), 3)
 		for k in nb:
 			_box(Rect2(0.10 + k * 0.045, -0.36 - 0.02 * float(k % 2), 0.04, 0.08), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
 		_box(Rect2(0.08, -0.30, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
@@ -2387,6 +2466,16 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
 		draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
+		var co: Dictionary = cl.co
+		var t := _t_now() - float(co.t0)
+		var t1: float = world.checkout_scan_end(int(co.n)) + world.CO_PRICE
+		if t >= t1 and t < t1 + world.CO_PAY:
+			var bp := feet + Vector2(u * 0.42, -u * 0.98)  # à côté de sa tête, pour ne pas cacher le caissier
+			_speech(Rect2(bp - Vector2(u * 0.24, u * 0.30), Vector2(u * 0.48, u * 0.26)), bp + Vector2(-u * 0.12, 0))
+			var card := Rect2(bp - Vector2(u * 0.15, u * 0.26), Vector2(u * 0.30, u * 0.18))
+			_box(card, Color("#2f6fd1"), 3, true, 1.0)
+			draw_rect(Rect2(card.position + Vector2(u * 0.04, u * 0.05), Vector2(u * 0.07, u * 0.05)), Color("#f6d27a"))
 	if int(cl.fache_until) > world.tick_n:  # bulle fâchée
 		var bp := feet + Vector2(face * u * 0.05, -u * 1.10)
 		var br := maxf(9.0, u * 0.16)

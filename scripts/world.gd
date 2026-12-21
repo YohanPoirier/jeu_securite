@@ -289,10 +289,15 @@ func _init_store() -> void:
 			s_in = Vector2i(door.x + 1 + i, sidewalk_y)
 		var path := _client_path(s_in, door) + _client_path(door, e0) + _client_path(e0, e1)
 		var pay_at := -1
+		var start_at := -1
+		var lane_k := Vector2i(-999, -999)
 		if not pay_cells.is_empty():
 			var lane: Array = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
-			path += _client_path(e1, lane[0]) + _client_path(lane[0], lane[1])
-			pay_at = path.size()
+			path += _client_path(e1, lane[0])
+			start_at = path.size()  # au bout du tapis : il pose ses articles
+			path += _client_path(lane[0], lane[1])
+			pay_at = path.size()  # devant le caissier : il paie et reprend ses articles
+			lane_k = lane[1] + Vector2i(0, -1)
 			path += _client_path(lane[1], door)
 		else:
 			path += _client_path(e1, door)
@@ -312,6 +317,7 @@ func _init_store() -> void:
 			"x": door.x, "ry": door.y, "pos": door.x, "face": (1 if real_door.x >= door.x else -1) if i < queue else (1 if e0.x >= door.x else -1),
 			"file": i < queue,
 			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)), "pay_at": pay_at,
+			"start_at": start_at, "lane_k": lane_k, "co_state": "",
 			"until": 0, "wf": door, "wt": door, "ws": 0, "pwf": door, "pwt": door, "pws": 0,
 			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
 		})
@@ -331,6 +337,23 @@ func _add_stain(p: Vector2i, kind: String, tenacite) -> void:
 	stains[p] = kind
 	stain_hp[p] = maxi(1, n)
 	stain_max[p] = maxi(1, n)
+
+
+## Minutage d'un passage en caisse (en ticks, depuis l'arrivée au bout du tapis).
+const CO_PLACE := 0.6  # un article posé sur le tapis toutes les 0,6 tick
+const CO_SCAN0 := 1.6  # premier article scanné
+const CO_SCAN := 0.9  # puis un toutes les 0,9 tick
+const CO_PRICE := 1.4  # le caissier annonce le prix
+const CO_PAY := 1.4  # le client paie
+const CO_TAKE := 0.6  # il reprend ses articles
+
+
+func checkout_scan_time(j: int) -> float:
+	return CO_SCAN0 + CO_SCAN * float(j)
+
+
+func checkout_scan_end(n: int) -> float:
+	return checkout_scan_time(n - 1) + 0.5
 
 
 func _same_left(c: Vector2i, kind: String) -> bool:
@@ -409,10 +432,24 @@ func _client_next(cl: Dictionary) -> void:
 	if cl.path.is_empty():
 		cl.state = "parti"
 		return
-	if cl.step == cl.pay_at and cl.phase != "paie":
-		cl.phase = "paie"  # il passe en caisse
+	# passage en caisse : il vide son caddie sur le tapis, le caissier scanne les articles un par un,
+	# annonce le prix, le client paie puis reprend ses articles (le dessin suit le même minutage)
+	if cl.step == cl.start_at and cl.co_state == "":
+		cl.co_state = "vide"
+		cl.phase = "vide"
+		cl["items"] = clampi(int(cl.get("items", 0)), 1, 4)
+		var n := int(cl.items)
+		cl["co"] = {"k": cl.lane_k, "t0": float(tick_n), "n": n, "prix": n * 3 + (int(cl.look) % 5) + 0.01 * float((int(cl.look) * 37) % 100)}
+		cl.face = -1
+		_pause(cl, int(ceil(CO_PLACE * n + 0.5)))
+		return
+	if cl.step == cl.pay_at and cl.co_state == "vide":
+		cl.co_state = "paie"
+		cl.phase = "paie"
 		cl.face = -1  # tourné vers le caissier (à gauche)
-		_pause(cl, rng.randi_range(5, 7))
+		var co: Dictionary = cl.co
+		var fin: float = float(co.t0) + checkout_scan_end(int(co.n)) + CO_PRICE + CO_PAY + CO_TAKE
+		_pause(cl, maxi(1, int(ceil(fin - float(tick_n)))))
 		return
 	var above: String = cells.get(Vector2i(cl.x, cl.ry - 1), "")
 	if cl.phase == "marche" and cl.step > 0 and (above == "rayon" or above == "frigo") and rng.randf() < cl.pause_p:
