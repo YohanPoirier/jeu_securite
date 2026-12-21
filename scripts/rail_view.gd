@@ -506,12 +506,14 @@ func _draw() -> void:
 			if _thief_visual(cl).y < door_row:
 				_draw_client(lay, cl)
 		_draw_door_openings(lay)
+		_draw_sidewalk(lay, true, false)  # le sol du trottoir d'abord : les pieds de ceux qui passent la porte y restent
 		for cl in cls:
 			var dy: float = _thief_visual(cl).y - door_row
 			if dy >= 0.0 and dy < 0.999:
 				_draw_client(lay, cl)
+				_fade_in_door(lay, cl, dy)
 		_draw_facade_front(lay)
-		_draw_sidewalk(lay)
+		_draw_sidewalk(lay, false, true)
 		for cl in cls:
 			if _thief_visual(cl).y - door_row >= 0.999:
 				_draw_client(lay, cl)
@@ -1189,10 +1191,18 @@ func _lamps_on(h: float) -> bool:
 
 ## Trottoir sous le mur du bas, sur toute la largeur, puis le bord de la route ; teinté par la lumière
 ## du moment ; réverbères (allumés à l'aube et le soir) ; passants.
-func _draw_sidewalk(lay: Dictionary) -> void:
+func _draw_sidewalk(lay: Dictionary, ground := true, decor := true) -> void:
 	var cell: float = lay.cell
 	var light := _daylight(_hour_now())
 	var y0: float = lay.y0 + (lay.rows + FACADE_H) * cell
+	if ground:
+		_draw_sidewalk_ground(lay, y0, light)
+	if decor:
+		_draw_sidewalk_decor(lay, y0, light)
+
+
+func _draw_sidewalk_ground(lay: Dictionary, y0: float, light: Color) -> void:
+	var cell: float = lay.cell
 	var band := Rect2(Vector2(0, y0), Vector2(size.x, SIDEWALK_H * cell + cell))
 	draw_rect(band, Color("#d3d0c8") * light)
 	# dalles
@@ -1204,6 +1214,11 @@ func _draw_sidewalk(lay: Dictionary) -> void:
 	# bordure et route
 	draw_rect(Rect2(Vector2(0, y0 + cell * 1.05), Vector2(size.x, cell * 0.08)), Color("#e6e3dc") * light)
 	draw_rect(Rect2(Vector2(0, y0 + cell * 1.13), Vector2(size.x, cell)), Color("#45484e") * light)
+
+
+
+func _draw_sidewalk_decor(lay: Dictionary, y0: float, light: Color) -> void:
+	var cell: float = lay.cell
 	# réverbères
 	var on := _lamps_on(_hour_now())
 	var c0: int = -lay.ox - 20
@@ -1311,6 +1326,28 @@ func _draw_facade_front(lay: Dictionary) -> void:
 		var sign := Rect2(Vector2(dr.get_center().x - cell * 0.6, top + cell * 0.01), Vector2(cell * 1.2, cell * 0.14))
 		draw_string(font, Vector2(sign.position.x, sign.get_center().y + fs * 0.36), "ENTRÉE", HORIZONTAL_ALIGNMENT_CENTER, sign.size.x, fs, Color.WHITE)
 	draw_rect(fr, OUTL, false, 1.2)
+
+
+## Un client qui passe la porte s'efface progressivement dans le noir de l'ouverture : on repeint par-
+## dessus lui la couleur de l'ouverture, de plus en plus opaque à mesure qu'il y entre (seulement dans
+## l'ouverture : ce qui dépasse encore sur le trottoir reste visible).
+func _fade_in_door(lay: Dictionary, cl: Dictionary, dy: float) -> void:
+	var cell: float = lay.cell
+	var top: float = lay.y0 + lay.rows * cell
+	var a := clampf((1.0 - dy) * 1.25, 0.0, 1.0)
+	if a <= 0.0:
+		return
+	var vp := _thief_visual(cl)
+	for p in world.cells:
+		if world.cells[p] != "entree":
+			continue
+		var col: int = lay.ox + p.x
+		var dr := Rect2(Vector2(lay.x0 + col * cell + cell * 0.04, top + cell * 0.28), Vector2(cell * 0.92, (FACADE_H - 0.38) * cell))
+		var cx: float = lay.x0 + (lay.ox + vp.x + 0.5) * cell
+		var body := Rect2(Vector2(cx - cell * 0.45, dr.position.y), Vector2(cell * 0.9, dr.size.y))
+		var r := dr.intersection(body)
+		if r.has_area():
+			draw_rect(r, Color(Color("#2a2e37"), a))
 
 
 ## Le fond sombre des portes d'entrée (dessiné avant ceux qui les passent, puis la façade par-dessus).
@@ -2223,7 +2260,7 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 			continue
 		var k: Vector2i = co.k
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)  # case du caissier (gauche du meuble)
-		var belt_y := lr.position.y + s * 0.355  # dessus du tapis
+		var belt_y := lr.position.y + s * 0.47  # posés à plat sur le comptoir (pas sur son bord arrière)
 		var scan_x := lr.position.x + s * 0.75
 		var sc_cell: Vector2i = co.get("s", k + Vector2i(1, 1))  # où le client pose ses articles
 		var right_x := lr.position.x + (float(sc_cell.x - k.x) + 0.5) * s
@@ -2461,9 +2498,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if dd >= 0.0:
 		c.y += (FACADE_H - 1.0) * u
 	var saved_mod := modulate_person
-	if dd >= 0.0 and dd < 0.999:  # il passe la porte : il disparaît dans le noir (ou en ressort)
-		var bri := clampf(dd * 1.3, 0.08, 1.0)
-		modulate_person = Color(saved_mod.r * bri, saved_mod.g * bri, saved_mod.b * bri)
+	# (dans la porte, il s'efface dans le noir : voir _fade_in_door, dessiné juste après lui)
 	c.y -= _counter_lift(vp) * u  # devant une caisse : on le dessine contre le comptoir
 	var face: float = float(cl.face)
 	# caddie ou panier seulement dans le magasin (on le prend en entrant) ; dehors, un sac s'il a acheté
