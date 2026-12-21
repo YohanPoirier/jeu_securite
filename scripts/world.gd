@@ -248,11 +248,16 @@ func _init_store() -> void:
 			rows[c.y] = [mini(rows[c.y][0], c.x), maxi(rows[c.y][1], c.x)]
 		elif cells[c] == "entree":
 			doors_in.append(c)
-		elif cells[c] == "caisse":  # le client paie devant la caisse (en dessous), sinon à côté
-			for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, -1)]:
-				if CLIENT_WALK.has(cells.get(c + d, "")) and cells.get(c + d, "") != "entree":
-					pay_cells.append(c + d)
-					break
+		elif cells[c] == "caisse" and cells.get(c + Vector2i(-1, 0), "") != "caisse":
+			# une caisse (meuble de une ou plusieurs cases) : le client longe le tapis par devant,
+			# depuis le bout du tapis jusqu'au caissier (case de gauche), où il paie
+			var right: Vector2i = c
+			while cells.get(right + Vector2i(1, 0), "") == "caisse":
+				right += Vector2i(1, 0)
+			var front_pay: Vector2i = c + Vector2i(0, 1)
+			var front_start: Vector2i = right + Vector2i(0, 1)
+			if CLIENT_WALK.has(cells.get(front_pay, "")) and CLIENT_WALK.has(cells.get(front_start, "")):
+				pay_cells.append([front_start, front_pay])
 	doors_in.sort()
 	pay_cells.sort()
 	var row_keys: Array = rows.keys()
@@ -261,8 +266,15 @@ func _init_store() -> void:
 		n = 0
 	var ap: Array = ccfg.get("apparition", [2, 10])
 	var gap := int(ccfg.get("ecart", 15))
+	var queue := mini(int(ccfg.get("file", 3)), n)  # les premiers attendent devant la porte avant l'ouverture
+	# entrées et sorties du trottoir : juste hors de l'écran, pas trop loin
+	var sx0 := bounds.position.x - 3
+	var sx1 := bounds.end.x + 2
 	for i in n:
-		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + i * gap
+		var qgap := int(ccfg.get("ecart_file", 10))  # écart entre les clients de la file, à l'ouverture
+		var spawn := rng.randi_range(int(ap[0]), int(ap[1])) + (i - queue) * gap + queue * qgap
+		if i < queue:
+			spawn = 1 + qgap * i
 		var ry: int = row_keys[rng.randi_range(0, row_keys.size() - 1)]
 		var e0 := Vector2i(rows[ry][0], ry)
 		var e1 := Vector2i(rows[ry][1], ry)
@@ -276,18 +288,21 @@ func _init_store() -> void:
 			e1 = tmp
 		var door: Vector2i = doors_in[rng.randi_range(0, doors_in.size() - 1)]
 		var go_left := rng.randf() < 0.5
-		var s_in := Vector2i(sidewalk_x.x if go_left else sidewalk_x.y, sidewalk_y)  # il arrive par le trottoir…
-		var s_out := Vector2i(sidewalk_x.y if go_left else sidewalk_x.x, sidewalk_y)  # … et repart de l'autre côté
+		var s_in := Vector2i(sx0 if go_left else sx1, sidewalk_y)  # il arrive par le trottoir…
+		var s_out := Vector2i(sx1 if go_left else sx0, sidewalk_y)  # … et repart de l'autre côté
+		if i < queue:  # file d'attente devant la porte, en partant de la porte
+			s_in = Vector2i(door.x + 1 + i, sidewalk_y)
 		var path := _client_path(s_in, door) + _client_path(door, e0) + _client_path(e0, e1)
 		var pay_at := -1
 		if not pay_cells.is_empty():
-			var pc: Vector2i = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
-			path += _client_path(e1, pc)
+			var lane: Array = pay_cells[rng.randi_range(0, pay_cells.size() - 1)]
+			path += _client_path(e1, lane[0]) + _client_path(lane[0], lane[1])
 			pay_at = path.size()
-			path += _client_path(pc, door)
+			path += _client_path(lane[1], door)
 		else:
 			path += _client_path(e1, door)
 		path += _client_path(door, s_out)
+		var real_door := door
 		door = s_in
 		# ce qu'il renverse tombe dans la zone du robot (sinon le robot n'y pourrait rien)
 		var spots: Array = []
@@ -299,7 +314,8 @@ func _init_store() -> void:
 			spill = int(spots[rng.randi_range(0, spots.size() - 1)]) + 1  # numéro du pas qui arrive sur cette case
 		clients.append({
 			"spawn": spawn, "periode": int(ccfg.get("periode", 2)), "state": "attente", "phase": "marche",
-			"x": door.x, "ry": door.y, "pos": door.x, "face": 1 if e0.x >= door.x else -1,
+			"x": door.x, "ry": door.y, "pos": door.x, "face": (1 if real_door.x >= door.x else -1) if i < queue else (1 if e0.x >= door.x else -1),
+			"file": i < queue,
 			"path": path, "step": 0, "spill": spill, "pause_p": float(ccfg.get("pause", 0.0)), "pay_at": pay_at,
 			"until": 0, "wf": door, "wt": door, "ws": 0, "pwf": door, "pwt": door, "pws": 0,
 			"salis": {}, "fache_until": 0, "cart": rng.randf() < 0.6, "look": rng.randi_range(0, 99),
@@ -388,7 +404,8 @@ func _client_next(cl: Dictionary) -> void:
 		return
 	if cl.step == cl.pay_at and cl.phase != "paie":
 		cl.phase = "paie"  # il passe en caisse
-		_pause(cl, rng.randi_range(3, 5))
+		cl.face = -1  # tourné vers le caissier (à gauche)
+		_pause(cl, rng.randi_range(5, 7))
 		return
 	var above: String = cells.get(Vector2i(cl.x, cl.ry - 1), "")
 	if cl.phase == "marche" and cl.step > 0 and (above == "rayon" or above == "frigo") and rng.randf() < cl.pause_p:

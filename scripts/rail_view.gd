@@ -496,7 +496,7 @@ func _draw() -> void:
 	_fg.modulate = Color.WHITE if store else Color(0.58, 0.60, 0.70)
 	if store:
 		_draw_store(lay)
-		var cls: Array = world.clients.filter(func(cl): return cl.state == "actif")
+		var cls: Array = world.clients.filter(func(cl): return cl.state == "actif" or (cl.state == "attente" and cl.get("file", false)))
 		cls.sort_custom(func(a, b): return _thief_visual(a).y < _thief_visual(b).y)
 		for cl in cls:
 			_draw_client(lay, cl)
