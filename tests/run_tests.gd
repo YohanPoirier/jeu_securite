@@ -21,6 +21,7 @@ func _init() -> void:
 	test_produit()
 	test_caisses()
 	test_fin_journee()
+	test_tenues()
 	test_hs()
 	test_reflexion()
 	test_tuto()
@@ -203,6 +204,29 @@ func test_produit() -> void:
 		if play(l7, c7, s).status == "defaite":
 			lost += 1
 	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
+
+
+func test_tenues() -> void:
+	# tous les personnages sont différents, et ce sont les mêmes à chaque essai
+	for id in ["tuto_8", "debug_magasin"]:
+		var lv := load_level(id)
+		var c := compile_all(lv, lv.solutions)
+		var w1 := World.new(lv, c, 1)
+		var w2 := World.new(lv, c, 7)
+		var seen := {}
+		var dup := 0
+		var same := true
+		var people: Array = w1.clients + w1.passersby
+		var people2: Array = w2.clients + w2.passersby
+		for k in people.size():
+			var t: Dictionary = people[k].tenue
+			var key := [t.hs, t.hc, t.tc]
+			if seen.has(key):
+				dup += 1
+			seen[key] = true
+			if str(t) != str(people2[k].tenue):
+				same = false
+		ok(dup == 0 and same, "magasin/%s tenues toutes différentes et stables" % id, "%d doublons" % dup)
 
 
 func test_fin_journee() -> void:

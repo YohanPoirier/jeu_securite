@@ -345,6 +345,32 @@ func _init_store() -> void:
 	for c in cells:
 		if cells[c] == "caisse" and not _same_left(c, "caisse"):
 			cashiers.append({"pos": c, "look": rng.randi_range(0, 99)})
+	_assign_outfits()
+
+
+## Tenues des personnages (clients, puis passants) : on tire au sort une coiffure, une couleur de
+## cheveux, une carnation, un haut, un bas et un accessoire. Tirage propre au niveau (le même à
+## chaque essai) et sans doublon : deux personnages n'ont jamais la même combinaison, ni même la même
+## coiffure + couleur de cheveux + couleur de haut. Les nombres de choix sont ceux de rail_view.
+const OUTFIT_SIZES := {"hs": 7, "hc": 7, "sk": 6, "ts": 4, "tc": 10, "bs": 3, "bc": 6, "ac": 8}
+
+
+func _assign_outfits() -> void:
+	var orng := RandomNumberGenerator.new()
+	orng.seed = hash(String(level.get("id", "")) + "tenues")
+	var used := {}
+	var people: Array = clients.duplicate()
+	people.append_array(passersby)
+	for person in people:
+		var t := {}
+		for _try in 60:
+			t = {}
+			for k in OUTFIT_SIZES:
+				t[k] = orng.randi_range(0, int(OUTFIT_SIZES[k]) - 1)
+			if not used.has([t.hs, t.hc, t.tc]):
+				break
+		used[[t.hs, t.hc, t.tc]] = true
+		person["tenue"] = t
 
 
 ## Pose une tache ; « tenacite » : nombre de passages de nettoyer() nécessaires (un entier, ou [min, max]).

@@ -1145,6 +1145,17 @@ const STAIN_COL := {
 const SHIRTS := [Color("#e85d4a"), Color("#3fb6b0"), Color("#9b59b6"), Color("#f2b134"), Color("#4a90d9"), Color("#5cb85c")]
 const HAIRS := [Color("#3a2a1d"), Color("#c9a46a"), Color("#1d1d1d"), Color("#7a3f1e"), Color("#dddddd")]
 const SKINS := [Color("#e7c3a0"), Color("#b07a55"), Color("#8d5a3b"), Color("#f0d0b0")]
+# Tenues tirées au sort (world._assign_outfits, mêmes nombres de choix que OUTFIT_SIZES) :
+# coiffures : court, long, chignon, bouclé, chauve, queue de cheval, en épis
+const T_HAIR_COLS := [Color("#1d1d1d"), Color("#3a2a1d"), Color("#7a4a26"), Color("#c9a46a"), Color("#b5532a"), Color("#8f8f8f"), Color("#e4e0d8")]
+const T_SKINS := [Color("#f3d6bb"), Color("#e7c3a0"), Color("#d2a07a"), Color("#b07a55"), Color("#8d5a3b"), Color("#5e3a26")]
+# hauts : uni, rayé, col blanc, veste ouverte
+const T_TOP_COLS := [Color("#e85d4a"), Color("#3fb6b0"), Color("#9b59b6"), Color("#f2b134"), Color("#4a90d9"),
+	Color("#5cb85c"), Color("#e86fa6"), Color("#2c3e66"), Color("#8a6d4b"), Color("#f2f0ea")]
+# bas : pantalon, short, jupe
+const T_BOTTOM_COLS := [Color("#2d3445"), Color("#5a3d2b"), Color("#3e6fb5"), Color("#6b6f78"), Color("#7b2f3a"), Color("#c9b48a")]
+# accessoires : rien, rien, lunettes, casquette, bonnet, écharpe, barbe, lunettes de soleil
+const T_ACC := ["", "", "lunettes", "casquette", "bonnet", "echarpe", "barbe", "soleil"]
 
 
 var _pill_sb: StyleBoxFlat = null
@@ -1247,7 +1258,7 @@ func _draw_sidewalk_decor(lay: Dictionary, y0: float, light: Color) -> void:
 		var px2: float = xs + float(ps.dir) * t / per
 		if px2 < world.sidewalk_x.x - 4 or px2 > world.sidewalk_x.y + 4:
 			continue
-		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) - 0.05), int(ps.dir), int(ps.look), false, true, light)
+		_draw_person(lay, Vector2(px2, float(world.sidewalk_y) - 0.05), int(ps.dir), int(ps.look), false, true, light, ps.get("tenue", {}))
 	# clients sur le trottoir
 	for cl in world.clients:
 		if cl.state == "actif" and world.cells.get(_thief_cell(cl), "") == "trottoir":
@@ -2491,8 +2502,8 @@ func _draw_stain(rc: Rect2, p: Vector2i, kind: String) -> void:
 
 
 ## Client vu de profil, avec ou sans caddie ; une bulle fâchée quand il vient de marcher dans une tache.
-func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool, moving: bool, tint: Color) -> void:
-	var fake := {"state": "decor", "x": 0, "ry": 0, "face": face, "cart": cart, "look": look, "fache_until": 0,
+func _draw_person(lay: Dictionary, vp: Vector2, face: int, look: int, cart: bool, moving: bool, tint: Color, tenue := {}) -> void:
+	var fake := {"state": "decor", "x": 0, "ry": 0, "face": face, "cart": cart, "look": look, "fache_until": 0, "tenue": tenue,
 		"wt": Vector2i.ZERO, "wf": Vector2i.ZERO, "pwt": Vector2i.ZERO, "pwf": Vector2i.ZERO, "ws": 0, "_vp": vp, "_moving": moving}
 	modulate_person = tint
 	_draw_client(lay, fake)
@@ -2511,12 +2522,114 @@ var stain_view := OS.get_environment("TACHE_VISU")
 ## des pieds (unité : la case). Le caddie est vu de bout : derrière lui (plus haut) quand il monte, sans
 ## montrer les articles ; devant ses jambes quand il descend, avec les articles au fond. La tête est
 ## dessinée ensuite par _draw_client.
+## Accessoire sur la tête ou au cou (repère des pieds, tête centrée en hc) : lunettes, lunettes de
+## soleil, casquette, bonnet, écharpe, barbe.
+func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color) -> void:
+	var ink := Color("#222222")
+	match acc:
+		"lunettes", "soleil":
+			var fill := acc == "soleil"
+			if head == "face":
+				for sx in [-0.065, 0.065]:
+					if fill:
+						draw_circle(hc + Vector2(sx, 0.01), 0.048, Color("#1e2430"))
+					draw_arc(hc + Vector2(sx, 0.01), 0.048, 0, TAU, 14, ink, 0.012, true)
+				draw_line(hc + Vector2(-0.017, 0.0), hc + Vector2(0.017, 0.0), ink, 0.012)
+			elif head == "profil":
+				if fill:
+					draw_circle(hc + Vector2(0.115, 0.01), 0.048, Color("#1e2430"))
+				draw_arc(hc + Vector2(0.115, 0.01), 0.048, 0, TAU, 14, ink, 0.012, true)
+				draw_line(hc + Vector2(0.067, 0.0), hc + Vector2(-0.06, -0.02), ink, 0.012)
+			else:
+				draw_line(hc + Vector2(-0.19, -0.01), hc + Vector2(-0.13, -0.02), ink, 0.012)
+				draw_line(hc + Vector2(0.19, -0.01), hc + Vector2(0.13, -0.02), ink, 0.012)
+		"casquette", "bonnet":
+			var dome := PackedVector2Array()
+			var r := 0.205
+			var cy := -0.035 if acc == "casquette" else -0.015
+			for j in 13:
+				var a := PI * (1.0 + float(j) / 12.0)
+				dome.append(hc + Vector2(cos(a) * r, cy + sin(a) * r))
+			draw_colored_polygon(dome, col)
+			var dl := dome.duplicate()
+			dl.append(dome[0])
+			draw_polyline(dl, OUTL, 0.012, true)
+			if acc == "casquette":
+				if head == "profil":
+					_box(Rect2(hc + Vector2(0.10, -0.075), Vector2(0.20, 0.045)), col.darkened(0.15), 0.02, true, 0.01)
+				elif head == "face":
+					_box(Rect2(hc + Vector2(-0.18, -0.07), Vector2(0.36, 0.05)), col.darkened(0.15), 0.025, true, 0.01)
+				else:
+					draw_rect(Rect2(hc + Vector2(-0.05, -0.06), Vector2(0.10, 0.03)), col.darkened(0.3))
+			else:
+				_box(Rect2(hc + Vector2(-0.205, -0.06), Vector2(0.41, 0.06)), col.darkened(0.18), 0.03, true, 0.01)
+				draw_circle(hc + Vector2(0, -0.235), 0.05, col.lightened(0.35))
+				draw_arc(hc + Vector2(0, -0.235), 0.05, 0, TAU, 12, OUTL, 0.01, true)
+		"echarpe":
+			_box(Rect2(-0.15, -0.60, 0.30, 0.075), col, 0.035, true, 0.01)
+			if head == "profil":
+				_box(Rect2(0.05, -0.56, 0.065, 0.17), col, 0.025, true, 0.01)
+			elif head == "face":
+				_box(Rect2(0.03, -0.56, 0.065, 0.17), col, 0.025, true, 0.01)
+		"barbe":
+			if head == "face":
+				draw_arc(hc, 0.165, PI * 0.12, PI * 0.88, 12, hair, 0.065)
+			elif head == "profil":
+				draw_arc(hc, 0.165, PI * 0.02, PI * 0.55, 10, hair, 0.065)
+
+
+## Une jambe : pantalon, short (haut de la jambe seulement, puis la peau) ou jupe (jambe nue).
+func _leg(r: Rect2, bs: int, pants: Color, skin: Color) -> void:
+	if bs == 0:
+		_box(r, pants, 0.04, false)
+	elif bs == 1:
+		_box(r, skin, 0.04, false)
+		_box(Rect2(r.position, Vector2(r.size.x + 0.01, r.size.y * 0.45)), pants, 0.03, false)
+	else:
+		_box(Rect2(r.position.x + 0.01, r.position.y, r.size.x - 0.02, r.size.y), skin, 0.03, false)
+
+
+## Jupe, par-dessus le bas du corps.
+func _skirt(col: Color) -> void:
+	var pts := PackedVector2Array([Vector2(-0.14, -0.27), Vector2(0.14, -0.27), Vector2(0.19, -0.11), Vector2(-0.19, -0.11)])
+	draw_colored_polygon(pts, col)
+	var pl := pts.duplicate()
+	pl.append(pts[0])
+	draw_polyline(pl, OUTL, 0.012, true)
+
+
+## Motif du haut : 0 uni, 1 rayé, 2 col blanc, 3 veste ouverte (sur un t-shirt clair).
+func _top_detail(ts: int, shirt: Color, view: String) -> void:
+	var dark := shirt.darkened(0.25)
+	var light := Color("#f4f2ec") if shirt.get_luminance() < 0.8 else Color("#c7c3ba")
+	if ts == 1:
+		for y in [-0.47, -0.39, -0.31, -0.23]:
+			draw_line(Vector2(-0.145, y), Vector2(0.145, y), dark, 0.025)
+	elif ts == 2:
+		if view == "profil":
+			draw_colored_polygon(PackedVector2Array([Vector2(0.02, -0.555), Vector2(0.13, -0.53), Vector2(0.06, -0.47)]), light)
+		elif view == "face":
+			draw_colored_polygon(PackedVector2Array([Vector2(-0.09, -0.555), Vector2(0.09, -0.555), Vector2(0.0, -0.46)]), light)
+		else:
+			draw_line(Vector2(-0.09, -0.545), Vector2(0.09, -0.545), light, 0.025)
+	elif ts == 3:
+		if view == "profil":
+			draw_rect(Rect2(0.085, -0.54, 0.05, 0.33), light)
+			draw_line(Vector2(0.085, -0.54), Vector2(0.085, -0.21), dark, 0.012)
+		elif view == "face":
+			draw_rect(Rect2(-0.045, -0.555, 0.09, 0.36), light)
+			draw_line(Vector2(-0.045, -0.55), Vector2(-0.045, -0.20), dark, 0.012)
+			draw_line(Vector2(0.045, -0.55), Vector2(0.045, -0.20), dark, 0.012)
+		else:
+			draw_line(Vector2(0.0, -0.55), Vector2(0.0, -0.20), dark, 0.012)
+
+
 ## Caddie d'un client qui monte : [décalage vertical, décalage horizontal, échelle, dessiné par-dessus]
 var cart_back: Array = [-0.08, 0.0, 1.0, false]
 
 
 func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bool, has_bag: bool, swing: float,
-		shirt: Color, skin: Color, pants: Color, hair: Color, h: int) -> void:
+		shirt: Color, skin: Color, pants: Color, hair: Color, h: int, bs := 0, ts := 0) -> void:
 	var grey := Color("#6d7888")
 	var up := vert < 0
 	var lift := absf(swing) * 2.0  # la jambe qui avance se lève un peu
@@ -2530,13 +2643,16 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 	# jambes
 	var l1 := lift if swing > 0.0 else 0.0
 	var l2 := lift if swing <= 0.0 else 0.0
-	_box(Rect2(-0.10, -0.24 - l1, 0.08, 0.24), pants, 0.04, false)
-	_box(Rect2(0.02, -0.24 - l2, 0.08, 0.24), pants, 0.04, false)
+	_leg(Rect2(-0.10, -0.24 - l1, 0.08, 0.24), bs, pants, skin)
+	_leg(Rect2(0.02, -0.24 - l2, 0.08, 0.24), bs, pants, skin)
 	# bras le long du corps (de face avec un caddie : tendus vers la poignée, dessinés après)
 	if not (has_cart and not up):
 		_box(Rect2(-0.205, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
 		_box(Rect2(0.135, -0.50, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
 	_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+	_top_detail(ts, shirt, "dos" if up else "face")
+	if bs == 2:
+		_skirt(pants)
 	if has_cart and up and bool(cb[3]):  # variante : caddie dessiné par-dessus (grillage transparent)
 		_cart_end(float(cb[0]), false, h, 0, float(cb[1]), float(cb[2]))
 	if has_cart and not up:  # caddie devant ses jambes, articles au fond, mains sur la poignée
@@ -2599,7 +2715,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	# caddie ou panier seulement dans le magasin (on le prend en entrant) ; dehors, un sac s'il a acheté
 	var inside: bool = dd < 0.0
 	var has_cart: bool = cl.cart and inside
-	var has_basket: bool = (not cl.cart) and inside
+	var has_basket: bool = (not cl.cart) and inside and not cl.has("_nohold")
 	var has_bag: bool = (not inside) and int(cl.get("items", 0)) > 0
 	# vu de dos quand il monte (vert = -1), de face quand il descend (vert = 1), de profil sinon
 	var vert := 0
@@ -2612,6 +2728,8 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			dv = cl.pwt - cl.pwf
 		if dv.x == 0 and dv.y != 0:
 			vert = signi(dv.y)
+	if cl.has("_vert"):  # (galerie des tenues)
+		vert = int(cl._vert)
 	if vert != 0:
 		face = 1.0
 	var feet := c + Vector2(-face * u * 0.20 if has_cart and vert == 0 else 0.0, u * 0.36)
@@ -2620,17 +2738,24 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var b := -absf(sin(tt * PI * 1.0)) * u * 0.025 if moving else 0.0
 	var swing := sin(tt * PI * 2.0) * 0.03 if moving else 0.0
 	var h: int = cl.look
-	var shirt: Color = SHIRTS[h % SHIRTS.size()] * modulate_person
-	var hair: Color = HAIRS[(h / 6) % HAIRS.size()] * modulate_person
-	var skin: Color = SKINS[(h / 30) % SKINS.size()] * modulate_person
-	var pants: Color = (Color("#2d3445") if h % 2 == 0 else Color("#5a3d2b")) * modulate_person
+	var tn: Dictionary = cl.get("tenue", {})
+	if tn.is_empty():  # (ancien tirage, d'après look)
+		tn = {"hs": 1 if h % 3 == 0 else 0, "hc": (h / 6) % 7, "sk": (h / 30) % 6, "ts": 0, "tc": h % 6, "bs": 0, "bc": h % 2, "ac": 0}
+	var shirt: Color = T_TOP_COLS[int(tn.tc)] * modulate_person
+	var hair: Color = T_HAIR_COLS[int(tn.hc)] * modulate_person
+	var skin: Color = T_SKINS[int(tn.sk)] * modulate_person
+	var pants: Color = T_BOTTOM_COLS[int(tn.bc)] * modulate_person
+	var hs := int(tn.hs)
+	var bs := int(tn.bs)
+	var ts := int(tn.ts)
+	var acc: String = T_ACC[int(tn.ac)]
 	var angry: bool = int(cl.fache_until) > world.tick_n
 	draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
 	draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
 	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
 	var o := 0.012
 	if vert != 0:
-		_draw_client_vert(cl, vert, has_cart, has_basket, has_bag, swing, shirt, skin, pants, hair, h)
+		_draw_client_vert(cl, vert, has_cart, has_basket, has_bag, swing, shirt, skin, pants, hair, h, bs, ts)
 	elif has_cart:  # caddie devant le client ; les articles sont posés au fond, derrière le grillage
 		var cx := 0.10
 		var basket := PackedVector2Array([Vector2(cx + 0.12, -0.40), Vector2(cx + 0.56, -0.40), Vector2(cx + 0.50, -0.12), Vector2(cx + 0.18, -0.12)])
@@ -2653,10 +2778,13 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_line(Vector2(cx + 0.12, -0.40), Vector2(cx + 0.06, -0.46), Color("#6d7888"), 0.02)  # poignée
 	if vert == 0:
 		# jambes courtes et arrondies (elles partent de sous le buste)
-		_box(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), pants, 0.04, false)
-		_box(Rect2(0.02 - swing, -0.24, 0.08, 0.24), pants, 0.04, false)
+		_leg(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), bs, pants, skin)
+		_leg(Rect2(0.02 - swing, -0.24, 0.08, 0.24), bs, pants, skin)
 		# corps en gélule
 		_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
+		_top_detail(ts, shirt, "profil")
+		if bs == 2:
+			_skirt(pants)
 		if has_cart:  # bras tendu vers la poignée
 			draw_line(Vector2(0.06, -0.44), Vector2(0.15, -0.45), shirt.darkened(0.12), 0.06)
 			draw_circle(Vector2(0.16, -0.45), 0.032, skin)
@@ -2688,17 +2816,47 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
 			head = "dos"  # il regarde le caissier, derrière le comptoir
 	var hc := Vector2(0, -0.74)
-	if h % 3 == 0 and head == "dos" and vert != 0:  # de dos : les cheveux longs tombent sur le dos
+	# coiffure, ce qui est derrière la tête : 0 court, 1 long, 2 chignon, 3 bouclé, 4 chauve,
+	# 5 queue de cheval, 6 en épis
+	if hs == 3:  # bouclé : une masse ronde autour de la tête
+		draw_circle(hc + Vector2(-0.025 if head == "profil" else 0.0, -0.035), 0.235, hair)
+	if hs == 1 and head == "dos" and vert != 0:  # de dos : les cheveux longs tombent sur le dos
 		_box(Rect2(-0.17, -0.84, 0.34, 0.32), hair, 0.08, false)
-	elif h % 3 == 0 and head != "face":  # cheveux longs, derrière la tête
+	elif hs == 1 and head != "face":  # cheveux longs, derrière la tête
 		_box(Rect2(-0.20, -0.84, 0.17, 0.30), hair, 0.07, false)
-	if h % 3 == 0 and head == "face":
+	if hs == 1 and head == "face":
 		_box(Rect2(-0.21, -0.84, 0.42, 0.28), hair, 0.08, false)
+	if hs == 2 and head != "dos":  # chignon
+		var bun := hc + (Vector2(-0.15, -0.12) if head == "profil" else Vector2(0, -0.19))
+		draw_circle(bun, 0.078, hair)
+		draw_arc(bun, 0.078, 0, TAU, 14, OUTL, 0.012, true)
+	if hs == 5 and head == "profil":  # queue de cheval
+		_box(Rect2(-0.28, -0.82, 0.10, 0.25), hair, 0.05, true, 0.01)
+		draw_rect(Rect2(-0.22, -0.83, 0.05, 0.035), shirt.darkened(0.3))
 	draw_circle(hc, 0.19, skin)
-	if head == "dos":  # l'arrière de la tête : tout en cheveux, une oreille
-		draw_circle(hc, 0.19, hair)
+	if head == "dos":  # l'arrière de la tête : tout en cheveux (chauve : une couronne en bas)
+		if hs == 4:
+			draw_arc(hc, 0.155, PI * 0.12, PI * 0.88, 12, hair, 0.07)
+		else:
+			draw_circle(hc, 0.19, hair)
+		if hs == 2:
+			draw_circle(hc + Vector2(0, -0.10), 0.078, hair.darkened(0.12))
+			draw_arc(hc + Vector2(0, -0.10), 0.078, 0, TAU, 14, OUTL, 0.012, true)
+		if hs == 5:
+			_box(Rect2(-0.045, -0.66, 0.09, 0.22), hair, 0.045, true, 0.01)
+			draw_rect(Rect2(-0.045, -0.67, 0.09, 0.03), shirt.darkened(0.3))
 	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
-	if head != "dos":
+	if hs == 4 and head == "profil":  # chauve : cheveux sur l'arrière du crâne
+		draw_arc(hc, 0.16, PI * 0.55, PI * 0.95, 8, hair, 0.06)
+	if hs == 4 and head == "face":
+		draw_arc(hc, 0.165, PI * 0.88, PI * 1.08, 5, hair, 0.05)
+		draw_arc(hc, 0.165, -PI * 0.08, PI * 0.12, 5, hair, 0.05)
+	if hs == 6 and head != "dos" and acc != "casquette" and acc != "bonnet":  # en épis
+		for j in 5:
+			var a0 := PI * (1.12 + 0.19 * float(j))
+			var tip := hc + Vector2(cos(a0 + 0.08), sin(a0 + 0.08)) * 0.27
+			draw_colored_polygon(PackedVector2Array([hc + Vector2(cos(a0 - 0.12), sin(a0 - 0.12)) * 0.17, tip, hc + Vector2(cos(a0 + 0.22), sin(a0 + 0.22)) * 0.17]), hair)
+	if head != "dos" and hs != 4:
 		var hp := PackedVector2Array()
 		for j in 13:
 			var a := PI * (1.0 + float(j) / 12.0)
@@ -2737,6 +2895,9 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)
 			draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
 			draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
+	if acc != "":
+		draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
+		_accessory(acc, head, hc, hair, T_TOP_COLS[(int(tn.tc) + 4) % T_TOP_COLS.size()] * modulate_person)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
 		var co: Dictionary = cl.co
