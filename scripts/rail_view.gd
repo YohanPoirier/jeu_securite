@@ -2566,6 +2566,34 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 				draw_arc(hc, 0.165, PI * 0.02, PI * 0.55, 10, hair, 0.065)
 
 
+## Décalage de côté (en cases) d'un client qui en croise ou en double un autre dans la même colonne
+## (l'un au-dessus de l'autre) : celui qui monte passe à gauche, celui qui descend à droite (sinon, le
+## plus petit numéro à gauche). Il grandit à mesure qu'ils se rapprochent, puis revient à zéro.
+func _side_step(cl: Dictionary, vp: Vector2) -> float:
+	var off := 0.0
+	var my_dy: int = (cl.wt - cl.wf).y
+	for o in world.clients:
+		if o.state != "actif" or int(o.id) == int(cl.id):
+			continue
+		var vq := _thief_visual(o)
+		var dy := absf(vq.y - vp.y)
+		if absf(vq.x - vp.x) > 0.35 or dy >= 1.0 or vq.y - float(world.sidewalk_y - 1) >= 0.0:
+			continue
+		var o_dy: int = (o.wt - o.wf).y
+		if my_dy == 0 and o_dy == 0:
+			continue  # personne ne bouge verticalement : ce n'est pas un croisement
+		var side := 0.0
+		if my_dy != o_dy and my_dy != 0:
+			side = -1.0 if my_dy < 0 else 1.0
+		elif my_dy != o_dy:
+			side = 1.0 if o_dy < 0 else -1.0
+		else:
+			side = -1.0 if int(cl.id) < int(o.id) else 1.0
+		var k := 1.0 - dy
+		off += side * 0.2 * k * k * (3.0 - 2.0 * k)
+	return clampf(off, -0.22, 0.22)
+
+
 ## Queue de cheval : de a à b (relatifs au centre de la tête), effilée, avec son élastique en a.
 func _ponytail(hc: Vector2, a: Vector2, b: Vector2, hair: Color, tie: Color) -> void:
 	var d := (b - a).normalized()
@@ -2760,6 +2788,8 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		vert = int(cl._vert)
 	if vert != 0:
 		face = 1.0
+	if inside and not cl.has("_vp"):  # deux clients qui se croisent dans une colonne : chacun s'écarte un peu
+		c.x += _side_step(cl, vp) * u
 	var feet := c + Vector2(-face * u * 0.20 if has_cart and vert == 0 else 0.0, u * 0.36)
 	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
 	var tt := deco_t if cl.has("_vp") else _t_now()

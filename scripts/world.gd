@@ -350,8 +350,7 @@ func _init_store() -> void:
 
 ## Tenues des personnages (clients, puis passants) : on tire au sort une coiffure, une couleur de
 ## cheveux, une carnation, un haut, un bas et un accessoire. Tirage propre au niveau (le même à
-## chaque essai) et sans doublon : deux personnages n'ont jamais la même combinaison, ni même la même
-## coiffure + couleur de cheveux + couleur de haut. Les nombres de choix sont ceux de rail_view.
+## chaque essai) et sans sosies (voir les règles ci-dessous). Les nombres de choix sont ceux de rail_view.
 const OUTFIT_SIZES := {"hs": 7, "hc": 7, "sk": 6, "ts": 4, "tc": 10, "bs": 3, "bc": 6, "ac": 8}
 
 
@@ -367,9 +366,14 @@ func _assign_outfits() -> void:
 			t = {}
 			for k in OUTFIT_SIZES:
 				t[k] = orng.randi_range(0, int(OUTFIT_SIZES[k]) - 1)
-			if not used.has([t.hs, t.hc, t.tc]):
+			# deux personnages ne se ressemblent pas : ni même coiffure + cheveux + haut, ni même haut
+			# avec la même carnation ou le même accessoire
+			if not used.has([t.hs, t.hc, t.tc]) and not used.has(["sk", t.sk, t.tc]) and not used.has(["ac", t.ac, t.tc]):
 				break
 		used[[t.hs, t.hc, t.tc]] = true
+		used[["sk", t.sk, t.tc]] = true
+		if int(t.ac) >= 2:
+			used[["ac", t.ac, t.tc]] = true
 		person["tenue"] = t
 
 
@@ -597,7 +601,7 @@ func _client_next(cl: Dictionary) -> void:
 
 
 ## Attente maximale (en ticks) derrière quelqu'un : au-delà, on passe quand même (jamais de blocage).
-const WAIT_MAX := 6
+const WAIT_MAX := 12
 
 
 ## Un autre client actif sur la case p (ou qui s'y rend) ; {} s'il n'y en a pas.
