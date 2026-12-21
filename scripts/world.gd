@@ -952,6 +952,7 @@ func _start(it: Dictionary, to: Vector2i, duration: int) -> void:
 
 
 func _walk(it: Dictionary, to: Vector2i) -> void:
+	it["last_dir"] = to - Vector2i(it.x, it.ry)  # (pour le dessin : il garde son orientation s'il attend)
 	_start(it, to, it.periode)
 
 

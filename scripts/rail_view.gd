@@ -2782,6 +2782,8 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			dv = cl.wt - cl.wf
 		elif tv < float(cl.pws) + float(cl.periode):  # fin du pas précédent (avant le début du suivant)
 			dv = cl.pwt - cl.pwf
+		if dv == Vector2i.ZERO and cl.get("phase", "") == "attend":  # il attend que la place se libère :
+			dv = cl.get("last_dir", Vector2i.ZERO)  # il reste tourné comme quand il marchait
 		if dv.x == 0 and dv.y != 0:
 			vert = signi(dv.y)
 	if cl.has("_vert"):  # (galerie des tenues)
