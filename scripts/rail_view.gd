@@ -1953,7 +1953,7 @@ func _draw_store(lay: Dictionary) -> void:
 	_draw_vigie(lay)
 
 
-## La vigie : une dame sur une chaise haute (comme au bord d'une piscine), jumelles aux yeux. Quand
+## La vigie : une vieille dame sur une chaise haute (comme au bord d'une piscine), jumelles aux yeux. Quand
 ## elle vient de repérer une chute, elle baisse ses jumelles et annonce la case dans une bulle.
 func _draw_vigie(lay: Dictionary) -> void:
 	var k: Vector2i = world.vigie
@@ -1977,7 +1977,7 @@ func _draw_vigie(lay: Dictionary) -> void:
 	var t := float(world.tick_n) + alpha
 	var ann: Dictionary = world.annonce
 	var talking: bool = not ann.is_empty() and t - float(ann.tick) < 9.0
-	var tn := {"hs": 5, "hc": 4, "sk": 2, "ts": 1, "tc": 0, "bs": 0, "bc": 3, "ac": 0}
+	var tn := {"hs": 2, "hc": 6, "sk": 1, "ts": 1, "tc": 3, "bs": 2, "bc": 3, "ac": 0 if not talking else 2}  # une dame âgée : chignon blanc, lunettes quand elle parle
 	var hands := [Vector2(-0.075, -0.70), Vector2(0.075, -0.70)] if not talking else [Vector2(-0.20, -0.30), Vector2(0.21, -0.32)]
 	var who := {"_vp": Vector2(float(k.x), float(k.y) - 0.30), "_scale": 0.85, "_vert": 1, "_nohold": true, "_jug": hands,
 		"_moving": false, "face": 1.0, "cart": false, "items": 0, "state": "", "look": 31, "tenue": tn, "fache_until": 0, "_blink": 31, "_noshadow": true}
