@@ -26,6 +26,8 @@ static func type_name(v) -> String:
 			return "float"
 		TYPE_STRING:
 			return "str"
+		TYPE_ARRAY:
+			return "tuple"
 	return "objet"
 
 
@@ -52,6 +54,8 @@ static func truthy(v) -> bool:
 			return v != 0.0
 		TYPE_STRING:
 			return v != ""
+		TYPE_ARRAY:
+			return not v.is_empty()
 	return true
 
 
@@ -63,7 +67,19 @@ static func py_str(v) -> String:
 			return "True" if v else "False"
 		TYPE_FLOAT:
 			return _float_str(v)
+		TYPE_ARRAY:
+			var parts: Array = []
+			for x in v:
+				parts.append(_repr(x))
+			return "(" + ", ".join(parts) + ("," if v.size() == 1 else "") + ")"
 	return str(v)
+
+
+## Comme repr() en Python : les textes entre apostrophes (dans un tuple affiché, par exemple).
+static func _repr(v) -> String:
+	if typeof(v) == TYPE_STRING:
+		return "'%s'" % v if not String(v).contains("'") else "\"%s\"" % v
+	return py_str(v)
 
 
 static func _float_str(v: float) -> String:
@@ -170,6 +186,11 @@ static func cmp(op: String, a, b):
 			eq = a == b
 		elif typeof(a) == TYPE_NIL and typeof(b) == TYPE_NIL:
 			eq = true
+		elif typeof(a) == TYPE_ARRAY and typeof(b) == TYPE_ARRAY and a.size() == b.size():
+			eq = true
+			for k in a.size():
+				if not cmp("==", a[k], b[k]):
+					eq = false
 		return eq if op == "==" else not eq
 	var x
 	var y

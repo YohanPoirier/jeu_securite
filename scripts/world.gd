@@ -20,21 +20,25 @@ const VM = preload("res://scripts/vm.gd")
 const PyOps = preload("res://scripts/pyops.gd")
 
 const API_ARITY := {
-	"avancer": 0, "tourner": 1, "deplacer": 1, "aller": 2, "attendre": 1,
+	"avancer": 0, "tourner": 1, "deplacer": 1, "attendre": 1,
 	"regarder": 1, "assommer": 0,
-	"nettoyer": 0, "sol": 0,
+	"nettoyer": 0, "sol": 0, "ligne": 0, "colonne": 0,
+	"ordre": 0, "reception_ordre": 0,
 }
 
 const API_DOC := {
 	"avancer": "avancer() : avance d'une case dans la direction où tu regardes (1 tick)",
 	"tourner": "tourner(direction) : te tourne vers nord, sud, est ou ouest (1 tick)",
 	"deplacer": "deplacer(direction) : se déplace d'une case vers nord, sud, est ou ouest (1 tick)",
-	"aller": "aller(i, j) : va à la case de la ligne i et de la colonne j, en ligne droite : d'abord le long de la ligne, puis le long de la colonne (1 tick par case). Gare aux obstacles sur le trajet !",
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
 	"nettoyer": "nettoyer() : frotte la case sous le robot (1 tick). Certaines taches tenaces demandent plusieurs passages : sol() dit s'il en reste.",
 	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
+	"ligne": "ligne() : numéro de la ligne où se trouve le robot (instantané). Les lignes sont numérotées de haut en bas, à partir de 0.",
+	"colonne": "colonne() : numéro de la colonne où se trouve le robot (instantané). Les colonnes sont numérotées de gauche à droite, à partir de 0.",
+	"ordre": "ordre() : True si la vigie a annoncé une tache que tu n'as pas encore reçue, False sinon (instantané)",
+	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache annoncée par la vigie et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
 }
 ## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
 const API_DOC_MAGASIN := {}
@@ -49,6 +53,11 @@ var events: Array = []  # robots tombés en panne (HS) pendant un tick : {id, no
 var message := ""
 var seed_used := 0
 var rng := RandomNumberGenerator.new()
+var vigie := Vector2i(-999, -999)  # case de la chaise haute de la vigie (clé "vigie" du niveau)
+var annonce := {}  # dernière chute annoncée par la vigie : {"case", "tick"} (pour la bulle)
+var orders: Array = []  # taches annoncées par la vigie et pas encore reçues par le robot (les plus anciennes d'abord)
+var stain_born: Dictionary = {}  # tache tombée pendant la journée -> tick de sa chute
+var chutes: Array = []  # chutes à venir dans la zone : [tick, case], triées par tick
 var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
 var cells: Dictionary = {}  # Vector2i -> "couloir" | "sol" | "seuil" | "porte" | "etagere" | "mur" | "fenetre"
 var doors: Dictionary = {}  # portes des salles : case -> {state : fermee | crochetage | ouverte}
@@ -233,6 +242,20 @@ func _init_store() -> void:
 		if not level.get("apercu", false):  # aperçu avant le lancement : le sol a l'air propre
 			for p in picks:
 				_add_stain(p, STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)], tcfg.get("tenacite", 1))
+	# chutes pendant la journée dans une zone : "chutes": {"zone": [[x0, y0], [x1, y1]], "nombre",
+	# "debut", "fin" (ticks), "delai_max" (au-delà, une tache qui traîne fait perdre)}
+	if level.has("vigie"):
+		vigie = Vector2i(int(level.vigie[0]), int(level.vigie[1]))
+	var ch: Dictionary = tcfg.get("chutes", {})
+	if not ch.is_empty():
+		var crng := RandomNumberGenerator.new()  # tirage à part : ne change pas le reste du magasin
+		crng.seed = rng.seed + 7919
+		var z: Array = ch.zone
+		for _k in int(ch.get("nombre", 0)):
+			var t := crng.randi_range(int(ch.get("debut", 5)), int(ch.get("fin", int(level.get("duree", 60)) - 10)))
+			var c := Vector2i(crng.randi_range(int(z[0][0]), int(z[1][0])), crng.randi_range(int(z[0][1]), int(z[1][1])))
+			chutes.append([t, c])
+		chutes.sort_custom(func(a, b): return a[0] < b[0])
 	var ccfg: Dictionary = level.get("clients", {})
 	var n := int(ccfg.get("nombre", 0))
 	# allées du robot (cases « . »), rangée par rangée : un client entre par la porte, parcourt une allée
@@ -710,37 +733,21 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):
 				return PyOps.err("ValueError : deplacer(direction) attend nord, sud, est ou ouest.")
 			var dv: Vector2i = DIRS[args[0]]
-			var dest := Vector2i(rb.pos + dv.x, rb.ry + dv.y)
-			if not walkable(dest.x, dest.y):
+			if not _go_to(rb, Vector2i(rb.pos + dv.x, rb.ry + dv.y)):
 				var hint := (" Vérifie avec regarder(%s) avant de te déplacer." % args[0]) if Array(level.get("api", [])).has("regarder") else " Compte bien les cases sur le plan."
 				return PyOps.err("deplacer(%s) : il y a un obstacle de ce côté, le robot s'est cogné !%s" % [args[0], hint])
-			rb.dir = dv
-			if dv.x != 0:
-				rb.facing = dv.x  # pour le dessin : le robot garde sa dernière orientation gauche/droite
-			rb.pos = dest.x
-			rb.ry = dest.y
 			return {"value": null, "cost": 1}
-		"aller":  # aller(i, j) : ligne i (vers le sud), colonne j (vers l'est), origine en haut à gauche, comme t[i][j]
-			for a in args:
-				if typeof(a) != TYPE_INT:
-					return PyOps.err("TypeError : aller(i, j) attend deux nombres entiers : le numéro de ligne puis le numéro de colonne.")
-			var path: Array = []
-			var cur := Vector2i(rb.pos, rb.ry)
-			var goal := Vector2i(int(args[1]), int(args[0]))
-			while cur.x != goal.x:  # d'abord le long de la ligne (on change de colonne)
-				cur.x += signi(goal.x - cur.x)
-				path.append(cur)
-			while cur.y != goal.y:  # puis le long de la colonne (on change de ligne)
-				cur.y += signi(goal.y - cur.y)
-				path.append(cur)
-			if path.is_empty():
-				return {"value": null, "cost": 0}
-			var first: Vector2i = path.pop_front()
-			if not _go_to(rb, first):
-				return PyOps.err(_bump_msg(args))
-			rb["path"] = path
-			rb["aller_args"] = args
-			return {"value": null, "cost": path.size() + 1}
+		"ligne":
+			return {"value": rb.ry, "cost": 0}
+		"colonne":
+			return {"value": rb.pos, "cost": 0}
+		"ordre":
+			return {"value": not orders.is_empty(), "cost": 0}
+		"reception_ordre":
+			if orders.is_empty():
+				return PyOps.err("reception_ordre() : la vigie n'a annoncé aucune tache en ce moment. Vérifie d'abord avec ordre().")
+			var o: Vector2i = orders.pop_front()
+			return {"value": [o.y, o.x], "cost": 0}
 		"tourner":
 			if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):
 				return PyOps.err("ValueError : tourner(direction) attend nord, sud, est ou ouest.")
@@ -768,6 +775,8 @@ func call_api(name: String, args: Array, rb: Dictionary):
 					stains.erase(here)
 					stain_hp.erase(here)
 					stain_max.erase(here)
+					stain_born.erase(here)
+					orders.erase(here)
 					stains_cleaned += 1
 			return {"value": null, "cost": 1}
 		"sol":
@@ -985,13 +994,10 @@ func _go_to(rb: Dictionary, to: Vector2i) -> bool:
 	return true
 
 
-func _bump_msg(args: Array) -> String:
-	var hint := " Vérifie que le trajet est libre : d'abord le long de la ligne, puis le long de la colonne." 
-	return "aller(%d, %d) : il y a un obstacle sur le trajet, le robot s'est cogné !%s" % [int(args[0]), int(args[1]), hint]
-
-
 func walkable(x: int, ry: int) -> bool:
 	var p := Vector2i(x, ry)
+	if p == vigie:  # la chaise haute de la vigie
+		return false
 	if doors.has(p):
 		return doors[p].state == "ouverte"  # une porte verrouillée bloque le robot comme un mur
 	return WALK.has(cells.get(p, ""))
@@ -1136,6 +1142,23 @@ func _continue_out(it: Dictionary) -> void:
 	_walk(it, it.path.pop_front())
 
 
+## Les chutes prévues pour ce tick tombent (sauf sur une case déjà sale ou sous un robot : la chute
+## est alors perdue) et sont signalées au robot de zone.
+func _tick_chutes() -> void:
+	while not chutes.is_empty() and int(chutes[0][0]) <= tick_n:
+		var c: Vector2i = chutes.pop_front()[1]
+		var free := not stains.has(c)
+		for rb in robots:
+			if Vector2i(rb.pos, rb.ry) == c:
+				free = false
+		if free:
+			_add_stain(c, STAIN_KINDS[rng.randi_range(0, STAIN_KINDS.size() - 1)], 1)
+			stain_born[c] = tick_n
+			if level.get("ordres", false):
+				orders.append(c)
+				annonce = {"case": c, "tick": tick_n}
+
+
 ## Fin de partie dans le magasin. "objectif" : "propre" (tout nettoyer) ou "tenir" (jusqu'à la fin
 ## de la durée sans que le mécontentement atteigne le seuil).
 func _end_store() -> void:
@@ -1143,6 +1166,13 @@ func _end_store() -> void:
 		status = "defaite"
 		message = "Trop de clients mécontents : le patron n'est pas content !"
 		return
+	var dmax := int(level.get("taches", {}).get("chutes", {}).get("delai_max", 0))
+	if dmax > 0:
+		for c in stain_born:
+			if tick_n - int(stain_born[c]) > dmax:
+				status = "defaite"
+				message = "Une tache traîne depuis trop longtemps dans la zone (ligne %d, colonne %d) : Otto n'est pas content !" % [c.y, c.x]
+				return
 	var duree := int(level.get("duree", 0))
 	if level.get("objectif", "propre") == "propre":
 		if stains.is_empty():
@@ -1202,13 +1232,7 @@ func tick() -> void:
 		if rb.hs:
 			continue
 		var vm = rb.vm
-		var path: Array = rb.get("path", [])
 		vm.step()
-		if not path.is_empty():  # aller(i, j) en cours : un pas par tick
-			var nxt: Vector2i = path.pop_front()
-			if not _go_to(rb, nxt):
-				path.clear()
-				vm.error = {"line": vm.last_line, "msg": _bump_msg(rb.aller_args)}
 		if not vm.error.is_empty():
 			# une erreur ne stoppe pas la partie : ce robot-là est simplement hors service
 			rb.hs = true
@@ -1220,6 +1244,7 @@ func tick() -> void:
 				message = "Ton robot est tombé en panne : regarde l'erreur dans les sorties."
 				return
 	if store:
+		_tick_chutes()
 		_tick_clients()
 		_end_store()
 		return

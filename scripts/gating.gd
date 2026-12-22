@@ -9,6 +9,7 @@ const FEATURES := {
 	"variables": {"niveau": 3, "nom": "les variables"},
 	"arithmetique": {"niveau": 3, "nom": "les calculs (+ - * / // % **)"},
 	"boucle_for": {"niveau": 4, "nom": "la boucle for"},
+	"fonctions": {"niveau": 5, "nom": "les fonctions (def, return)"},
 }
 
 var syntaxe: Array = []
@@ -48,6 +49,9 @@ func _stmt(s: Dictionary) -> void:
 		"assign":
 			_need("variables", "L'affectation « %s = ... »" % s.name, s.line)
 			_expr(s.value)
+		"unpack":
+			_need("variables", "L'affectation « %s = ... »" % ", ".join(s.names), s.line)
+			_expr(s.value)
 		"augassign":
 			_need("variables", "L'affectation « %s %s= ... »" % [s.name, s.op], s.line)
 			_need("arithmetique", "Le calcul « %s »" % s.op, s.line)
@@ -68,6 +72,14 @@ func _stmt(s: Dictionary) -> void:
 			for a in s.args:
 				_expr(a)
 			_block(s.body)
+		"def":
+			_need("fonctions", "« def »", s.line)
+			if api.has(s.name) or builtins.has(s.name) or s.name == "range":
+				errs.append({"line": s.line, "msg": "« %s » est déjà une fonction du robot ou de Python : choisis un autre nom." % s.name})
+			_block(s.body)
+		"return":
+			if s.value != null:
+				_expr(s.value)
 		"break", "continue":
 			pass
 		"pass":
@@ -84,6 +96,9 @@ func _expr(e: Dictionary) -> void:
 			pass  # une fonction inconnue n'est signalée qu'à l'exécution de la ligne (NameError), comme en Python
 			for a in e.args:
 				_expr(a)
+		"tuple":
+			for it in e.items:
+				_expr(it)
 		"binop":
 			_need("arithmetique", "Le calcul « %s »" % e.op, e.line)
 			_expr(e.l)

@@ -2,14 +2,15 @@ extends RefCounted
 ## Analyse syntaxique : jetons -> arbre syntaxique NEUTRE (dictionnaires).
 ## L'arbre ne dépend pas de Python : un autre langage pourra produire le même arbre.
 ##
-## Instructions : expr, assign, augassign, if, while, for, break, continue, pass
-## Expressions  : num, str, const, name, call, binop, unop, cmp, boolop
+## Instructions : expr, assign, augassign, if, while, for, break, continue, pass, def, return
+## Instructions (suite) : unpack (a, b = ...)
+## Expressions  : num, str, const, name, call, binop, unop, cmp, boolop, tuple
 
-const UNSUPPORTED := ["def", "return", "import", "from", "class", "lambda", "try", "except",
+const UNSUPPORTED := ["import", "from", "class", "lambda", "try", "except",
 	"finally", "with", "as", "global", "nonlocal", "del", "assert", "raise", "yield", "is",
 	"in", "async", "await"]
 const RESERVED := ["if", "elif", "else", "while", "for", "pass", "break", "continue",
-	"and", "or", "not"]
+	"and", "or", "not", "def", "return"]
 const AUGOPS := ["+=", "-=", "*=", "/=", "//=", "%=", "**="]
 const CMPOPS := ["==", "!=", "<", ">", "<=", ">="]
 
@@ -17,6 +18,7 @@ var toks: Array = []
 var p := 0
 var err: Dictionary = {}
 var loop_depth := 0
+var func_depth := 0
 
 
 func parse(tokens: Array) -> Dictionary:
@@ -24,6 +26,7 @@ func parse(tokens: Array) -> Dictionary:
 	p = 0
 	err = {}
 	loop_depth = 0
+	func_depth = 0
 	var body: Array = []
 	while not _at("EOF") and err.is_empty():
 		var s = _statement()
@@ -107,6 +110,8 @@ func _statement():
 				return _while_stmt()
 			"for":
 				return _for_stmt()
+			"def":
+				return _def_stmt()
 			"elif", "else":
 				_fail("« %s » sans « if » correspondant." % t.v, t.line)
 				return null
@@ -133,21 +138,44 @@ func _simple():
 			"pass":
 				_next()
 				return {"k": "pass", "line": t.line}
+			"return":
+				if func_depth == 0:
+					_fail("« return » en dehors d'une fonction (il ne sert qu'à l'intérieur d'un « def »).", t.line)
+					return null
+				_next()
+				if _at("NEWLINE"):
+					return {"k": "return", "value": null, "line": t.line}
+				var rv = _exprlist()
+				if rv == null:
+					return null
+				return {"k": "return", "value": rv, "line": t.line}
 			"break", "continue":
 				if loop_depth == 0:
 					_fail("« %s » en dehors d'une boucle." % t.v, t.line)
 					return null
 				_next()
 				return {"k": t.v, "line": t.line}
-	var e = _expr()
+	var e = _exprlist()
 	if e == null:
 		return null
 	if _at("OP", "="):
+		if e.k == "tuple":  # a, b = ... : chaque variable reçoit une des valeurs
+			var names: Array = []
+			for it in e.items:
+				if it.k != "name":
+					_fail("À gauche de « = », il faut des noms de variables séparés par des virgules : a, b = ...", t.line)
+					return null
+				names.append(it.id)
+			_next()
+			var vt = _exprlist()
+			if vt == null:
+				return null
+			return {"k": "unpack", "names": names, "value": vt, "line": t.line}
 		if e.k != "name":
 			_fail("On ne peut affecter qu'à une variable : nom = valeur.", t.line)
 			return null
 		_next()
-		var v = _expr()
+		var v = _exprlist()
 		if v == null:
 			return null
 		return {"k": "assign", "name": e.id, "value": v, "line": t.line}
@@ -215,6 +243,47 @@ func _if_stmt():
 	return {"k": "if", "test": test, "body": body, "orelse": orelse, "line": line}
 
 
+func _def_stmt():
+	var line: int = _next().line
+	if func_depth > 0 or loop_depth > 0:
+		_fail("Dans ce jeu, « def » s'écrit tout à gauche, en dehors des boucles et des autres fonctions.", line)
+		return null
+	var n := _peek()
+	if n.t != "NAME" or _is_kw(n.v):
+		_fail("Après « def », il faut le nom de la fonction (par exemple : def aller(i, j):).", n.line)
+		return null
+	_next()
+	if not _expect_op("(", "Il manque « ( » après le nom de la fonction (par exemple : def aller(i, j):)."):
+		return null
+	var params: Array = []
+	if not _at("OP", ")"):
+		while true:
+			var a := _peek()
+			if a.t != "NAME" or _is_kw(a.v):
+				_fail("Entre les parenthèses de « def », il faut des noms de paramètres séparés par des virgules.", a.line)
+				return null
+			if params.has(a.v):
+				_fail("Le paramètre « %s » apparaît deux fois." % a.v, a.line)
+				return null
+			_next()
+			params.append(a.v)
+			if _at("OP", ","):
+				_next()
+				continue
+			break
+	if not _expect_op(")", "Il manque « ) » pour fermer la liste des paramètres."):
+		return null
+	if not _colon():
+		return null
+	func_depth += 1
+	var saved := loop_depth
+	loop_depth = 0
+	var body := _block()
+	loop_depth = saved
+	func_depth -= 1
+	return {"k": "def", "name": n.v, "params": params, "body": body, "line": line}
+
+
 func _while_stmt():
 	var line: int = _next().line
 	var test = _expr()
@@ -271,6 +340,23 @@ func _for_stmt():
 
 func _expr():
 	return _or()
+
+
+## Une expression, ou plusieurs séparées par des virgules : un tuple (a, b sans parenthèses).
+func _exprlist():
+	var first = _expr()
+	if first == null or not _at("OP", ","):
+		return first
+	var items: Array = [first]
+	while _at("OP", ","):
+		_next()
+		if _at("NEWLINE") or _at("OP", "=") or _at("OP", ")"):
+			break
+		var it = _expr()
+		if it == null:
+			return null
+		items.append(it)
+	return {"k": "tuple", "items": items, "line": first.line}
 
 
 func _or():
@@ -428,9 +514,23 @@ func _atom():
 		"OP":
 			if t.v == "(":
 				_next()
+				if _at("OP", ")"):
+					_next()
+					return {"k": "tuple", "items": [], "line": t.line}
 				var e = _expr()
 				if e == null:
 					return null
+				if _at("OP", ","):  # (a, b) : un tuple
+					var items: Array = [e]
+					while _at("OP", ","):
+						_next()
+						if _at("OP", ")"):
+							break
+						var it = _expr()
+						if it == null:
+							return null
+						items.append(it)
+					e = {"k": "tuple", "items": items, "line": t.line}
 				if not _expect_op(")", "Il manque une parenthèse fermante « ) »."):
 					return null
 				return e

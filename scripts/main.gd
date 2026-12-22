@@ -41,7 +41,12 @@ var world = null
 var running := false
 var timer := 0.0
 var editors: Dictionary = {}  # id du robot -> CodeEdit
-var marks: Dictionary = {}  # id du robot -> ligne surlignée
+var marks: Dictionary = {}  # vue (id du robot, ou id#lib / id#prog) -> ligne surlignée
+var views: Dictionary = {}  # vue -> CodeEdit : l'éditeur du joueur et les morceaux en lecture seule
+var boxes: Dictionary = {}  # id du robot -> boîte qui contient ses vues
+var offs: Dictionary = {}  # id du robot -> {"nlib", "ned"} : où commence chaque morceau du programme
+var libs: Dictionary = {}  # id du robot -> fonctions reprises d'un niveau précédent (lecture seule)
+var fixed: Dictionary = {}  # id du robot -> vrai si son programme est repris tel quel d'un autre niveau
 var open_robot := ""
 var tps := 1.0  # ticks par seconde
 var sim_paused := false  # vrai tant que le choix de vitesse est ouvert
@@ -688,7 +693,7 @@ func _refresh_toolbox() -> void:
 	for f in lv.get("api", []):
 		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
-		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ("4, 3" if World.API_ARITY[f] == 2 else "")
+		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ""
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
 	for it in items:
 		var row := HBoxContainer.new()
@@ -874,7 +879,7 @@ func _make_editor() -> CodeEdit:
 	hl.symbol_color = Color(0.8, 0.8, 0.85)
 	hl.function_color = Color(0.45, 0.75, 1.0)
 	hl.member_variable_color = Color(0.9, 0.9, 0.9)
-	for kw in ["while", "if", "elif", "else", "for", "in", "and", "or", "not", "pass", "break", "continue", "True", "False", "None"]:
+	for kw in ["while", "if", "elif", "else", "for", "in", "and", "or", "not", "pass", "break", "continue", "def", "return", "True", "False", "None"]:
 		hl.add_keyword_color(kw, Color(0.95, 0.5, 0.6))
 	hl.add_color_region("#", "", Color(0.5, 0.55, 0.6), true)
 	hl.add_color_region("\"", "\"", Color(0.6, 0.85, 0.5))
@@ -1202,7 +1207,8 @@ func _help_text(tab: String) -> String:
 func _save_editors() -> void:
 	if cur < levels.size():
 		for id in editors:
-			codes[_key(id)] = editors[id].text
+			if not fixed.get(id, false):
+				codes[_key(id)] = editors[id].text
 
 
 func _select_level(idx: int) -> void:
@@ -1217,20 +1223,56 @@ func _select_level(idx: int) -> void:
 	# magasin ouvert aux clients : on lance la journée en ouvrant les portes
 	_update_run_label(false)
 	# un éditeur par robot
-	for id in editors:
-		editors[id].queue_free()
+	for id in boxes:
+		boxes[id].queue_free()
 	editors.clear()
+	boxes.clear()
+	views.clear()
+	offs.clear()
+	libs.clear()
+	fixed.clear()
 	marks.clear()
 	open_robot = ""
 	editor_panel.visible = false
 	view.reset_view()
 	_update_view_insets()
 	for spec in lv.get("robots", [{"id": "robot", "nom": "Robot"}]):
+		var box := VBoxContainer.new()
+		box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		box.visible = false
+		editor_holder.add_child(box)
+		boxes[spec.id] = box
 		var e := _make_editor()
-		e.text = codes.get(_key(spec.id), lv.code_initial)
+		e.visible = true
+		var src_fixed := _code_from(spec.get("fige", ""), spec.get("fige_robot", spec.id))
+		fixed[spec.id] = spec.has("fige")
+		libs[spec.id] = ""
+		if spec.has("importe"):
+			libs[spec.id] = _code_from(spec.importe.niveau, spec.importe.get("robot", spec.id))
+			var lab := _wlabel("Tes fonctions, écrites au niveau « %s » (lecture seule) :" % _level_title(spec.importe.niveau))
+			box.add_child(lab)
+			var lv_lib := _ro_view(libs[spec.id])
+			box.add_child(lv_lib)
+			views[spec.id + "#lib"] = lv_lib
+		if fixed[spec.id]:
+			box.add_child(_wlabel("Ton programme du niveau « %s », repris tel quel (lecture seule) :" % _level_title(spec.fige)))
+			e.text = src_fixed
+			e.editable = false
+		else:
+			e.text = codes.get(_key(spec.id), spec.get("code_initial", lv.code_initial))
+		if spec.get("zone", "") == "fonctions":
+			box.add_child(_label("Tes fonctions :"))
+		elif spec.has("importe"):
+			box.add_child(_label("Ton programme :"))
 		e.text_changed.connect(_update_memory)
-		editor_holder.add_child(e)
+		box.add_child(e)
 		editors[spec.id] = e
+		views[spec.id] = e
+		if spec.has("programme"):
+			box.add_child(_wlabel("Programme principal, installé par Otto (lecture seule) :"))
+			var pv := _ro_view(spec.programme)
+			box.add_child(pv)
+			views[spec.id + "#prog"] = pv
 	console.clear()
 	_reset_out_count()
 	out_panel.visible = false
@@ -1250,6 +1292,66 @@ func _select_level(idx: int) -> void:
 
 
 # ---------- éditeurs ----------
+
+func _wlabel(t: String) -> Label:
+	var l := _label(t)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 100
+	return l
+
+
+## Programme d'un robot dans un autre niveau : celui que le joueur y a écrit, sinon la solution.
+func _code_from(level_id: String, robot_id: String) -> String:
+	if level_id == "":
+		return ""
+	if codes.has("%s/%s" % [level_id, robot_id]):
+		return codes["%s/%s" % [level_id, robot_id]]
+	for l in levels:
+		if l.id == level_id:
+			return l.get("solutions", {}).get(robot_id, "")
+	return ""
+
+
+func _level_title(level_id: String) -> String:
+	for l in levels:
+		if l.id == level_id:
+			return l.get("titre", level_id)
+	return level_id
+
+
+## Morceau de programme en lecture seule (aussi haut que son texte, sans barre de défilement).
+func _ro_view(text: String) -> CodeEdit:
+	var v := _make_editor()
+	v.visible = true
+	v.text = text.strip_edges(false, true)
+	v.editable = false
+	v.highlight_current_line = false
+	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	v.scroll_fit_content_height = true
+	v.add_theme_color_override("background_color", Color(0.10, 0.11, 0.14))
+	v.add_theme_color_override("font_readonly_color", Color(0.78, 0.80, 0.86))
+	return v
+
+
+## D'où vient la ligne n du programme assemblé : [vue, ligne dans cette vue].
+func _locate(id: String, line: int) -> Array:
+	if not offs.has(id):
+		return [id, line]
+	var o: Dictionary = offs[id]
+	if line <= int(o.nlib):
+		return [id + "#lib", line]
+	if line <= int(o.nlib) + int(o.ned):
+		return [id, line - int(o.nlib)]
+	return [id + "#prog", line - int(o.nlib) - int(o.ned)]
+
+
+func _where(id: String, line: int) -> String:
+	var lc := _locate(id, line)
+	if String(lc[0]).ends_with("#prog"):
+		return "programme d'Otto, ligne %d" % lc[1]
+	if String(lc[0]).ends_with("#lib"):
+		return "tes fonctions reprises, ligne %d" % lc[1]
+	return "ligne %d" % lc[1]
 
 func _robot_name(id: String) -> String:
 	for spec in levels[cur].get("robots", []):
@@ -1295,9 +1397,9 @@ func _open_editor(id: String) -> void:
 	_close_modal()
 	open_robot = id
 	cam_paused = false  # la vue se remet à suivre le robot dès qu'on (ré)ouvre un éditeur
-	for k in editors:
-		editors[k].visible = (k == id)
-		editors[k].editable = not running
+	for k in boxes:
+		boxes[k].visible = (k == id)
+		editors[k].editable = not running and not fixed.get(k, false)
 	editor_title.text = "Programme — %s" % _robot_name(id)
 	_refresh_toolbox()
 	_update_memory()
@@ -1332,8 +1434,12 @@ func _on_reset_code() -> void:
 
 
 func _do_reset_code() -> void:
-	if open_robot != "" and editors.has(open_robot):
-		editors[open_robot].text = levels[cur].code_initial
+	if open_robot != "" and editors.has(open_robot) and not fixed.get(open_robot, false):
+		var spec0 := {}
+		for sp in levels[cur].get("robots", []):
+			if sp.id == open_robot:
+				spec0 = sp
+		editors[open_robot].text = spec0.get("code_initial", levels[cur].code_initial)
 	_close_modal()
 	_update_memory()
 
@@ -1351,12 +1457,17 @@ func _on_run() -> void:
 	var compiled := {}
 	var mem_limit := int(lv.get("memoire", 0))
 	for id in editors:
-		var res := Interp.compile(editors[id].text, lv.get("syntaxe", []), lv.get("api", []), lv.get("builtins", []))
+		var spec := {}
+		for sp in lv.get("robots", []):
+			if sp.id == id:
+				spec = sp
+		var res := Interp.compile_robot(lv, spec, editors[id].text, libs.get(id, ""))
+		offs[id] = {"nlib": int(res.get("nlib", 0)), "ned": int(res.get("ned", 0))}
 		if mem_limit > 0 and Interp.chars_used(editors[id].text) > mem_limit:
-			res = {"ok": false, "line": 1, "msg": "Mémoire pleine : le programme fait %d caractères, le robot n'en retient que %d. Raccourcis-le (une boucle peut aider)." % [Interp.chars_used(editors[id].text), mem_limit]}
+			res = {"ok": false, "line": int(offs[id].nlib) + 1, "msg": "Mémoire pleine : le programme fait %d caractères, le robot n'en retient que %d. Raccourcis-le (une boucle peut aider)." % [Interp.chars_used(editors[id].text), mem_limit]}
 		if not res.ok:
 			# le jeu ne s'arrête pas : ce robot est simplement hors service (HS)
-			_log("[color=tomato]%s — ligne %d : %s[/color]" % [_robot_name(id), res.line, _esc(res.msg)])
+			_log("[color=tomato]%s — %s : %s[/color]" % [_robot_name(id), _where(id, res.line), _esc(res.msg)])
 			_mark_line(id, res.line, ERROR_LINE)
 			compiled[id] = null
 		else:
@@ -1395,7 +1506,7 @@ func _set_running(r: bool) -> void:
 	running = r
 	attack_btn.disabled = r
 	for id in editors:
-		editors[id].editable = not r
+		editors[id].editable = not r and not fixed.get(id, false)
 
 
 func _on_stop() -> void:
@@ -1443,7 +1554,7 @@ func _esc(t: String) -> String:
 
 func _drain_prints() -> void:
 	for e in world.events:
-		_log("[color=tomato]%s — ligne %d : %s[/color]" % [e.nom, e.line, _esc(str(e.msg))])
+		_log("[color=tomato]%s — %s : %s[/color]" % [e.nom, _where(e.id, e.line), _esc(str(e.msg))])
 		_mark_line(e.id, e.line, ERROR_LINE)
 	world.events.clear()
 	for rb in world.robots:
@@ -1490,14 +1601,24 @@ func _log(bb: String) -> void:
 
 func _clear_marks() -> void:
 	for id in marks:
-		var e: CodeEdit = editors.get(id)
+		var e: CodeEdit = views.get(id)
 		if e != null and marks[id] >= 0 and marks[id] < e.get_line_count():
 			e.set_line_background_color(marks[id], Color(0, 0, 0, 0))
 	marks.clear()
 
 
-func _mark_line(id: String, line_1based: int, color := Color(0.3, 0.5, 0.9, 0.25)) -> void:
-	var e: CodeEdit = editors.get(id)
+func _mark_line(rid: String, line_glob: int, color := Color(0.3, 0.5, 0.9, 0.25)) -> void:
+	var lc := _locate(rid, line_glob)
+	var id: String = lc[0]
+	var line_1based: int = lc[1]
+	# une seule ligne surlignée par robot, quel que soit le morceau où elle se trouve
+	for k in [rid, rid + "#lib", rid + "#prog"]:
+		if k != id and marks.has(k):
+			var ek: CodeEdit = views.get(k)
+			if ek != null and marks[k] >= 0 and marks[k] < ek.get_line_count():
+				ek.set_line_background_color(marks[k], Color(0, 0, 0, 0))
+			marks.erase(k)
+	var e: CodeEdit = views.get(id)
 	if e == null:
 		return
 	if marks.has(id) and marks[id] >= 0 and marks[id] < e.get_line_count():

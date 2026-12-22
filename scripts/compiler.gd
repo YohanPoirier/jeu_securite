@@ -3,7 +3,7 @@ extends RefCounted
 ## Une liste plate permet à chaque robot de s'arrêter après n'importe quelle instruction
 ## (nécessaire pour exécuter plusieurs robots « en parallèle », tick par tick).
 
-enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE }
+enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE, DEF, RET, MKTUPLE, UNPACK }
 
 var code: Array = []
 var loops: Array = []
@@ -36,6 +36,11 @@ func _stmt(s: Dictionary) -> void:
 		"assign":
 			_expr(s.value)
 			_emit(STORE, s.name, null, s.line)
+		"unpack":
+			_expr(s.value)
+			_emit(UNPACK, s.names.size(), null, s.line)
+			for nm in s.names:
+				_emit(STORE, nm, null, s.line)
 		"augassign":
 			_emit(LOAD, s.name, null, s.line)
 			_expr(s.value)
@@ -81,6 +86,24 @@ func _stmt(s: Dictionary) -> void:
 			code[fr][2] = code.size()
 			for b2 in ctx2.breaks:
 				code[b2][1] = brk
+		"def":
+			# la fonction est enregistrée quand l'exécution passe sur « def » (comme en Python) ;
+			# son corps est sauté et ne s'exécute qu'à l'appel
+			var jover := _emit(JMP, -1, null, s.line)
+			var saved := loops
+			loops = []
+			_block(s.body)
+			loops = saved
+			_emit(PUSH, null, null, s.line)
+			_emit(RET, null, null, s.line)
+			code[jover][1] = code.size()
+			_emit(DEF, s.name, {"pc": jover + 1, "params": s.params}, s.line)
+		"return":
+			if s.value == null:
+				_emit(PUSH, null, null, s.line)
+			else:
+				_expr(s.value)
+			_emit(RET, null, null, s.line)
 		"break":
 			loops[-1].breaks.append(_emit(JMP, -1, null, s.line))
 		"continue":
@@ -93,6 +116,10 @@ func _expr(e: Dictionary) -> void:
 			_emit(PUSH, e.v, null, e.line)
 		"name":
 			_emit(LOAD, e.id, null, e.line)
+		"tuple":
+			for it in e.items:
+				_expr(it)
+			_emit(MKTUPLE, e.items.size(), null, e.line)
 		"call":
 			for a in e.args:
 				_expr(a)

@@ -1,0 +1,118 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "plan": [
+  "################",
+  "#GGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,..........,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#O##############"
+ ],
+ "clients": {
+  "nombre": 10,
+  "apparition": [
+   4,
+   12
+  ],
+  "ecart": 24,
+  "periode": 3,
+  "renverse": 0.7,
+  "pause": 0.15,
+  "sens_unique": true
+ },
+ "duree": 380,
+ "objectif": "tenir",
+ "mecontentement_max": 6,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "builtins": [
+  "range"
+ ],
+ "id": "ordres",
+ "titre": "La vigie",
+ "enonce": "Le magasin a tellement de succès que les clients qui attendent aux caisses renversent des choses dans la zone vide à droite des caisses.\n\nOtto a embauché une vigie : perchée sur sa chaise haute, elle surveille la zone avec ses jumelles et annonce la ligne et la colonne de chaque tache. Le programme de Zoé les reçoit d'un coup : i, j = reception_ordre() range la ligne dans i et la colonne dans j. Il a aussi installé un deuxième robot, Zoé, avec son programme principal. Robo, lui, continue sa patrouille dans l'allée avec le programme que tu lui as écrit au tuto 8.\n\nLe programme de Zoé appelle aller(i, j), qui doit l'emmener sur la case de la ligne i et de la colonne j. Mais Zoé ne sait pas encore faire ça : écris la fonction aller. Ses capteurs ligne() et colonne() lui disent où elle se trouve (les numéros sont écrits sur les bords du plan).\n\nUne tache ne doit pas traîner plus de 30 ticks.",
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    3,
+    4
+   ],
+   "orientation": "est",
+   "fige": "tuto_8"
+  },
+  {
+   "id": "zoe",
+   "nom": "Zoé",
+   "depart": [
+    12,
+    7
+   ],
+   "orientation": "est",
+   "zone": "fonctions",
+   "fonctions_requises": [
+    "aller"
+   ],
+   "programme": "while True:\n    if ordre():\n        i, j = reception_ordre()\n        aller(i, j)\n        nettoyer()\n    else:\n        attendre(1)\n",
+   "code_initial": "def aller(i, j):\n    pass\n"
+  }
+ ],
+ "api": [
+  "deplacer",
+  "nettoyer",
+  "sol",
+  "regarder",
+  "attendre",
+  "ligne",
+  "colonne",
+  "ordre",
+  "reception_ordre"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "fonctions"
+ ],
+ "vigie": [
+  14,
+  6
+ ],
+ "ordres": true,
+ "taches": {
+  "chutes": {
+   "zone": [
+    [
+     12,
+     7
+    ],
+    [
+     14,
+     10
+    ]
+   ],
+   "nombre": 14,
+   "debut": 15,
+   "fin": 340,
+   "delai_max": 30
+  }
+ },
+ "code_initial": "",
+ "solutions": {
+  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
+  "zoe": "def aller(i, j):\n    while colonne() < j:\n        deplacer(est)\n    while colonne() > j:\n        deplacer(ouest)\n    while ligne() < i:\n        deplacer(sud)\n    while ligne() > i:\n        deplacer(nord)\n"
+ }
+}

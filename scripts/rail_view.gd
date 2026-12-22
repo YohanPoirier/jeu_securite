@@ -16,7 +16,7 @@ signal view_moved  # le joueur a déplacé la vue lui-même : la caméra automat
 var world = null
 var alpha := 1.0  # avancement dans le tick courant, de 0 à 1
 var hover := -1  # indice du robot survolé
-var hover_cell := Vector2i(-999, -999)  # case survolée (niveaux avec aller(i, j) : on affiche ses coordonnées)
+var hover_cell := Vector2i(-999, -999)  # case survolée (niveaux avec ligne() et colonne() : on affiche ses coordonnées)
 var inset_top := 0.0  # hauteur de la barre du haut (l'entrepôt se centre entre les deux barres)
 var inset_bottom := 0.0
 var inset_left := 0.0  # largeur masquée à gauche (éditeur) : la scène se centre dans l'espace restant
@@ -598,10 +598,10 @@ func _draw_robots_fg() -> void:
 
 
 ## Noms, « clic : programmer » et bulle de pensée : par-dessus la nuit, pour rester lisibles.
-## Les niveaux où le robot a aller(i, j) affichent les numéros de lignes (à gauche) et de colonnes (en haut),
+## Les niveaux où le robot a les capteurs ligne() et colonne() affichent les numéros de lignes (à gauche) et de colonnes (en haut),
 ## comme les indices de t[i][j] : origine en haut à gauche, les murs comptent.
 func _coords_on() -> bool:
-	return world != null and world.store and Array(world.level.get("api", [])).has("aller")
+	return world != null and world.store and Array(world.level.get("api", [])).has("ligne")
 
 
 func _draw_coords(lay: Dictionary, font: Font) -> void:
@@ -1950,6 +1950,66 @@ func _draw_store(lay: Dictionary) -> void:
 				_draw_cashier(lay, rc, cs)
 		_draw_checkout(rc, p)
 	_draw_checkout_flow(lay)
+	_draw_vigie(lay)
+
+
+## La vigie : une dame sur une chaise haute (comme au bord d'une piscine), jumelles aux yeux. Quand
+## elle vient de repérer une chute, elle baisse ses jumelles et annonce la case dans une bulle.
+func _draw_vigie(lay: Dictionary) -> void:
+	var k: Vector2i = world.vigie
+	if k.x < -100:
+		return
+	var cell: float = lay.cell
+	var rc := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)
+	var wood := Color("#f2f2ee")
+	var wood_d := Color("#b9bcc4")
+	var seat_y := rc.position.y + cell * 0.30
+	# ombre, pieds écartés, barreaux, siège et dossier
+	draw_set_transform(Vector2(rc.get_center().x, rc.end.y - cell * 0.08), 0.0, Vector2(1.0, 0.32))
+	draw_circle(Vector2.ZERO, cell * 0.36, Color(0, 0, 0, 0.16))
+	draw_set_transform(Vector2.ZERO)
+	for sx in [-1.0, 1.0]:
+		draw_line(Vector2(rc.get_center().x + sx * cell * 0.20, seat_y), Vector2(rc.get_center().x + sx * cell * 0.33, rc.end.y - cell * 0.08), wood_d, cell * 0.06)
+	for f in [0.45, 0.70]:
+		var yy := lerpf(seat_y, rc.end.y - cell * 0.08, f)
+		var hw := lerpf(0.20, 0.33, f) * cell
+		draw_line(Vector2(rc.get_center().x - hw, yy), Vector2(rc.get_center().x + hw, yy), wood_d, cell * 0.04)
+	var t := float(world.tick_n) + alpha
+	var ann: Dictionary = world.annonce
+	var talking: bool = not ann.is_empty() and t - float(ann.tick) < 9.0
+	var tn := {"hs": 5, "hc": 4, "sk": 2, "ts": 1, "tc": 0, "bs": 0, "bc": 3, "ac": 0}
+	var hands := [Vector2(-0.075, -0.70), Vector2(0.075, -0.70)] if not talking else [Vector2(-0.20, -0.30), Vector2(0.21, -0.32)]
+	var who := {"_vp": Vector2(float(k.x), float(k.y) - 0.30), "_scale": 0.85, "_vert": 1, "_nohold": true, "_jug": hands,
+		"_moving": false, "face": 1.0, "cart": false, "items": 0, "state": "", "look": 31, "tenue": tn, "fache_until": 0, "_blink": 31, "_noshadow": true}
+	draw_rect(Rect2(rc.get_center().x - cell * 0.24, seat_y - cell * 0.05, cell * 0.48, cell * 0.08), wood)
+	draw_rect(Rect2(rc.get_center().x - cell * 0.24, seat_y - cell * 0.05, cell * 0.48, cell * 0.08), wood_d, false, 1.0)
+	_draw_client(lay, who)
+	var u := cell * 0.85
+	var feet := Vector2(rc.get_center().x, rc.get_center().y - cell * 0.30 + u * 0.36)
+	var jcol := Color("#2b2f38")
+	if talking:  # jumelles posées sur les genoux, bulle avec la case
+		draw_rect(Rect2(feet + Vector2(-0.09, -0.36) * u, Vector2(0.18, 0.07) * u), jcol)
+		var label := "Ligne %d, colonne %d !" % [ann.case.y, ann.case.x]
+		var font := ThemeDB.fallback_font
+		var fs := 13
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var bp := Vector2(rc.get_center().x - tw - 18, rc.position.y - cell * 0.95)
+		var br := Rect2(bp, Vector2(tw + 14, 22))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.96)
+		sb.set_corner_radius_all(8)
+		sb.border_color = Color(0.2, 0.22, 0.28)
+		sb.set_border_width_all(1)
+		draw_style_box(sb, br)
+		draw_colored_polygon(PackedVector2Array([br.end - Vector2(14, 0), br.end - Vector2(4, 0), feet + Vector2(-0.06, -0.80) * u]), Color(1, 1, 1, 0.96))
+		draw_string(font, bp + Vector2(7, 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.12, 0.13, 0.17))
+	else:  # jumelles aux yeux, qui balaient lentement la zone
+		var sway := sin(t * 0.35) * 0.015
+		for sx in [-1.0, 1.0]:
+			var ctr := feet + Vector2(sx * 0.045 + sway, -0.75) * u
+			draw_rect(Rect2(ctr - Vector2(0.035, 0.03) * u, Vector2(0.07, 0.075) * u), jcol)
+			draw_circle(ctr + Vector2(0, 0.045) * u, 0.034 * u, Color("#5d7aa8"))
+		draw_rect(Rect2(feet + Vector2(-0.012 + sway, -0.77) * u, Vector2(0.024, 0.03) * u), jcol)
 
 
 ## Zone délimitée au sol par un ruban adhésif jaune et noir (niveaux avec "zone": [[x0, y0], [x1, y1]]).

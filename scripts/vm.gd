@@ -13,7 +13,11 @@ const PyOps = preload("res://scripts/pyops.gd")
 var code: Array
 var pc := 0
 var stack: Array = []
-var vars: Dictionary = {}
+var vars: Dictionary = {}  # variables de l'endroit où l'on est (globales, ou locales dans une fonction)
+var globals_: Dictionary = {}
+var funcs: Dictionary = {}  # fonctions écrites par le joueur : nom -> {"pc", "params"}
+var frames: Array = []  # appels de fonctions en cours : {"pc" de retour, "vars" de l'appelant, "sp"}
+const MAX_DEPTH := 60
 var wait := 0
 var done := false
 var error: Dictionary = {}
@@ -31,6 +35,7 @@ func _init(p_code: Array, p_host, p_builtins: Array) -> void:
 	code = p_code
 	host = p_host
 	builtins = p_builtins
+	globals_ = vars
 
 
 func _fail(msg: String) -> void:
@@ -57,10 +62,13 @@ func step() -> void:
 		if op == Comp.PUSH:
 			stack.push_back(ins[1])
 		elif op == Comp.LOAD:
-			if not vars.has(ins[1]):
+			if vars.has(ins[1]):
+				stack.push_back(vars[ins[1]])
+			elif not frames.is_empty() and globals_.has(ins[1]):  # dans une fonction : lecture d'une variable globale
+				stack.push_back(globals_[ins[1]])
+			else:
 				_fail("NameError : la variable « %s » n'est pas définie (elle doit avoir reçu une valeur avant d'être utilisée)." % ins[1])
 				return
-			stack.push_back(vars[ins[1]])
 		elif op == Comp.STORE:
 			vars[ins[1]] = stack.pop_back()
 		elif op == Comp.BINOP:
@@ -127,10 +135,49 @@ func step() -> void:
 			else:
 				vars[ins[1]] = it2.cur
 				it2.cur += it2.step
+		elif op == Comp.MKTUPLE:
+			var tup: Array = []
+			for i in ins[1]:
+				tup.push_front(stack.pop_back())
+			stack.push_back(tup)
+		elif op == Comp.UNPACK:
+			var tv = stack.pop_back()
+			if typeof(tv) != TYPE_ARRAY:
+				_fail("TypeError : impossible de répartir un %s dans %d variables (il faut un tuple, par exemple (i, j))." % [PyOps.type_name(tv), ins[1]])
+				return
+			if tv.size() != ins[1]:
+				_fail("ValueError : %d valeur(s) à répartir dans %d variable(s)." % [tv.size(), ins[1]])
+				return
+			for i in range(tv.size() - 1, -1, -1):
+				stack.push_back(tv[i])
+		elif op == Comp.DEF:
+			funcs[ins[1]] = ins[2]
+		elif op == Comp.RET:
+			var rv = stack.pop_back()
+			var fr: Dictionary = frames.pop_back()
+			stack.resize(fr.sp)  # un « return » dans une boucle for laisse son itérateur sur la pile
+			vars = fr.vars
+			pc = fr.pc
+			stack.push_back(rv)
 		elif op == Comp.CALL:
 			var args2: Array = []
 			for i in ins[2]:
 				args2.push_front(stack.pop_back())
+			if funcs.has(ins[1]):
+				var f: Dictionary = funcs[ins[1]]
+				if args2.size() != f.params.size():
+					_fail("TypeError : %s(...) attend %d argument(s), mais en a reçu %d." % [ins[1], f.params.size(), args2.size()])
+					return
+				if frames.size() >= MAX_DEPTH:
+					_fail("RecursionError : trop d'appels de fonctions imbriqués (une fonction qui s'appelle elle-même sans fin ?).")
+					return
+				frames.push_back({"pc": pc, "vars": vars, "sp": stack.size()})
+				var loc := {}
+				for k in f.params.size():
+					loc[f.params[k]] = args2[k]
+				vars = loc
+				pc = f.pc
+				continue
 			var res = _call(ins[1], args2)
 			if res == null:
 				return

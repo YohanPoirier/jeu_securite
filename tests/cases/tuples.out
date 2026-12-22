@@ -1,0 +1,13 @@
+3 2
+4 9
+(3, 2)
+(1, 'a', True, None)
+(3,) ()
+2 1
+True True False
+9 (4, 5)
+non vide
+vide
+7 13
+8 12
+9 11
