@@ -3,8 +3,8 @@ extends RefCounted
 ## L'arbre ne dépend pas de Python : un autre langage pourra produire le même arbre.
 ##
 ## Instructions : expr, assign, augassign, if, while, for, break, continue, pass, def, return
-## Instructions (suite) : unpack (a, b = ...)
-## Expressions  : num, str, const, name, call, binop, unop, cmp, boolop, tuple
+## Instructions (suite) : unpack (a, b = ...), setitem (t[k] = ...), augitem (t[k] += ...), foreach (for x in t)
+## Expressions  : num, str, const, name, call, binop, unop, cmp, boolop, tuple, list, index, method
 
 const UNSUPPORTED := ["import", "from", "class", "lambda", "try", "except",
 	"finally", "with", "as", "global", "nonlocal", "del", "assert", "raise", "yield", "is",
@@ -171,6 +171,12 @@ func _simple():
 			if vt == null:
 				return null
 			return {"k": "unpack", "names": names, "value": vt, "line": t.line}
+		if e.k == "index":
+			_next()
+			var vi = _exprlist()
+			if vi == null:
+				return null
+			return {"k": "setitem", "obj": e.obj, "idx": e.idx, "value": vi, "line": t.line}
 		if e.k != "name":
 			_fail("On ne peut affecter qu'à une variable : nom = valeur.", t.line)
 			return null
@@ -180,6 +186,13 @@ func _simple():
 			return null
 		return {"k": "assign", "name": e.id, "value": v, "line": t.line}
 	var tk := _peek()
+	if tk.t == "OP" and AUGOPS.has(tk.v) and e.k == "index":
+		_next()
+		var va = _expr()
+		if va == null:
+			return null
+		return {"k": "augitem", "obj": e.obj, "idx": e.idx, "op": String(tk.v).substr(0, String(tk.v).length() - 1),
+			"value": va, "line": t.line}
 	if tk.t == "OP" and AUGOPS.has(tk.v):
 		if e.k != "name":
 			_fail("On ne peut modifier qu'une variable (par exemple : x += 1).", t.line)
@@ -295,20 +308,47 @@ func _while_stmt():
 	return {"k": "while", "test": test, "body": body, "line": line}
 
 
+var for_comma := false
+
+
+## « for n, in ... » (un seul nom suivi d'une virgule) : c'est aussi un découpage.
+func _peek_tuple_target(names: Array) -> bool:
+	return for_comma and names.size() == 1
+
+
 func _for_stmt():
 	var line: int = _next().line
+	for_comma = false
 	var v := _peek()
 	if v.t != "NAME" or _is_kw(v.v):
 		_fail("Après « for », il faut un nom de variable (par exemple : for i in range(5):).", v.line)
 		return null
 	_next()
+	var names: Array = [v.v]  # for a, b in t : chaque élément est réparti dans a et b
+	while _at("OP", ","):
+		_next()
+		for_comma = true
+		var vn := _peek()
+		if vn.t != "NAME" or _is_kw(vn.v):
+			break
+		_next()
+		names.append(vn.v)
 	if not _at("NAME", "in"):
 		_fail("Il manque « in » après la variable du « for ».", _peek().line)
 		return null
 	_next()
-	if not _at("NAME", "range"):
-		_fail("Pour l'instant, « for » fonctionne uniquement avec range(...), par exemple : for i in range(5):", _peek().line)
-		return null
+	if names.size() > 1 or _peek_tuple_target(names) or not (_at("NAME", "range") and toks[p + 1].t == "OP" and toks[p + 1].v == "("):
+		# for x in t : on parcourt les éléments d'une liste (ou d'un tuple)
+		var it = _expr()
+		if it == null or not _colon():
+			return null
+		loop_depth += 1
+		var fb := _block()
+		loop_depth -= 1
+		var fe := {"k": "foreach", "var": v.v, "iter": it, "body": fb, "line": line}
+		if names.size() > 1 or for_comma:
+			fe["names"] = names
+		return fe
 	_next()
 	if not _expect_op("(", "Il manque « ( » après range."):
 		return null
@@ -458,7 +498,7 @@ func _unary():
 
 
 func _power():
-	var base = _atom()
+	var base = _postfix()
 	if base == null:
 		return null
 	if _at("OP", "**"):
@@ -468,6 +508,46 @@ func _power():
 			return null
 		return {"k": "binop", "op": "**", "l": base, "r": e, "line": op.line}
 	return base
+
+
+## Après une valeur : t[k] (un élément) ou t.methode(...) (par exemple t.append(x)), éventuellement enchaînés.
+func _postfix():
+	var e = _atom()
+	while e != null:
+		if _at("OP", "["):
+			var ln: int = _next().line
+			var ix = _expr()
+			if ix == null:
+				return null
+			if not _expect_op("]", "Il manque « ] » pour fermer le crochet."):
+				return null
+			e = {"k": "index", "obj": e, "idx": ix, "line": ln}
+		elif _at("OP", "."):
+			var ld: int = _next().line
+			var m := _peek()
+			if m.t != "NAME" or _is_kw(m.v):
+				_fail("Après le point, il faut le nom d'une méthode (par exemple : t.append(x)).", ld)
+				return null
+			_next()
+			if not _expect_op("(", "Il manque « ( » après %s (par exemple : t.%s(x))." % [m.v, m.v]):
+				return null
+			var margs: Array = []
+			if not _at("OP", ")"):
+				while true:
+					var a = _expr()
+					if a == null:
+						return null
+					margs.append(a)
+					if _at("OP", ","):
+						_next()
+						continue
+					break
+			if not _expect_op(")", "Il manque « ) » pour fermer l'appel de %s." % m.v):
+				return null
+			e = {"k": "method", "obj": e, "name": m.v, "args": margs, "line": ld}
+		else:
+			break
+	return e
 
 
 func _atom():
@@ -512,6 +592,21 @@ func _atom():
 				return {"k": "str", "v": t.v, "line": t.line}  # les points cardinaux sont des constantes
 			return {"k": "name", "id": t.v, "line": t.line}
 		"OP":
+			if t.v == "[":  # une liste : [], [a, b, c]
+				_next()
+				var litems: Array = []
+				while not _at("OP", "]"):
+					var li = _expr()
+					if li == null:
+						return null
+					litems.append(li)
+					if _at("OP", ","):
+						_next()
+						continue
+					break
+				if not _expect_op("]", "Il manque « ] » pour fermer la liste."):
+					return null
+				return {"k": "list", "items": litems, "line": t.line}
 			if t.v == "(":
 				_next()
 				if _at("OP", ")"):

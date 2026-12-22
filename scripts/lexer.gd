@@ -5,7 +5,7 @@ extends RefCounted
 
 const OPS3 := ["//=", "**="]
 const OPS2 := ["**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%="]
-const OPS1 := "+-*/%<>=(),:"
+const OPS1 := "+-*/%<>=(),:[]."
 
 
 static func _tok(t: String, v, line: int) -> Dictionary:
@@ -134,15 +134,15 @@ static func tokenize(src: String) -> Dictionary:
 				i += 2
 				continue
 			if OPS1.contains(c):
-				if c == "(":
+				if c == "(" or c == "[":
 					depth += 1
 					open_lines.append(ln)
-				elif c == ")":
+				elif c == ")" or c == "]":
 					depth -= 1
 					if depth >= 0:
 						open_lines.pop_back()
 					if depth < 0:
-						return _err(ln, "Parenthèse fermante « ) » sans parenthèse ouvrante.")
+						return _err(ln, "%s fermant « %s » sans ouverture correspondante." % ["Parenthèse" if c == ")" else "Crochet", c])
 				tokens.append(_tok("OP", c, ln))
 				i += 1
 				continue
@@ -150,7 +150,7 @@ static func tokenize(src: String) -> Dictionary:
 		if depth == 0:
 			tokens.append(_tok("NEWLINE", null, ln))
 	if depth > 0:
-		return _err(open_lines[-1], "Il manque une parenthèse fermante « ) » (celle ouverte ici).")
+		return _err(open_lines[-1], "Il manque une parenthèse « ) » ou un crochet « ] » fermant (celui ouvert ici).")
 	while indents.size() > 1:
 		indents.pop_back()
 		tokens.append(_tok("DEDENT", null, ln))

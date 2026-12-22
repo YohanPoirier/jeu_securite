@@ -3,7 +3,7 @@ extends RefCounted
 ## Une liste plate permet à chaque robot de s'arrêter après n'importe quelle instruction
 ## (nécessaire pour exécuter plusieurs robots « en parallèle », tick par tick).
 
-enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE, DEF, RET, MKTUPLE, UNPACK }
+enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE, DEF, RET, MKTUPLE, UNPACK, MKLIST, GETITEM, SETITEM, CALLM, DUP2, MKITER, FORITER }
 
 var code: Array = []
 var loops: Array = []
@@ -41,6 +41,38 @@ func _stmt(s: Dictionary) -> void:
 			_emit(UNPACK, s.names.size(), null, s.line)
 			for nm in s.names:
 				_emit(STORE, nm, null, s.line)
+		"setitem":
+			_expr(s.obj)
+			_expr(s.idx)
+			_expr(s.value)
+			_emit(SETITEM, null, null, s.line)
+		"augitem":
+			_expr(s.obj)
+			_expr(s.idx)
+			_emit(DUP2, null, null, s.line)
+			_emit(GETITEM, null, null, s.line)
+			_expr(s.value)
+			_emit(BINOP, s.op, null, s.line)
+			_emit(SETITEM, null, null, s.line)
+		"foreach":
+			_expr(s.iter)
+			_emit(MKITER, null, null, s.line)
+			var st := code.size()
+			var fi := _emit(FORITER, null if s.has("names") else s.var, -1, s.line)
+			if s.has("names"):
+				_emit(UNPACK, s.names.size(), null, s.line)
+				for nm in s.names:
+					_emit(STORE, nm, null, s.line)
+			var cx := {"cont": st, "breaks": []}
+			loops.append(cx)
+			_block(s.body)
+			loops.pop_back()
+			_emit(JMP, st, null, s.line)
+			var bk := code.size()
+			_emit(POP, null, null, s.line)  # un « break » retire l'itérateur de la pile
+			code[fi][2] = code.size()
+			for b3 in cx.breaks:
+				code[b3][1] = bk
 		"augassign":
 			_emit(LOAD, s.name, null, s.line)
 			_expr(s.value)
@@ -120,6 +152,19 @@ func _expr(e: Dictionary) -> void:
 			for it in e.items:
 				_expr(it)
 			_emit(MKTUPLE, e.items.size(), null, e.line)
+		"list":
+			for it in e.items:
+				_expr(it)
+			_emit(MKLIST, e.items.size(), null, e.line)
+		"index":
+			_expr(e.obj)
+			_expr(e.idx)
+			_emit(GETITEM, null, null, e.line)
+		"method":
+			_expr(e.obj)
+			for a in e.args:
+				_expr(a)
+			_emit(CALLM, e.name, e.args.size(), e.line)
 		"call":
 			for a in e.args:
 				_expr(a)

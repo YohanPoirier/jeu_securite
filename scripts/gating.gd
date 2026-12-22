@@ -10,6 +10,7 @@ const FEATURES := {
 	"arithmetique": {"niveau": 3, "nom": "les calculs (+ - * / // % **)"},
 	"boucle_for": {"niveau": 4, "nom": "la boucle for"},
 	"fonctions": {"niveau": 5, "nom": "les fonctions (def, return)"},
+	"listes": {"niveau": 6, "nom": "les listes ([], append, len, t[k])"},
 }
 
 var syntaxe: Array = []
@@ -52,6 +53,16 @@ func _stmt(s: Dictionary) -> void:
 		"unpack":
 			_need("variables", "L'affectation « %s = ... »" % ", ".join(s.names), s.line)
 			_expr(s.value)
+		"setitem", "augitem":
+			_need("listes", "La modification d'un élément « t[k] = ... »", s.line)
+			_expr(s.obj)
+			_expr(s.idx)
+			_expr(s.value)
+		"foreach":
+			_need("boucle_for", "« for »", s.line)
+			_need("listes", "« for ... in » sur une liste", s.line)
+			_expr(s.iter)
+			_block(s.body)
 		"augassign":
 			_need("variables", "L'affectation « %s %s= ... »" % [s.name, s.op], s.line)
 			_need("arithmetique", "Le calcul « %s »" % s.op, s.line)
@@ -99,6 +110,19 @@ func _expr(e: Dictionary) -> void:
 		"tuple":
 			for it in e.items:
 				_expr(it)
+		"list":
+			_need("listes", "La liste « [...] »", e.line)
+			for it in e.items:
+				_expr(it)
+		"index":
+			_need("listes", "L'accès à un élément « [...] »", e.line)
+			_expr(e.obj)
+			_expr(e.idx)
+		"method":
+			_need("listes", "La méthode « .%s(...) »" % e.name, e.line)
+			_expr(e.obj)
+			for a in e.args:
+				_expr(a)
 		"binop":
 			_need("arithmetique", "Le calcul « %s »" % e.op, e.line)
 			_expr(e.l)

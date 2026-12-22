@@ -24,7 +24,9 @@ func _init() -> void:
 		if not main.editor_panel.visible or main.open_robot != rid:
 			print("ÉCHEC : l'éditeur ne s'ouvre pas")
 			fails += 1
-		main.editors[rid].text = main.levels[i].solutions[rid]
+		for sp in main.levels[i].robots:  # tous les robots que le joueur programme dans ce niveau
+			if not main.fixed.get(sp.id, false):
+				main.editors[sp.id].text = main.levels[i].solutions[sp.id]
 		main._on_run()
 		var guard := 0
 		while main.running and guard < 5000:

@@ -690,10 +690,10 @@ func _refresh_toolbox() -> void:
 	col.add_theme_constant_override("separation", 2)
 	box.add_child(col)
 	var items: Array = []  # [code à insérer, nom affiché, description]
-	for f in lv.get("api", []):
+	for f in _robot_api(open_robot):
 		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
-		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ""
+		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1", "envoyer": "taches"}.get(f, "1") if World.API_ARITY[f] == 1 else ("8, 13" if World.API_ARITY[f] == 2 else "")
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
 	for it in items:
 		var row := HBoxContainer.new()
@@ -908,7 +908,7 @@ func _maybe_complete(e: CodeEdit) -> void:
 func _complete(e: CodeEdit) -> void:
 	var lv: Dictionary = levels[cur]
 	var syn: Array = lv.get("syntaxe", [])
-	var api: Array = lv.get("api", [])
+	var api: Array = _robot_api(open_robot)
 	var cands: Dictionary = {}  # texte affiché -> [texte inséré, type]
 	for f in api:
 		cands[f] = [f + ("()" if int(World.API_ARITY.get(f, 1)) == 0 else "("), CodeEdit.KIND_FUNCTION]
@@ -1292,6 +1292,14 @@ func _select_level(idx: int) -> void:
 
 
 # ---------- éditeurs ----------
+
+## Matériel d'un robot : le sien s'il en a un (la caméra), sinon celui du niveau.
+func _robot_api(id: String) -> Array:
+	for sp in levels[cur].get("robots", []):
+		if sp.id == id and sp.has("api"):
+			return sp.api
+	return levels[cur].get("api", [])
+
 
 func _wlabel(t: String) -> Label:
 	var l := _label(t)

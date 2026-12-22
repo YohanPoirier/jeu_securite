@@ -23,7 +23,7 @@ const API_ARITY := {
 	"avancer": 0, "tourner": 1, "deplacer": 1, "attendre": 1,
 	"regarder": 1, "assommer": 0,
 	"nettoyer": 0, "sol": 0, "ligne": 0, "colonne": 0,
-	"ordre": 0, "reception_ordre": 0,
+	"ordre": 0, "reception_ordre": 0, "voir": 2, "envoyer": 1,
 }
 
 const API_DOC := {
@@ -38,6 +38,8 @@ const API_DOC := {
 	"ligne": "ligne() : numéro de la ligne où se trouve le robot (instantané). Les lignes sont numérotées de haut en bas, à partir de 0.",
 	"colonne": "colonne() : numéro de la colonne où se trouve le robot (instantané). Les colonnes sont numérotées de gauche à droite, à partir de 0.",
 	"ordre": "ordre() : True si la vigie a annoncé une tache que tu n'as pas encore reçue, False sinon (instantané)",
+	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
+	"envoyer": "envoyer(liste) : envoie à Zoé une liste de cases (i, j) à nettoyer ; elle remplace la liste précédente (1 tick)",
 	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache annoncée par la vigie et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
 }
 ## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
@@ -186,7 +188,12 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		var vm := VM.new(code if code != null else [], self, level.get("builtins", []))
 		vm.robot_ref = rb
 		vm.budget = int(level.get("reflexion", 200))
-		vm.api = level.get("api", [])
+		vm.api = spec.get("api", level.get("api", []))  # un robot peut avoir son propre matériel
+		rb["camera"] = spec.get("camera", false)
+		rb["look"] = Vector2i(-999, -999)
+		rb["look_t"] = -99
+		rb["sent_t"] = -99
+		rb["sent_n"] = 0
 		rb.vm = vm
 		robots.append(rb)
 	store = level.get("theme", "") == "magasin"
@@ -743,6 +750,30 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			return {"value": rb.pos, "cost": 0}
 		"ordre":
 			return {"value": not orders.is_empty(), "cost": 0}
+		"voir":
+			for a in args:
+				if typeof(a) != TYPE_INT:
+					return PyOps.err("TypeError : voir(i, j) attend deux nombres entiers : la ligne puis la colonne.")
+			var champ: Array = level.get("champ", [])
+			var c := Vector2i(int(args[1]), int(args[0]))
+			if champ.size() == 2 and not Rect2i(Vector2i(int(champ[0][0]), int(champ[0][1])), Vector2i(int(champ[1][0]) - int(champ[0][0]) + 1, int(champ[1][1]) - int(champ[0][1]) + 1)).has_point(c):
+				return PyOps.err("voir(%d, %d) : cette case est hors du champ de la caméra (lignes %d à %d, colonnes %d à %d)." % [c.y, c.x, int(champ[0][1]), int(champ[1][1]), int(champ[0][0]), int(champ[1][0])])
+			rb.look = c
+			rb.look_t = tick_n
+			return {"value": "sale" if stains.has(c) else "propre", "cost": 1}
+		"envoyer":
+			var l = args[0]
+			if not (l is PyOps.PyList):
+				return PyOps.err("TypeError : envoyer(liste) attend une liste de cases (i, j), pas un %s." % PyOps.type_name(l))
+			var got: Array = []
+			for it in l.items:
+				if typeof(it) != TYPE_ARRAY or it.size() != 2 or typeof(it[0]) != TYPE_INT or typeof(it[1]) != TYPE_INT:
+					return PyOps.err("TypeError : envoyer(liste) : chaque élément doit être une case (i, j), par exemple (8, 13) ; on a trouvé %s." % PyOps.py_str(it))
+				got.append(Vector2i(int(it[1]), int(it[0])))
+			orders = got  # la nouvelle liste remplace la précédente
+			rb.sent_t = tick_n
+			rb.sent_n = got.size()
+			return {"value": null, "cost": 1}
 		"reception_ordre":
 			if orders.is_empty():
 				return PyOps.err("reception_ordre() : la vigie n'a annoncé aucune tache en ce moment. Vérifie d'abord avec ordre().")

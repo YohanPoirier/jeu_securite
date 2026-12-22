@@ -10,6 +10,15 @@ class PyError:
 		msg = m
 
 
+## Une liste Python : un objet (modifiable, partagé quand on l'affecte à une autre variable),
+## à la différence des tuples, qui sont de simples tableaux.
+class PyList:
+	var items: Array = []
+
+	func _init(p_items: Array = []) -> void:
+		items = p_items
+
+
 static func err(m: String) -> PyError:
 	return PyError.new(m)
 
@@ -28,6 +37,8 @@ static func type_name(v) -> String:
 			return "str"
 		TYPE_ARRAY:
 			return "tuple"
+	if v is PyList:
+		return "list"
 	return "objet"
 
 
@@ -56,6 +67,8 @@ static func truthy(v) -> bool:
 			return v != ""
 		TYPE_ARRAY:
 			return not v.is_empty()
+	if v is PyList:
+		return not v.items.is_empty()
 	return true
 
 
@@ -72,6 +85,11 @@ static func py_str(v) -> String:
 			for x in v:
 				parts.append(_repr(x))
 			return "(" + ", ".join(parts) + ("," if v.size() == 1 else "") + ")"
+	if v is PyList:
+		var lp: Array = []
+		for x in v.items:
+			lp.append(_repr(x))
+		return "[" + ", ".join(lp) + "]"
 	return str(v)
 
 
@@ -121,6 +139,10 @@ static func _pow_int(a: int, e: int) -> int:
 
 
 static func binop(op: String, a, b):
+	if op == "+" and a is PyList and b is PyList:
+		return PyList.new(a.items + b.items)
+	if op == "+" and typeof(a) == TYPE_ARRAY and typeof(b) == TYPE_ARRAY:
+		return a + b
 	if op == "+" and typeof(a) == TYPE_STRING and typeof(b) == TYPE_STRING:
 		return a + b
 	if op == "*":
@@ -190,6 +212,11 @@ static func cmp(op: String, a, b):
 			eq = true
 			for k in a.size():
 				if not cmp("==", a[k], b[k]):
+					eq = false
+		elif a is PyList and b is PyList and a.items.size() == b.items.size():
+			eq = true
+			for k in a.items.size():
+				if not cmp("==", a.items[k], b.items[k]):
 					eq = false
 		return eq if op == "==" else not eq
 	var x

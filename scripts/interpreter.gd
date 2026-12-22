@@ -83,7 +83,7 @@ static func compile_robot(level: Dictionary, spec: Dictionary, player: String, l
 	parts.append(ed)
 	if prog != "":
 		parts.append(prog)
-	var res := compile("\n".join(parts) + "\n", syntaxe, level.get("api", []), level.get("builtins", []))
+	var res := compile("\n".join(parts) + "\n", syntaxe, spec.get("api", level.get("api", [])), level.get("builtins", []))
 	res["nlib"] = nlib
 	res["ned"] = ned
 	return res

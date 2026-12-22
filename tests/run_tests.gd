@@ -6,8 +6,8 @@ const Interp = preload("res://scripts/interpreter.gd")
 const VM = preload("res://scripts/vm.gd")
 const World = preload("res://scripts/world.gd")
 
-const ALL_SYNTAX := ["boucle_while", "conditions", "variables", "arithmetique", "boucle_for", "fonctions"]
-const ALL_BUILTINS := ["print", "range", "abs", "min", "max", "int", "str"]
+const ALL_SYNTAX := ["boucle_while", "conditions", "variables", "arithmetique", "boucle_for", "fonctions", "listes"]
+const ALL_BUILTINS := ["print", "range", "abs", "min", "max", "int", "str", "len"]
 
 var fails := 0
 var passed := 0
@@ -115,6 +115,11 @@ func test_errors() -> void:
 	expect_error("recursion_infinie", "def f(n):\n    return f(n + 1)\nprint(f(0))\n", 2, "RecursionError")
 	expect_error("locale_hors_fonction", "def f():\n    y = 2\nf()\nprint(y)\n", 4, "NameError")
 	expect_error("appel_avant_def", "print(f(1))\ndef f(x):\n    return x\n", 1, "NameError")
+	expect_error("indice_hors_liste", "t = [1, 2]\nprint(t[2])\n", 2, "IndexError")
+	expect_error("tuple_non_modifiable", "p = (1, 2)\np[0] = 3\n", 2, "ne se modifie pas")
+	expect_error("methode_inconnue", "t = []\nt.ajouter(3)\n", 2, "AttributeError")
+	expect_error("crochet_non_ferme", "t = [1, 2\n", 1, "crochet")
+	expect_error("pop_vide", "t = []\nt.pop()\n", 2, "IndexError")
 	expect_error("unpack_trop", "a, b = 1, 2, 3\n", 1, "ValueError")
 	expect_error("unpack_pas_tuple", "x = 3\na, b = x\n", 2, "TypeError")
 	expect_error("unpack_cible", "a, 3 = 1, 2\n", 1, "noms de variables")
@@ -148,6 +153,8 @@ func gate(src: String, syntaxe: Array) -> String:
 func test_gating() -> void:
 	ok(gate("while True:\n    avancer()\n", ["boucle_while"]) == "", "gating/while_ok")
 	ok(gate("avancer()\n", []) == "", "gating/appel_ok")
+	var ml := gate("t = []\n", ["variables"])
+	ok(ml.contains("liste") and ml.contains("plus loin"), "gating/liste_refusee", ml)
 	var mf := gate("def f():\n    avancer()\n", ["boucle_while"])
 	ok(mf.begins_with("Ligne 1") and mf.contains("def") and mf.contains("plus loin"), "gating/def_refuse", mf)
 	ok(gate("def f():\n    avancer()\nf()\n", ["fonctions"]) == "", "gating/def_ok")

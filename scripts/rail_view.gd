@@ -588,7 +588,9 @@ func _draw_robots_fg() -> void:
 	var slots := _slots()
 	_ci = _fg
 	for i in world.robots.size():
-		if world.store:
+		if world.store and world.robots[i].get("camera", false):
+			_draw_camera(lay, world.robots[i], i == hover)
+		elif world.store:
 			_draw_cleaner(lay, world.robots[i], i == hover)
 		else:
 			_draw_robot(lay, world.robots[i], i == hover, _slot(slots, "r" + str(world.robots[i].id)))
@@ -1953,6 +1955,58 @@ func _draw_store(lay: Dictionary) -> void:
 	_draw_vigie(lay)
 
 
+## Le robot-caméra, perché sur la chaise de l'ancienne vigie : sa tête pivote vers la case qu'il
+## regarde (un faisceau l'éclaire pendant le tick de voir), des ondes partent quand il envoie sa liste.
+func _draw_camera(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var cell: float = lay.cell
+	var rc := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+	var top := Vector2(rc.get_center().x, rc.position.y + cell * 0.05)
+	var t := float(world.tick_n) + alpha
+	var looking: bool = int(rb.look_t) == world.tick_n or int(rb.look_t) == world.tick_n - 1
+	var tgt: Vector2 = top + Vector2(-cell, cell * 2.0)
+	if int(rb.look_t) > -50:
+		var lr := _cell_rect(lay, lay.ox + rb.look.x, lay.oy + rb.look.y)
+		tgt = lr.get_center()
+		if looking:  # faisceau vers la case regardée et cadre autour d'elle
+			var dirv := (tgt - top).normalized()
+			var nrm := Vector2(-dirv.y, dirv.x)
+			var dirty: bool = world.stains.has(rb.look)
+			var bc := Color(1.0, 0.35, 0.30, 0.20) if dirty else Color(0.45, 0.85, 1.0, 0.18)
+			_ci.draw_colored_polygon(PackedVector2Array([top + dirv * cell * 0.12 + nrm * cell * 0.04, tgt + nrm * cell * 0.42,
+				tgt - nrm * cell * 0.42, top + dirv * cell * 0.12 - nrm * cell * 0.04]), bc)
+			_ci.draw_rect(lr.grow(-2.0), Color(bc.r, bc.g, bc.b, 0.85), false, 2.0)
+	# corps : un boîtier sur un pied, et la tête (objectif) tournée vers la cible
+	_ci.draw_rect(Rect2(top + Vector2(-cell * 0.05, cell * 0.05), Vector2(cell * 0.10, cell * 0.22)), Color("#9aa3b2"))
+	_ci.draw_rect(Rect2(top + Vector2(-cell * 0.20, cell * 0.22), Vector2(cell * 0.40, cell * 0.10)), Color("#d7dbe3"))
+	_ci.draw_rect(Rect2(top + Vector2(-cell * 0.20, cell * 0.22), Vector2(cell * 0.40, cell * 0.10)), Color("#6b7385"), false, 1.0)
+	var ang := (tgt - top).angle()
+	_ci.draw_set_transform(top + Vector2(0, cell * 0.02), ang, Vector2.ONE)
+	var hb := Rect2(Vector2(-cell * 0.16, -cell * 0.10), Vector2(cell * 0.30, cell * 0.20))
+	_ci.draw_rect(hb, Color("#eef1f6") if not rb.hs else Color(0.55, 0.57, 0.6))
+	_ci.draw_rect(hb, Color("#5b6476"), false, 1.2)
+	_ci.draw_rect(Rect2(Vector2(cell * 0.14, -cell * 0.07), Vector2(cell * 0.06, cell * 0.14)), Color("#2b2f38"))
+	_ci.draw_circle(Vector2(cell * 0.20, 0), cell * 0.05, Color("#1a1d24"))
+	_ci.draw_circle(Vector2(cell * 0.20, 0), cell * 0.028, Color("#4fb6ff") if not rb.hs else Color(0.3, 0.3, 0.32))
+	_ci.draw_circle(Vector2(-cell * 0.10, -cell * 0.05), cell * 0.022, Color("#ff4d4d") if fmod(t, 1.0) < 0.5 and not rb.hs else Color("#7a2b2b"))
+	_ci.draw_set_transform(Vector2.ZERO)
+	var since := t - float(rb.sent_t)
+	if since >= 0.0 and since < 3.0:  # ondes radio quand la liste part vers Zoé
+		for k in 3:
+			var r := cell * (0.25 + 0.22 * k + since * 0.25)
+			_ci.draw_arc(top, r, -PI * 0.95, -PI * 0.05, 24, Color(0.45, 0.85, 1.0, maxf(0.0, 0.8 - since * 0.25 - k * 0.2)), 2.0)
+		var label := "%d tache%s envoyée%s à Zoé" % [rb.sent_n, "s" if rb.sent_n > 1 else "", "s" if rb.sent_n > 1 else ""] if rb.sent_n > 0 else "Rien à signaler"
+		var font := ThemeDB.fallback_font
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var bp := Vector2(top.x - tw - 22, top.y - cell * 0.55)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.10, 0.12, 0.17, 0.92)
+		sb.set_corner_radius_all(8)
+		_ci.draw_style_box(sb, Rect2(bp, Vector2(tw + 14, 22)))
+		_ci.draw_string(font, bp + Vector2(7, 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.92, 1.0))
+	if hovered:
+		_ci.draw_rect(rc.grow(-1.0), Color(0.55, 0.8, 1.0, 0.8), false, 1.5)
+
+
 ## La vigie : une vieille dame sur une chaise haute (comme au bord d'une piscine), jumelles aux yeux. Quand
 ## elle vient de repérer une chute, elle baisse ses jumelles et annonce la case dans une bulle.
 func _draw_vigie(lay: Dictionary) -> void:
@@ -1974,6 +2028,8 @@ func _draw_vigie(lay: Dictionary) -> void:
 		var yy := lerpf(seat_y, rc.end.y - cell * 0.08, f)
 		var hw := lerpf(0.20, 0.33, f) * cell
 		draw_line(Vector2(rc.get_center().x - hw, yy), Vector2(rc.get_center().x + hw, yy), wood_d, cell * 0.04)
+	if world.level.get("camera_vigie", false):
+		return  # la vigie a été remplacée par le robot-caméra (dessiné avec les robots)
 	var t := float(world.tick_n) + alpha
 	var ann: Dictionary = world.annonce
 	var talking: bool = not ann.is_empty() and t - float(ann.tick) < 9.0

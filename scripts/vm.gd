@@ -150,6 +150,62 @@ func step() -> void:
 				return
 			for i in range(tv.size() - 1, -1, -1):
 				stack.push_back(tv[i])
+		elif op == Comp.MKLIST:
+			var li: Array = []
+			for i in ins[1]:
+				li.push_front(stack.pop_back())
+			stack.push_back(PyOps.PyList.new(li))
+		elif op == Comp.DUP2:
+			stack.push_back(stack[-2])
+			stack.push_back(stack[-2])
+		elif op == Comp.GETITEM:
+			var gi = stack.pop_back()
+			var go = stack.pop_back()
+			var gk := _index(go, gi)
+			if gk < 0:
+				return
+			stack.push_back(go.items[gk] if go is PyOps.PyList else go[gk])
+		elif op == Comp.SETITEM:
+			var sv = stack.pop_back()
+			var si = stack.pop_back()
+			var so = stack.pop_back()
+			if not (so is PyOps.PyList):
+				_fail("TypeError : on ne peut pas modifier un élément d'un %s%s." % [PyOps.type_name(so), " (un tuple ne se modifie pas)" if typeof(so) == TYPE_ARRAY else ""])
+				return
+			var sk := _index(so, si)
+			if sk < 0:
+				return
+			so.items[sk] = sv
+		elif op == Comp.CALLM:
+			var margs: Array = []
+			for i in ins[2]:
+				margs.push_front(stack.pop_back())
+			var mo = stack.pop_back()
+			var mr = _method(mo, ins[1], margs)
+			if mr is PyOps.PyError:
+				_fail(mr.msg)
+				return
+			stack.push_back(mr)
+		elif op == Comp.MKITER:
+			var sq = stack.pop_back()
+			if sq is PyOps.PyList:
+				stack.push_back({"seq": sq.items, "k": 0})
+			elif typeof(sq) == TYPE_ARRAY:
+				stack.push_back({"seq": sq, "k": 0})
+			else:
+				_fail("TypeError : « for ... in » parcourt range(...), une liste ou un tuple, pas un %s." % PyOps.type_name(sq))
+				return
+		elif op == Comp.FORITER:
+			var fit: Dictionary = stack.back()
+			if int(fit.k) >= fit.seq.size():
+				stack.pop_back()
+				pc = ins[2]
+			else:
+				if ins[1] == null:  # for a, b in t : l'élément sera réparti par UNPACK
+					stack.push_back(fit.seq[fit.k])
+				else:
+					vars[ins[1]] = fit.seq[fit.k]
+				fit.k += 1
 		elif op == Comp.DEF:
 			funcs[ins[1]] = ins[2]
 		elif op == Comp.RET:
@@ -187,6 +243,49 @@ func step() -> void:
 				return
 	# seuil de réflexion dépassé sans action : le robot perd ce tour, on reprendra ici au tick suivant
 	thinking = true
+
+
+## Indice k d'une liste ou d'un tuple (négatif : depuis la fin) ; -1 après une erreur.
+func _index(o, i) -> int:
+	var n := 0
+	if o is PyOps.PyList:
+		n = o.items.size()
+	elif typeof(o) == TYPE_ARRAY:
+		n = o.size()
+	else:
+		_fail("TypeError : on ne peut pas prendre un élément d'un %s avec [...]." % PyOps.type_name(o))
+		return -1
+	if typeof(i) != TYPE_INT and typeof(i) != TYPE_BOOL:
+		_fail("TypeError : l'indice entre crochets doit être un entier, pas un %s." % PyOps.type_name(i))
+		return -1
+	var k := int(PyOps.num(i))
+	if k < 0:
+		k += n
+	if k < 0 or k >= n:
+		_fail("IndexError : l'indice %d est en dehors de la liste (elle a %d élément%s%s)." % [int(PyOps.num(i)), n, "s" if n > 1 else "", ", indices de 0 à %d" % (n - 1) if n > 0 else ""])
+		return -1
+	return k
+
+
+func _method(o, name: String, args: Array):
+	if not (o is PyOps.PyList):
+		return PyOps.err("AttributeError : un %s n'a pas de méthode « %s »." % [PyOps.type_name(o), name])
+	match name:
+		"append":
+			if args.size() != 1:
+				return PyOps.err("TypeError : append(x) ajoute une seule valeur à la fois.")
+			o.items.append(args[0])
+			return null
+		"pop":
+			if o.items.is_empty():
+				return PyOps.err("IndexError : pop() sur une liste vide.")
+			if args.is_empty():
+				return o.items.pop_back()
+			var k := _index(o, args[0])
+			if k < 0:
+				return PyOps.err(error.msg)
+			return o.items.pop_at(k)
+	return PyOps.err("AttributeError : les listes n'ont pas de méthode « %s » dans ce jeu (on a append et pop)." % name)
 
 
 func _make_range(args: Array):
@@ -271,6 +370,16 @@ func _builtin(name: String, args: Array):
 			if not PyOps.is_num(a0):
 				return PyOps.err("TypeError : int(x) impossible pour un %s." % PyOps.type_name(a0))
 			return int(PyOps.num(a0))
+		"len":
+			if args.size() != 1:
+				return PyOps.err("TypeError : len(x) attend un seul argument.")
+			if args[0] is PyOps.PyList:
+				return args[0].items.size()
+			if typeof(args[0]) == TYPE_ARRAY:
+				return args[0].size()
+			if typeof(args[0]) == TYPE_STRING:
+				return String(args[0]).length()
+			return PyOps.err("TypeError : len(...) est impossible pour un %s." % PyOps.type_name(args[0]))
 		"str":
 			if args.size() != 1:
 				return PyOps.err("TypeError : str(x) attend un seul argument.")
