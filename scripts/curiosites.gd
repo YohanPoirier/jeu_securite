@@ -297,6 +297,8 @@ func _tenue(r: RandomNumberGenerator, over := {}) -> Dictionary:
 	var tn := {"hs": r.randi_range(0, 6), "hc": r.randi_range(0, 6), "sk": r.randi_range(0, 5), "ts": r.randi_range(0, 3),
 		"tc": r.randi_range(0, 9), "bs": r.randi_range(0, 1), "bc": r.randi_range(0, 5), "ac": [0, 0, 2, 7, 5][r.randi_range(0, 4)]}
 	tn.merge(over, true)
+	if not v.world.outfit_ok(tn):
+		tn.ac = 0
 	return tn
 
 

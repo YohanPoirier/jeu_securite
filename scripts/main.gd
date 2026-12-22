@@ -11,8 +11,8 @@ const Interp = preload("res://scripts/interpreter.gd")
 const World = preload("res://scripts/world.gd")
 const TitleScreen = preload("res://scripts/title_screen.gd")
 ## Écran d'accueil : "caisse" (gros plan sur une caisse, le menu est le ticket), "facade" (la rue au
-## petit matin, le menu est l'ardoise) ou "entrepot" (l'ancien écran).
-const ACCUEIL := "caisse"
+## petit matin, le menu est la liste de courses) ou "entrepot" (l'ancien écran).
+const ACCUEIL := "facade"
 const ACCUEILS := {"caisse": "res://scripts/accueil/accueil_caisse.gd", "facade": "res://scripts/accueil/accueil_facade.gd"}
 const RailView = preload("res://scripts/rail_view.gd")
 

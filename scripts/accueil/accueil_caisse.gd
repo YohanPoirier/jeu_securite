@@ -878,8 +878,9 @@ func _draw_printer_and_ticket(ci: Control) -> void:
 		var piv := Vector2(tx + TICKET_W / 2.0, top + ticket_h / 2.0)
 		_local = Transform2D(0.0, Vector2(0, -900.0 * f * f)) * Transform2D(0.25 * f, piv) * Transform2D(0.0, -piv)
 		begin(ci)
-	if ticket_h > 0.0:
+	if ticket_h > 1.0:
 		var r := Rect2(tx + jitter, top, TICKET_W, ticket_h)
+		var tooth := minf(6.0, ticket_h * 0.4)  # (le ticket qui commence à sortir : dents moins hautes que lui)
 		# ombre portée sur le mur
 		ci.draw_colored_polygon(PackedVector2Array([r.position + Vector2(14, 16), Vector2(r.end.x + 14, r.position.y + 16),
 			Vector2(r.end.x + 8, r.end.y), Vector2(r.position.x + 8, r.end.y)]), Color(0, 0, 0, 0.10))
@@ -889,15 +890,16 @@ func _draw_printer_and_ticket(ci: Control) -> void:
 		var n := 22
 		for k in n + 1:
 			var x := r.position.x + r.size.x * float(k) / float(n)
-			pts.append(Vector2(x, r.position.y + (6.0 if k % 2 == 1 else 0.0)))
+			pts.append(Vector2(x, r.position.y + (tooth if k % 2 == 1 else 0.0)))
 		pts.append(r.end)
 		ci.draw_colored_polygon(pts, C_PAPER)
 		var loop := pts.duplicate()
 		loop.append(pts[0])
 		ci.draw_polyline(loop, Color("#c9c1ad"), 1.5, true)
 		# léger bombé du papier (ombre sur un bord)
-		ci.draw_rect(Rect2(r.end.x - 14, r.position.y + 8, 14, r.size.y - 8), Color(0, 0, 0, 0.04))
-		ci.draw_rect(Rect2(r.position.x, r.position.y + 8, 8, r.size.y - 8), Color(1, 1, 1, 0.6))
+		if r.size.y > 8.0:
+			ci.draw_rect(Rect2(r.end.x - 14, r.position.y + 8, 14, r.size.y - 8), Color(0, 0, 0, 0.04))
+			ci.draw_rect(Rect2(r.position.x, r.position.y + 8, 8, r.size.y - 8), Color(1, 1, 1, 0.6))
 		_draw_ticket_text(ci, r.position.x, top)
 	_local = Transform2D.IDENTITY
 	begin(ci)

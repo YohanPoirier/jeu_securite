@@ -3349,8 +3349,54 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 		"barbe":
 			if head == "face":
 				draw_arc(hc, 0.165, PI * 0.12, PI * 0.88, 12, hair, 0.065)
-			elif head == "profil":
-				draw_arc(hc, 0.165, PI * 0.02, PI * 0.55, 10, hair, 0.065)
+			elif head == "profil":  # de l'oreille au menton, sous la bouche
+				draw_arc(hc, 0.162, PI * 0.20, PI * 0.74, 12, hair, 0.065)
+
+
+## Couronne de cheveux d'un chauve : de profil et de dos, tout le bas de l'arrière du crâne, sous une
+## limite presque horizontale à hauteur des oreilles (de profil, elle s'arrête juste derrière
+## l'oreille) ; de face, deux touffes sur les côtés.
+func _bald_crown(hc: Vector2, head: String, hair: Color) -> void:
+	var r := 0.198
+	var pts := PackedVector2Array()
+	var outer := PackedVector2Array()
+	match head:
+		"face":
+			for sg: float in [-1.0, 1.0]:
+				pts = PackedVector2Array()
+				outer = PackedVector2Array()
+				var y1 := -0.085
+				var y2 := 0.02
+				pts.append(hc + Vector2(sg * 0.135, y1 + 0.012))
+				for j in 9:
+					var y := lerpf(y1, y2, float(j) / 8.0)
+					outer.append(hc + Vector2(sg * sqrt(r * r - y * y), y))
+				pts.append_array(outer)
+				pts.append(hc + Vector2(sg * 0.14, y2 - 0.005))
+				draw_colored_polygon(pts, hair)
+				draw_polyline(outer, OUTL, 0.012, true)
+			return
+		"profil":
+			var y1 := -0.045
+			# limite du haut (presque horizontale), puis devant l'oreille vers le bas, puis le bord du crâne
+			pts.append(hc + Vector2(-0.02, y1))
+			pts.append(hc + Vector2(-0.015, 0.06))
+			pts.append(hc + Vector2(-0.04, 0.13))
+			for j in 11:  # de l'arrière-bas du crâne jusqu'à l'arrière, à hauteur de la limite
+				var a := PI * 0.62 + (PI - asin(-y1 / r) - PI * 0.62) * float(j) / 10.0
+				var q := hc + Vector2(cos(a), sin(a)) * r
+				pts.append(q)
+				outer.append(q)
+		_:  # de dos : toute la largeur, sous la limite
+			var y1 := -0.04
+			var a0 := asin(y1 / r)  # (négatif : un peu au-dessus du centre)
+			for j in 15:
+				var a := a0 + (PI - 2.0 * a0) * float(j) / 14.0
+				var q := hc + Vector2(cos(a), sin(a)) * r
+				pts.append(q)
+				outer.append(q)
+	draw_colored_polygon(pts, hair)
+	draw_polyline(outer, OUTL, 0.012, true)
 
 
 ## Décalage de côté (en cases) d'un client qui en croise ou en double un autre dans la même colonne
@@ -3713,6 +3759,8 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
 			head = "dos"  # il regarde le caissier, derrière le comptoir
 	var hc := Vector2(0, -0.74)
+	if acc == "echarpe" and head == "dos":  # de dos, l'écharpe passe sous les cheveux
+		_accessory(acc, head, hc, hair, T_TOP_COLS[(int(tn.tc) + 4) % T_TOP_COLS.size()] * modulate_person)
 	# coiffure, ce qui est derrière la tête : 0 court, 1 long, 2 chignon, 3 bouclé, 4 chauve,
 	# 5 queue de cheval, 6 en épis
 	var hat := acc == "bonnet" or acc == "casquette"
@@ -3720,8 +3768,10 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		var mc := hc + Vector2(-0.045 if head == "profil" else 0.0, 0.0 if hat else -0.03)
 		var mr := 0.205 if hat else 0.225
 		draw_circle(mc, mr, hair)
-		for j in 7:  # le bord frisé
+		for j in 7:  # le bord frisé (sous un chapeau, seulement sur les côtés, sous le bord)
 			var a := PI * (0.95 + 1.1 * float(j) / 6.0)
+			if hat and j >= 2 and j <= 4:
+				continue
 			draw_circle(mc + Vector2(cos(a), sin(a)) * mr, 0.04, hair)
 	if hs == 1 and head == "dos" and vert != 0:  # de dos : les cheveux longs tombent sur le dos
 		_box(Rect2(-0.17, -0.84, 0.34, 0.32), hair, 0.08, true, 0.012)
@@ -3737,22 +3787,29 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		_ponytail(hc, Vector2(-0.17, -0.07), Vector2(-0.31, 0.17), hair, shirt.darkened(0.3))
 	draw_circle(hc, 0.19, skin)
 	if head == "dos":  # l'arrière de la tête : tout en cheveux (chauve : une couronne en bas)
-		if hs == 4:
-			draw_arc(hc, 0.155, PI * 0.12, PI * 0.88, 12, hair, 0.07)
-		else:
+		if hs != 4:
 			draw_circle(hc, 0.19, hair)
 		if hs == 2 and acc != "bonnet" and acc != "casquette":
 			draw_circle(hc + Vector2(0, -0.10), 0.078, hair.darkened(0.12))
 			draw_arc(hc + Vector2(0, -0.10), 0.078, 0, TAU, 14, OUTL, 0.012, true)
 	draw_arc(hc, 0.19, 0, TAU, 28, OUTL, 0.014, true)
+	if hs == 4:  # chauve : une couronne de cheveux presque horizontale, à hauteur des oreilles
+		_bald_crown(hc, head, hair)
+	if hs == 3 and head == "dos":  # bouclés vus de dos : que des boucles (on ne voit pas le rond de la tête)
+		var mr2 := 0.205 if hat else 0.225
+		var mc2 := hc + Vector2(0, 0.0 if hat else -0.03)
+		draw_circle(mc2, mr2, hair)
+		for j in 7:
+			var a := PI * (0.95 + 1.1 * float(j) / 6.0)
+			if hat and j >= 2 and j <= 4:
+				continue
+			draw_circle(mc2 + Vector2(cos(a), sin(a)) * mr2, 0.04, hair)
+		for j in 6:  # quelques boucles plus sombres dedans
+			var q := mc2 + Vector2(-0.12 + 0.048 * j, -0.06 + 0.07 * float(j % 3))
+			draw_circle(q, 0.035, hair.darkened(0.14))
 	if hs == 5 and head == "dos":  # queue de cheval qui tombe dans le dos
 		_ponytail(hc, Vector2(0.0, 0.02), Vector2(0.0, 0.25), hair.darkened(0.08), shirt.darkened(0.3))
-	if hs == 4 and head == "profil":  # chauve : cheveux sur l'arrière du crâne
-		draw_arc(hc, 0.165, PI * 0.58, PI * 0.92, 8, hair, 0.045)
-	if hs == 4 and head == "face":
-		draw_arc(hc, 0.165, PI * 0.88, PI * 1.08, 5, hair, 0.05)
-		draw_arc(hc, 0.165, -PI * 0.08, PI * 0.12, 5, hair, 0.05)
-	if hs == 6 and head != "dos" and acc != "casquette" and acc != "bonnet":  # en épis
+	if hs == 6 and acc != "casquette" and acc != "bonnet":  # en épis (aussi de dos)
 		for j in 5:
 			var a0 := PI * (1.12 + 0.19 * float(j))
 			var tip := hc + Vector2(cos(a0 + 0.08), sin(a0 + 0.08)) * 0.27
@@ -3774,6 +3831,14 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			hp.append(hc + Vector2(-0.04, -0.09))
 			hp.append(hc + Vector2(-0.19, -0.02))
 		draw_colored_polygon(hp, hair)
+		if hs == 1 and head == "profil":  # cheveux longs : ils couvrent aussi le côté de la tête, jusqu'en bas
+			var side := PackedVector2Array([hc + Vector2(0.045, -0.12), hc + Vector2(0.035, 0.0), hc + Vector2(0.01, 0.12), hc + Vector2(-0.05, 0.20), hc + Vector2(-0.14, 0.21)])
+			var edge := side.duplicate()
+			for j in 9:
+				var a := PI * (0.78 + 0.62 * float(j) / 8.0)
+				side.append(hc + Vector2(cos(a), sin(a)) * 0.2)
+			draw_colored_polygon(side, hair)
+			draw_polyline(edge, OUTL, 0.012, true)
 	if head != "dos" and hs != 4 and not hat:  # reflet sur les cheveux
 		draw_arc(hc, 0.16, PI * 1.24, PI * 1.40, 5, Color(hair.lightened(0.4), 0.32), 0.03)
 	if head == "face":
@@ -3814,7 +3879,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)
 			draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
 			draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
-	if acc != "":
+	if acc != "" and not (acc == "echarpe" and head == "dos"):
 		draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		_accessory(acc, head, hc, hair, T_TOP_COLS[(int(tn.tc) + 4) % T_TOP_COLS.size()] * modulate_person)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -393,7 +393,19 @@ func _assign_outfits() -> void:
 		used[["sk", t.sk, t.tc]] = true
 		if int(t.ac) >= 2:
 			used[["ac", t.ac, t.tc]] = true
+		if not outfit_ok(t):  # (on retire l'accessoire après coup : le tirage des autres ne change pas)
+			t.ac = 0
 		person["tenue"] = t
+
+
+## Les combinaisons qu'on ne veut pas voir : cheveux bouclés sous un bonnet (les boucles passent par-
+## dessus), barbe avec une jupe, un chignon ou une queue de cheval.
+static func outfit_ok(t: Dictionary) -> bool:
+	if int(t.hs) == 3 and int(t.ac) == 4:
+		return false
+	if int(t.ac) == 6 and (int(t.bs) == 2 or int(t.hs) == 2 or int(t.hs) == 5):
+		return false
+	return true
 
 
 ## Pose une tache ; « tenacite » : nombre de passages de nettoyer() nécessaires (un entier, ou [min, max]).
