@@ -4,7 +4,7 @@ extends "res://scripts/accueil/base_accueil.gd"
 ## tapis roulant qui amène des articles au scanner, puis dans le sac ; au-dessus, l'afficheur ; à
 ## droite, l'imprimante de caisse d'où sort le ticket : ses lignes sont le menu.
 
-const TITLE := "ROBOTS EN RAYON"
+const TITLE := "PY MARKET"
 
 # couleurs (celles du jeu)
 const C_WALL := Color("#efe7d6")
@@ -937,8 +937,7 @@ func _ticket_layout() -> Array:
 		out.append(d)
 		st.y = float(st.y) + h
 	add.call("logo", "", 0, false, 62.0)
-	add.call("titre", "ROBOTS", 34, true, 38.0)
-	add.call("titre", "EN RAYON", 34, true, 40.0)
+	add.call("titre", "PY MARKET", 34, true, 40.0)
 	add.call("centre", "SUPERMARCHÉ · CAISSE 2", 13, false, 24.0)
 	var dt := Time.get_datetime_dict_from_system()
 	add.call("centre", "%02d/%02d/%04d   %02d:%02d   #0042" % [dt.day, dt.month, dt.year, dt.hour, dt.minute], 13, false, 20.0)

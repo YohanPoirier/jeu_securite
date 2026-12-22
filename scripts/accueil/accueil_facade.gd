@@ -5,7 +5,7 @@ extends "res://scripts/accueil/base_accueil.gd"
 ## craie sur l'ardoise posée sur le trottoir. « Nouvelle partie » : la grille remonte, les portes
 ## s'ouvrent, les clients entrent.
 
-const TITLE := "ROBOTS EN RAYON"
+const TITLE := "PY MARKET"
 const FONT_SANS_B := preload("res://fonts/DejaVuSans-Bold.ttf")
 const FONT_SANS := preload("res://fonts/DejaVuSans.ttf")
 
@@ -26,7 +26,7 @@ const DOOR := Rect2(652, 374, 296, 326)
 const WIN_R := Rect2(1020, 374, 420, 276)
 const BOARD := Rect2(1118, 452, 300, 336)  # l'ardoise (le menu)
 const ITEM_H := 52.0
-const PAPER := Vector2(380, 470)  # la liste de courses (repère du papier : coin en haut à gauche)
+const PAPER := Vector2(390, 720)  # (le bas sort de l'écran : on ne voit pas la main qui la tient)  # la liste de courses (repère du papier : coin en haut à gauche)
 const INK := Color("#2a3f8f")  # encre du stylo bille
 const PENCIL := Color("#8a8f99")
 const WALK_U := 168.0  # taille d'une « case » pour les personnages du trottoir
@@ -442,10 +442,13 @@ func _draw_sign(ci: Control) -> void:
 		else:
 			box(ci, Rect2(e.x - 7, e.y - 10, 14, 20), C_EYE, 7, 0.0)
 	# lettres qui s'allument une à une (avec un petit clignotement), puis restent allumées
-	var sz := 74.0
-	var x := r.position.x + 170.0
-	var y := r.get_center().y + 27.0
+	var sz := 86.0
 	var font := FONT_SANS_B
+	var total := 0.0
+	for k in TITLE.length():
+		total += text_width(TITLE[k], sz, font) + 3.0
+	var x := r.position.x + 160.0 + (r.size.x - 190.0 - total) / 2.0  # centré à droite du logo
+	var y := r.get_center().y + 31.0
 	for k in TITLE.length():
 		var ch := TITLE[k]
 		var on := _letter_on(k)
@@ -472,19 +475,23 @@ func _letter_on(k: int) -> bool:
 		return false
 	if u < 0.22:
 		return int(u * 40.0) % 3 != 1
-	if k == 9 and fposmod(t, 9.0) < 0.15:  # une lettre fatiguée qui clignote parfois
+	if k == 7 and fposmod(t, 9.0) < 0.15:  # une lettre fatiguée qui clignote parfois
 		return false
 	return true
 
 
 func _draw_awning(ci: Control) -> void:
+	# deux stores, au-dessus des vitrines : la porte et le coffre de sa grille restent dégagés
+	_awning_part(ci, STORE.position.x + 20.0, DOOR.position.x - 16.0)
+	_awning_part(ci, DOOR.end.x + 16.0, STORE.end.x - 20.0)
+
+
+func _awning_part(ci: Control, x0: float, x1: float) -> void:
 	var y0 := STORE.position.y + 160.0
 	var y1 := y0 + 52.0
-	var x0 := STORE.position.x + 20.0
-	var x1 := STORE.end.x - 20.0
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 10, y0 + 56), Vector2(x1 - 10, y0 + 56), Vector2(x1 - 10, y0 + 76), Vector2(x0 + 10, y0 + 76)]),
 		Color(0, 0, 0, 0.12))
-	var n := 22
+	var n := maxi(4, int(round((x1 - x0) / 56.0)))
 	var w := (x1 - x0) / float(n)
 	for k in n:
 		var col := C_BLUE if k % 2 == 0 else Color("#f4f6fa")
@@ -515,13 +522,28 @@ func _draw_window(ci: Control, r: Rect2) -> void:
 
 
 func _draw_posters(ci: Control) -> void:
-	# vitrine de gauche : affiche « PROMO »
-	var p := Rect2(WIN_L.position.x + 24, WIN_L.position.y + 22, 140, 170)
-	box(ci, p, Color("#ffde59"), 6, 2.5)
-	text(ci, p.position + Vector2(70, 50), "PROMO", 30, Color("#d63c32"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
-	text(ci, p.position + Vector2(70, 108), "-20%", 48, Color("#23262e"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
-	text(ci, p.position + Vector2(70, 146), "sur les", 17, Color("#23262e"), FONT_SANS, HORIZONTAL_ALIGNMENT_CENTER)
-	text(ci, p.position + Vector2(70, 164), "fraises", 17, Color("#23262e"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
+	# vitrine de gauche : l'employé du mois… c'est le robot
+	var p := Rect2(WIN_L.position.x + 24, WIN_L.position.y + 22, 140, 150)
+	box(ci, p, Color("#fffdf6"), 6, 2.5)
+	box(ci, Rect2(p.position, Vector2(p.size.x, 46)), C_SIGN, 6, 0.0)
+	text(ci, p.position + Vector2(70, 20), "EMPLOYÉ", 16, Color.WHITE, FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
+	text(ci, p.position + Vector2(70, 39), "DU MOIS", 16, Color.WHITE, FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
+	var ph := Rect2(p.position + Vector2(22, 54), Vector2(96, 84))
+	box(ci, ph, Color("#d8ecf8"), 4, 2.0)
+	var hc := ph.get_center() + Vector2(0, 8)
+	ci.draw_line(hc + Vector2(0, -30), hc + Vector2(0, -44), Color("#5b6272"), 3.0)
+	disc(ci, hc + Vector2(0, -46), 6, Color("#f2a33a"), 2.0)
+	box(ci, Rect2(hc - Vector2(32, 30), Vector2(64, 50)), C_BODY, 14, 2.5)
+	box(ci, Rect2(hc - Vector2(24, 22), Vector2(48, 32)), C_SCREEN, 9, 0.0)
+	for sd in [-1.0, 1.0]:
+		ci.draw_arc(hc + Vector2(sd * 11, -4), 6.0, PI * 1.1, PI * 1.9, 8, C_EYE, 3.0, true)
+	ci.draw_arc(hc + Vector2(0, 2), 7.0, PI * 0.2, PI * 0.8, 8, C_EYE, 2.0, true)
+	# la rosette dorée (en haut à droite de la photo), et le nom
+	var ro := Vector2(ph.end.x - 4, ph.position.y + 12)
+	ci.draw_colored_polygon(PackedVector2Array([ro + Vector2(-8, 6), ro + Vector2(-2, 6), ro + Vector2(-6, 24)]), Color("#d63c32"))
+	ci.draw_colored_polygon(PackedVector2Array([ro + Vector2(2, 6), ro + Vector2(8, 6), ro + Vector2(8, 24)]), Color("#d63c32"))
+	disc(ci, ro, 14, Color("#f2c230"), 2.0)
+	text(ci, ro + Vector2(0, 5), "1", 14, Color("#7a5230"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
 	# étiquette étoilée
 	var st := Vector2(WIN_L.end.x - 70, WIN_L.position.y + 70)
 	var pts := PackedVector2Array()
@@ -531,15 +553,6 @@ func _draw_posters(ci: Control) -> void:
 	poly(ci, pts, Color("#e85d4a"), 2.5)
 	text(ci, st + Vector2(0, -4), "NOUVEAU", 12, Color.WHITE, FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
 	text(ci, st + Vector2(0, 14), "robots", 14, Color.WHITE, FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
-	# vitrine de droite : horaires, suspendus
-	var h := Rect2(WIN_R.position.x + 26, WIN_R.position.y + 10, 150, 50)
-	ci.draw_line(Vector2(h.position.x + 30, WIN_R.position.y + 6), Vector2(h.position.x + 30, h.position.y), Color("#5b6272"), 2.0)
-	ci.draw_line(Vector2(h.end.x - 30, WIN_R.position.y + 6), Vector2(h.end.x - 30, h.position.y), Color("#5b6272"), 2.0)
-	box(ci, h, Color("#fffdf6"), 8, 2.5)
-	var open := open_t >= 0.0 and t - open_t > 0.9
-	text(ci, h.position + Vector2(75, 25), "OUVERT" if open else "FERMÉ", 22, Color("#2f9e55") if open else Color("#d63c32"), FONT_SANS_B,
-		HORIZONTAL_ALIGNMENT_CENTER)
-	text(ci, h.position + Vector2(75, 43), "8 h – 20 h", 14, Color("#23262e"), FONT_SANS, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_door(ci: Control) -> void:
@@ -604,30 +617,30 @@ func _draw_street(ci: Control) -> void:
 	while k2 < 14:
 		ci.draw_rect(Rect2(-300 + k2 * 160, GROUND_Y + 186, 80, 7), Color("#e8e2d2", 0.7))
 		k2 += 1
-	# abri à caddies (sur la gauche du trottoir), avec une rangée de caddies emboîtés
-	var ab := Rect2(-30, 560, 190, 160)
-	ci.draw_line(Vector2(ab.position.x + 10, ab.position.y + 20), Vector2(ab.position.x + 10, ab.end.y), Color("#5b6272"), 6.0)
-	ci.draw_line(Vector2(ab.end.x - 10, ab.position.y + 20), Vector2(ab.end.x - 10, ab.end.y), Color("#5b6272"), 6.0)
-	box(ci, Rect2(ab.position.x - 10, ab.position.y, ab.size.x + 20, 26), C_SIGN, 6, 2.5)
-	text(ci, Vector2(ab.get_center().x, ab.position.y + 19), "CADDIES", 15, Color.WHITE, FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
-	for k in 4:
-		var cx := ab.position.x + 30.0 + k * 26.0
-		var bas := PackedVector2Array([Vector2(cx, 640), Vector2(cx + 90, 640), Vector2(cx + 80, 690), Vector2(cx + 10, 690)])
-		ci.draw_colored_polygon(bas, Color(0.79, 0.82, 0.86, 0.35))
-		var loop := bas.duplicate()
-		loop.append(bas[0])
-		ci.draw_polyline(loop, Color("#6d7888"), 2.5)
-		ci.draw_line(Vector2(cx - 6, 632), Vector2(cx + 4, 640), Color("#d63c32"), 6.0)
-		ci.draw_circle(Vector2(cx + 16, 704), 6, Color("#333333"))
-		ci.draw_circle(Vector2(cx + 76, 704), 6, Color("#333333"))
-	# pot de fleurs près de la porte
-	var pc := Vector2(DOOR.position.x - 44, GROUND_Y)
-	poly(ci, PackedVector2Array([pc + Vector2(-26, 0), pc + Vector2(26, 0), pc + Vector2(32, -48), pc + Vector2(-32, -48)]), Color("#c96f45"), 2.5)
-	for k in 5:
-		var a := -PI / 2.0 + (k - 2) * 0.45
-		disc(ci, pc + Vector2(0, -60) + Vector2(cos(a), sin(a)) * 26, 20, Color("#4f9a55"), 2.0)
-	for k in 3:
-		disc(ci, pc + Vector2(-14 + k * 14, -86 + (k % 2) * 10), 7, [Color("#e86fa6"), Color("#f2b134"), Color("#e85d4a")][k], 1.5)
+	# près de la porte : un buis taillé en boule, dans un bac gris anthracite
+	var pc := Vector2(DOOR.position.x - 46, GROUND_Y)
+	_planter(ci, pc, 1.0)
+
+
+## Bac carré gris anthracite (un peu évasé) et buis taillé en boule ; pc : le milieu du bas du bac.
+func _planter(ci: Control, pc: Vector2, k: float) -> void:
+	var leaf := Color("#4f9a55")
+	var dark := Color("#3c7d45")
+	var light := Color("#6cb86f")
+	# le buis : d'abord la silhouette (le contour), puis les touffes, l'ombre en bas, des reflets
+	var tufts := [[Vector2(0, -112), 40.0], [Vector2(-28, -88), 30.0], [Vector2(28, -88), 30.0], [Vector2(-16, -130), 22.0], [Vector2(18, -128), 22.0]]
+	for tf in tufts:
+		ci.draw_circle(pc + (tf[0] as Vector2) * k, (float(tf[1]) + 2.5) * k, OUTL)
+	for tf in tufts:
+		ci.draw_circle(pc + (tf[0] as Vector2) * k, float(tf[1]) * k, leaf)
+	ci.draw_circle(pc + Vector2(0, -92) * k, 30.0 * k, dark)
+	ci.draw_circle(pc + Vector2(0, -116) * k, 30.0 * k, leaf)
+	for hl in [[Vector2(-14, -128), 9.0], [Vector2(-30, -98), 7.0], [Vector2(8, -138), 6.0], [Vector2(22, -104), 6.0]]:
+		ci.draw_circle(pc + (hl[0] as Vector2) * k, float(hl[1]) * k, light)
+	# le bac
+	poly(ci, PackedVector2Array([pc + Vector2(-30, 0) * k, pc + Vector2(30, 0) * k, pc + Vector2(36, -64) * k, pc + Vector2(-36, -64) * k]), Color("#3a4252"), 2.5)
+	box(ci, Rect2(pc + Vector2(-40, -72) * k, Vector2(80, 12) * k), Color("#4b5466"), 3, 2.5)
+	ci.draw_line(pc + Vector2(-22, -56) * k, pc + Vector2(-19, -8) * k, Color(1, 1, 1, 0.12), 6.0 * k)
 
 
 # ---------------------------------------------------------------- dessin : premier plan
@@ -635,11 +648,6 @@ func _draw_street(ci: Control) -> void:
 func _draw_fg(ci: Control) -> void:
 	begin(ci)
 	var d := _day()
-	# voitures qui passent dans la rue
-	for c in _cars:
-		var u: float = (t - float(c.t0)) * float(c.v)
-		var x: float = -260.0 + u if int(c.dir) > 0 else VW + 260.0 - u
-		_car(ci, Vector2(x, GROUND_Y + 196), int(c.dir), c.col)
 	# lampadaire (allumé à l'aube)
 	var lp := Vector2(1520, GROUND_Y + 40)
 	ci.draw_line(lp, lp + Vector2(0, -430), OUTL, 12.0)
@@ -653,6 +661,13 @@ func _draw_fg(ci: Control) -> void:
 	# pigeons qui picorent sur le trottoir (ils s'envolent quand le magasin ouvre)
 	for k in 2:
 		_pigeon(ci, k)
+	# voitures qui passent dans la rue (devant le trottoir, le lampadaire et les pigeons)
+	for c in _cars:
+		var u: float = (t - float(c.t0)) * float(c.v)
+		var x: float = -420.0 + u if int(c.dir) > 0 else VW + 420.0 - u
+		# à droite sur la voie du bas (près de nous), à gauche sur la voie du haut (côté magasin)
+		var contact := GROUND_Y + (222.0 if int(c.dir) > 0 else 178.0)
+		_car(ci, Vector2(x, contact - 8.0 * CAR_S), int(c.dir), c.col)
 	# le menu : l'ardoise, ou notre liste de courses (tenue à la main)
 	match menu_style:
 		"ardoise":
@@ -707,8 +722,11 @@ func _pigeon(ci: Control, k: int) -> void:
 	begin(ci)
 
 
+const CAR_S := 1.5  # une voiture à l'échelle des gens
+
+
 func _car(ci: Control, p: Vector2, dir: int, col: Color) -> void:
-	var T := _tmat() * Transform2D(0.0, Vector2(float(dir), 1.0), 0.0, p)
+	var T := _tmat() * Transform2D(0.0, Vector2(float(dir) * CAR_S, CAR_S), 0.0, p)
 	ci.draw_set_transform_matrix(T)
 	ci.draw_set_transform_matrix(T * Transform2D(0.0, Vector2(1.0, 0.18), 0.0, Vector2(0, 6)))
 	ci.draw_circle(Vector2.ZERO, 120, Color(0, 0, 0, 0.25))
@@ -784,7 +802,7 @@ func _paper_xform() -> Transform2D:
 	if chosen >= 0 and (_menu[chosen][1] == "new" or _menu[chosen][1] == "load"):
 		var x := clampf((t - chosen_t - 0.8) / 0.9, 0.0, 1.0)
 		lower = x * x * 760.0
-	return Transform2D(-0.06 + 0.012 * sin(t * 1.3), Vector2(1090, 372 + 5.0 * sin(t * 0.9) + lower))
+	return Transform2D(-0.05 + 0.01 * sin(t * 1.3), Vector2(1088, 430 + 5.0 * sin(t * 0.9) + lower))
 
 
 func _list_item_rect(i: int) -> Rect2:
@@ -814,13 +832,10 @@ func _draw_list(ci: Control) -> void:
 	var T := _paper_xform()
 	_local = T
 	begin(ci)
-	_draw_hand(ci, false)  # la main, derrière le papier
-	_local = T
-	begin(ci)
 	ci.draw_colored_polygon(_paper_pts(Vector2(10, 12)), Color(0, 0, 0, 0.22))
 	var pts := _paper_pts(Vector2.ZERO)
 	ci.draw_colored_polygon(pts, Color("#fbf8ef"))
-	for k in range(3, 16):  # lignes du bloc
+	for k in range(3, 26):  # lignes du bloc
 		ci.draw_line(Vector2(0, 29.0 * k + 8.0), Vector2(PAPER.x, 29.0 * k + 8.0), Color("#9cc3e6", 0.5), 1.5)
 	ci.draw_line(Vector2(48, 10), Vector2(48, PAPER.y), Color("#e88a8a", 0.6), 1.5)
 	var loop := pts.duplicate()
@@ -866,14 +881,13 @@ func _draw_list(ci: Control) -> void:
 	# en bas : une ligne qui n'a rien à voir, au crayon, et le petit robot dessiné au stylo
 	var yb := _list_item_rect(_menu.size()).position.y + 34.0
 	_ink(ci, T, Vector2(104, yb), "+ du lait !", 22, Color(PENCIL, 0.85))
-	var dc := Vector2(PAPER.x - 56, PAPER.y - 78)
+	var dc := Vector2(PAPER.x - 62, yb + 2)
 	ci.draw_polyline(rr_pts(Rect2(dc.x - 20, dc.y - 12, 40, 24), 7), Color(INK, 0.75), 2.0, true)
 	ci.draw_polyline(rr_pts(Rect2(dc.x - 12, dc.y - 32, 24, 20), 6), Color(INK, 0.75), 2.0, true)
 	ci.draw_circle(dc + Vector2(-5, -22), 2.2, Color(INK, 0.75))
 	ci.draw_circle(dc + Vector2(5, -22), 2.2, Color(INK, 0.75))
 	ci.draw_circle(dc + Vector2(-11, 14), 4, Color(INK, 0.75))
 	ci.draw_circle(dc + Vector2(11, 14), 4, Color(INK, 0.75))
-	_draw_hand(ci, true)  # le pouce, devant
 	_local = Transform2D.IDENTITY
 	begin(ci)
 
@@ -885,10 +899,6 @@ func _ell(ci: Control, c: Vector2, rx: float, ry: float, fill: Color, w := 2.5) 
 		var a := TAU * k / 28.0
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
 	poly(ci, pts, fill, w)
-
-
-const SKIN_ME := Color("#e7b48f")
-const SLEEVE_ME := Color("#4f7fc4")
 
 
 ## Courbe lisse (Catmull-Rom) passant par les points, fermée.
@@ -906,25 +916,3 @@ static func spline(pts: Array, seg := 8) -> PackedVector2Array:
 			var u3 := u2 * u
 			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3))
 	return out
-
-
-## Notre main gauche, qui tient la liste par le coin en bas à gauche (repère du papier) : la manche
-## et la main derrière le papier, puis le pouce posé devant.
-func _draw_hand(ci: Control, front: bool) -> void:
-	var y0 := PAPER.y
-	if not front:
-		# la manche (le poignet sort d'un revers), puis la main : fine, elle s'élargit vers le haut ;
-		# les doigts sont derrière le papier, seul le bord de l'index dépasse à gauche
-		poly(ci, spline([Vector2(-62, y0 + 104), Vector2(-8, y0 + 96), Vector2(58, y0 + 102), Vector2(80, y0 + 190),
-			Vector2(90, y0 + 420), Vector2(-120, y0 + 420), Vector2(-96, y0 + 190)], 6), SLEEVE_ME, 2.5)
-		poly(ci, spline([Vector2(-34, y0 + 92), Vector2(-40, y0 + 52), Vector2(-36, y0 + 10), Vector2(-22, y0 - 26),
-			Vector2(-4, y0 - 40), Vector2(30, y0 - 20), Vector2(52, y0 + 30), Vector2(48, y0 + 86), Vector2(8, y0 + 104)], 8), SKIN_ME, 2.5)
-		poly(ci, spline([Vector2(-66, y0 + 96), Vector2(-6, y0 + 86), Vector2(62, y0 + 92), Vector2(66, y0 + 122),
-			Vector2(-4, y0 + 118), Vector2(-70, y0 + 126)], 6), SLEEVE_ME.lightened(0.18), 2.5)
-		ci.draw_polyline(PackedVector2Array([Vector2(-30, y0 - 6), Vector2(-22, y0 + 14), Vector2(-10, y0 + 26)]), Color(OUTL, 0.3), 2.0, true)
-		return
-	var th := [Vector2(12, y0 + 58), Vector2(22, y0 + 14), Vector2(42, y0 - 22), Vector2(62, y0 - 42), Vector2(84, y0 - 40),
-		Vector2(90, y0 - 22), Vector2(78, y0 + 4), Vector2(64, y0 + 38), Vector2(58, y0 + 66)]
-	poly(ci, spline(th), SKIN_ME, 2.5)
-	ci.draw_polyline(PackedVector2Array([Vector2(72, y0 + 14), Vector2(80, y0 - 6), Vector2(86, y0 - 22)]), SKIN_ME.darkened(0.12), 5.0, true)
-	poly(ci, spline([Vector2(66, y0 - 34), Vector2(78, y0 - 38), Vector2(84, y0 - 28), Vector2(76, y0 - 18), Vector2(64, y0 - 22)], 5), SKIN_ME.lightened(0.3), 1.5)

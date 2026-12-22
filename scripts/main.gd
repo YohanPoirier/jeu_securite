@@ -96,6 +96,7 @@ var console: RichTextLabel
 
 
 func _ready() -> void:
+	get_window().title = "Py Market"  # (le nom du projet reste « Garde Robot » : il fixe le dossier des sauvegardes)
 	_load_levels()
 	_load_progress()
 	_build_ui()
@@ -1408,6 +1409,7 @@ func _process(delta: float) -> void:
 	if world != null and world.store:  # les passants marchent toujours, même avant l'ouverture
 		var live := running and not sim_paused and modal_kind == ""
 		view.deco_t += delta * (float(tps) if live else 1.0)
+		view.ev_t += delta  # (curiosités : en temps réel, quelle que soit la vitesse du jeu)
 		if not live:
 			view.queue_redraw()
 	if not running or world == null or sim_paused or modal_kind != "":

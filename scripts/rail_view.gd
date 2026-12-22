@@ -496,6 +496,8 @@ const CHECKOUT_COLS := [
 	[Color("#5b8fd6"), Color("#4a7cc2"), Color("#f4f6fa"), Color("#2f5a9a")],  # bleu moyen, liseré blanc
 	[Color("#f4f1ea"), Color("#e2ddd2"), Color("#e85d4a"), Color("#9a8f7d")],  # crème, liseré rouge
 ]
+var ev_t := 0.0  # horloge des curiosités, en secondes réelles (avancée par main, même jeu arrêté)
+var curios = null  # petits événements rares, purement décoratifs (scripts/curiosites.gd)
 var static_only := false  # instance qui ne dessine que le décor fixe du magasin (voir _sync_static)
 var _static: Control = null
 var _static_key: Array = []
@@ -524,7 +526,11 @@ func _draw_main() -> void:
 		_static.visible = false
 	_fg.modulate = Color.WHITE if store else Color(0.58, 0.60, 0.70)
 	if store:
+		if curios == null:
+			curios = load("res://scripts/curiosites.gd").new(self)
+		curios.update()
 		_draw_store(lay)
+		curios.draw(lay, "magasin")
 		var cls: Array = world.clients.filter(func(cl): return cl.state == "actif" or (cl.state == "attente" and cl.get("file", false)))
 		cls.sort_custom(func(a, b): return _thief_visual(a).y < _thief_visual(b).y)
 		# ordre de dessin autour de la porte : ceux qui sont dedans (ils « remontent » de derrière la
@@ -543,13 +549,17 @@ func _draw_main() -> void:
 				_fade_in_door(lay, cl, dy)
 		_draw_facade_front(lay)
 		_draw_sidewalk(lay, false, true)
+		curios.draw(lay, "facade")
 		for cl in cls:
 			if _thief_visual(cl).y - door_row >= 0.999:
 				_draw_client(lay, cl)
 		_draw_pigeons(lay)
+		curios.draw(lay, "rue_fond")
 		_draw_passersby(lay)
+		curios.draw(lay, "rue")
 		_draw_curb_decor(lay)
 		_draw_price_bubbles(lay)
+		curios.draw(lay, "dessus")
 		_fg.queue_redraw()
 		_hud.queue_redraw()
 		return
@@ -576,6 +586,8 @@ func _draw_robots_fg() -> void:
 			_draw_cleaner(lay, world.robots[i], i == hover)
 		else:
 			_draw_robot(lay, world.robots[i], i == hover, _slot(slots, "r" + str(world.robots[i].id)))
+	if world.store and curios != null:
+		curios.draw(lay, "robots")
 	_ci = self
 
 
@@ -1245,7 +1257,7 @@ func _draw_sidewalk(lay: Dictionary, ground := true, decor := true) -> void:
 
 
 const SW_CURB := 1.28  # (en cases, sous la façade) début de la bordure du trottoir
-const STORE_NAME := "ROBOTS EN RAYON"
+const STORE_NAME := "PY MARKET"
 
 
 ## Trottoir pavé de grandes dalles (deux rangées décalées, teintes un peu variées), ombre de la façade,
@@ -1292,15 +1304,8 @@ func _draw_sidewalk_decor(lay: Dictionary, y0: float, light: Color) -> void:
 			door_col = p.x
 	if door_col > -999:
 		var dx: float = lay.x0 + (lay.ox + door_col) * cell
-		# pot de fleurs juste à droite de la porte, puis l'abri à caddies si la place est libre
-		var pc := Vector2(dx + cell * 1.22, y0 + cell * 0.10)
-		draw_colored_polygon(PackedVector2Array([pc + Vector2(-cell * 0.12, 0), pc + Vector2(cell * 0.12, 0), pc + Vector2(cell * 0.15, -cell * 0.22), pc + Vector2(-cell * 0.15, -cell * 0.22)]), Color("#c96f45") * light)
-		draw_polyline(PackedVector2Array([pc + Vector2(-cell * 0.12, 0), pc + Vector2(cell * 0.12, 0), pc + Vector2(cell * 0.15, -cell * 0.22), pc + Vector2(-cell * 0.15, -cell * 0.22), pc + Vector2(-cell * 0.12, 0)]), OUTL, 1.0)
-		for k in 5:
-			var a := -PI / 2.0 + (k - 2) * 0.5
-			draw_circle(pc + Vector2(0, -cell * 0.30) + Vector2(cos(a), sin(a)) * cell * 0.11, cell * 0.09, Color("#4f9a55") * light)
-		for k in 3:
-			draw_circle(pc + Vector2(-cell * 0.07 + k * cell * 0.07, -cell * 0.40 + (k % 2) * cell * 0.05), cell * 0.03, [Color("#e86fa6"), Color("#f2b134"), Color("#e85d4a")][k] * light)
+		# buis taillé en boule dans un bac, juste à droite de la porte, puis l'abri à caddies si la place est libre
+		_planter_at(Vector2(dx + cell * 1.22, y0 + cell * 0.10), cell / 168.0 * 0.78, light)
 		if _wall_free(door_col + 1) and _wall_free(door_col + 2):
 			_draw_cart_corral(Rect2(Vector2(dx + cell * 1.45, y0 - cell * 0.62), Vector2(cell * 1.4, cell * 0.72)), cell, light)
 
@@ -1353,6 +1358,30 @@ func _draw_pigeons(lay: Dictionary) -> void:
 		_draw_pigeon(lay, y0, k, light)
 
 
+## Bac carré gris anthracite (un peu évasé) et buis taillé en boule ; pc : le milieu du bas du bac,
+## k : l'échelle (le dessin fait 150 de haut pour k = 1). Le même que sur l'écran d'accueil.
+func _planter_at(pc: Vector2, k: float, light: Color) -> void:
+	var leaf := Color("#4f9a55") * light
+	var dark := Color("#3c7d45") * light
+	var hi := Color("#6cb86f") * light
+	var w := maxf(1.0, 2.5 * k)
+	var tufts := [[Vector2(0, -112), 40.0], [Vector2(-28, -88), 30.0], [Vector2(28, -88), 30.0], [Vector2(-16, -130), 22.0], [Vector2(18, -128), 22.0]]
+	for tf in tufts:
+		draw_circle(pc + (tf[0] as Vector2) * k, float(tf[1]) * k + w, OUTL)
+	for tf in tufts:
+		draw_circle(pc + (tf[0] as Vector2) * k, float(tf[1]) * k, leaf)
+	draw_circle(pc + Vector2(0, -92) * k, 30.0 * k, dark)
+	draw_circle(pc + Vector2(0, -116) * k, 30.0 * k, leaf)
+	for hl in [[Vector2(-14, -128), 9.0], [Vector2(-30, -98), 7.0], [Vector2(8, -138), 6.0], [Vector2(22, -104), 6.0]]:
+		draw_circle(pc + (hl[0] as Vector2) * k, float(hl[1]) * k, hi)
+	var bac := PackedVector2Array([pc + Vector2(-30, 0) * k, pc + Vector2(30, 0) * k, pc + Vector2(36, -64) * k, pc + Vector2(-36, -64) * k])
+	draw_colored_polygon(bac, Color("#3a4252") * light)
+	bac.append(bac[0])
+	draw_polyline(bac, OUTL, w)
+	_box(Rect2(pc + Vector2(-40, -72) * k, Vector2(80, 12) * k), Color("#4b5466") * light, 3.0 * k, true, w)
+	draw_line(pc + Vector2(-22, -56) * k, pc + Vector2(-19, -8) * k, Color(1, 1, 1, 0.12), 6.0 * k)
+
+
 ## Colonne de la façade sans porte ni vitrine (le mur entre la porte et la première vitrine).
 func _wall_free(col: int) -> bool:
 	if world.cells.get(Vector2i(col, world.sidewalk_y - 1), "") != "mur":
@@ -1402,6 +1431,13 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 	for cl in world.clients:
 		if cl.state == "actif" and world.cells.get(_thief_cell(cl), "") == "trottoir":
 			walkers.append(_thief_visual(cl).x + 0.5)
+	var fx: Dictionary = {}
+	if curios != null:
+		walkers.append_array(curios.walker_xs())
+		fx = curios.pigeon_fx(k, hx)
+	if fx.has("x"):  # (curiosité) ils viennent picorer les miettes
+		hx = float(fx.x)
+		walkers.clear()
 	var push := 0.0
 	for wx in walkers:
 		var d: float = hx - float(wx)
@@ -1410,20 +1446,41 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 	var x := hx + push
 	var p := Vector2(lay.x0 + (lay.ox + x) * cell, gy)
 	var face := 1.0 if (k == 0) == (push >= 0.0) else -1.0
+	var fly := float(fx.get("fly", 0.0))
+	if fly > 0.0:  # (curiosité) un chien arrive : ils s'envolent
+		face = float(fx.dir)
+		p += Vector2(face * fly * cell * 3.0, -fly * fly * cell * 4.0)
+		_pigeon_at(p, cell, face, true, ev_t * 4.0 + k, light)
+		return
 	var hop := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if absf(push) > 0.05 else 0.0
-	var peck := maxf(0.0, sin(deco_t * 3.0 + k * 2.0)) * cell * 0.03 if absf(push) <= 0.05 else 0.0
+	_pigeon_at(p - Vector2(0, hop), cell, face, false, deco_t + k * 2.0 / 3.0, light, absf(push) <= 0.05)
+
+
+## Un pigeon (pieds en p) : posé (il picore si peck), ou en vol, les ailes qui battent.
+func _pigeon_at(p: Vector2, cell: float, face: float, flying: bool, ph: float, light: Color, peck_on := true) -> void:
 	var u := cell * 0.0045
-	draw_set_transform(p + Vector2(0, cell * 0.01), 0.0, Vector2(1.0, 0.3))
-	draw_circle(Vector2.ZERO, cell * 0.08, Color(0, 0, 0, 0.16))
-	draw_set_transform(p - Vector2(0, hop), 0.0, Vector2(face * u, u))
+	if not flying:
+		draw_set_transform(p + Vector2(0, cell * 0.01), 0.0, Vector2(1.0, 0.3))
+		draw_circle(Vector2.ZERO, cell * 0.08, Color(0, 0, 0, 0.16))
+	draw_set_transform(p, 0.0, Vector2(face * u, u))
 	var body := Color("#8d93a3") * light
-	draw_line(Vector2(-4, -4), Vector2(-4, 0), Color("#e07a5f"), 3.0)
-	draw_line(Vector2(4, -4), Vector2(4, 0), Color("#e07a5f"), 3.0)
+	if not flying:
+		draw_line(Vector2(-4, -4), Vector2(-4, 0), Color("#e07a5f"), 3.0)
+		draw_line(Vector2(4, -4), Vector2(4, 0), Color("#e07a5f"), 3.0)
 	var bp := PackedVector2Array([Vector2(-26, -14), Vector2(-14, -22), Vector2(10, -24), Vector2(18, -14), Vector2(8, -4), Vector2(-14, -6)])
 	draw_colored_polygon(bp, body)
 	bp.append(bp[0])
 	draw_polyline(bp, OUTL, 2.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(-12, -18), Vector2(6, -20), Vector2(-4, -10)]), body.darkened(0.15))
+	if flying:
+		var flap := sin(ph * 9.0)
+		for sd in [-1.0, 1.0]:
+			var wing := PackedVector2Array([Vector2(-8, -18), Vector2(6, -18), Vector2(-4 + 6 * sd, -18 - 26 * flap * sd)])
+			draw_colored_polygon(wing, body.darkened(0.15))
+			wing.append(wing[0])
+			draw_polyline(wing, OUTL, 1.5)
+	else:
+		draw_colored_polygon(PackedVector2Array([Vector2(-12, -18), Vector2(6, -20), Vector2(-4, -10)]), body.darkened(0.15))
+	var peck := maxf(0.0, sin(ph * 3.0)) * cell * 0.03 if peck_on and not flying else 0.0
 	var hc := Vector2(18, -26) + Vector2(0, peck / u)
 	draw_circle(hc, 8, Color("#6b7385") * light)
 	draw_arc(hc, 8, 0, TAU, 12, OUTL, 2.0)
@@ -1759,20 +1816,21 @@ func _terrazzo() -> Texture2D:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5
 		var W := TZ * TZ_N
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="%d" height="%d" fill="#ebe5da"/>' % [W, W, W, W]
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="%d" height="%d" fill="#f1ece3"/>' % [W, W, W, W]
 		var pal := ["#f4a6a0", "#8fc9e8", "#f6d27a", "#9fd8b0", "#c7b3e6", "#f2b98a"]
-		for _k in int(W * W / 230):
+		var orig := OS.get_environment("TERRAZZO") == "1"  # (essai) les éclats d'origine, plus nombreux et plus vifs
+		for _k in int(W * W / (150 if orig else 230)):
 			var cx := rng.randf() * W
 			var cy := rng.randf() * W
-			var r := rng.randf_range(1.0, 2.8)
+			var r := rng.randf_range(1.2, 3.2) if orig else rng.randf_range(1.0, 2.8)
 			var a := rng.randf() * TAU
 			var pts := ""
 			for j in 3:
 				pts += "%.1f,%.1f " % [cx + r * cos(a + j * 2.1) * rng.randf_range(0.7, 1.3), cy + r * sin(a + j * 2.1) * rng.randf_range(0.7, 1.3)]
-			svg += '<polygon points="%s" fill="%s" opacity="0.72"/>' % [pts, pal[rng.randi_range(0, pal.size() - 1)]]
+			svg += '<polygon points="%s" fill="%s" opacity="%s"/>' % [pts, pal[rng.randi_range(0, pal.size() - 1)], "0.9" if orig else "0.72"]
 		for i in TZ_N + 1:
-			svg += '<line x1="%d" y1="0" x2="%d" y2="%d" stroke="#d8cfc1" stroke-width="1.6"/>' % [i * TZ, i * TZ, W]
-			svg += '<line x1="0" y1="%d" x2="%d" y2="%d" stroke="#d8cfc1" stroke-width="1.6"/>' % [i * TZ, W, i * TZ]
+			svg += '<line x1="%d" y1="0" x2="%d" y2="%d" stroke="#dfd7ca" stroke-width="1.6"/>' % [i * TZ, i * TZ, W]
+			svg += '<line x1="0" y1="%d" x2="%d" y2="%d" stroke="#dfd7ca" stroke-width="1.6"/>' % [i * TZ, W, i * TZ]
 		svg += "</svg>"
 		var img := Image.new()
 		img.load_svg_from_string(svg)
@@ -3044,7 +3102,10 @@ func _draw_cashier(lay: Dictionary, rc: Rect2, cs: Dictionary) -> void:
 		var t := _t_now() - float(cl.co.t0)
 		if t > 0.3 and t < world.checkout_scan_end(int(cl.co.n)) - 0.1:
 			vert = 0  # il scanne : de profil, tourné vers le tapis (à droite)
-	var who := {"_vp": Vector2(float(k.x) + 0.24, float(k.y) - 0.20), "_scale": 0.92, "_vert": vert, "_nohold": true,
+	var yawn: float = curios.yawn_of(k) if curios != null else 0.0
+	if yawn > 0.0:
+		vert = 1
+	var who := {"_vp": Vector2(float(k.x) + 0.24, float(k.y) - 0.20), "_scale": 0.92, "_vert": vert, "_nohold": true, "_yawn": yawn,
 		"_moving": false, "face": face, "cart": false, "items": 0, "state": "", "look": h, "tenue": tn, "fache_until": 0, "_blink": h}
 	_draw_client(lay, who)
 	# badge sur la poitrine
@@ -3436,7 +3497,15 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 	_leg(Rect2(-0.10, -0.24 - l1, 0.08, 0.24), bs, pants, skin)
 	_leg(Rect2(0.02, -0.24 - l2, 0.08, 0.24), bs, pants, skin)
 	# bras le long du corps (de face avec un caddie : tendus vers la poignée, dessinés après)
-	if not (has_cart and not up):
+	var yawn := float(cl.get("_yawn", 0.0))
+	if yawn > 0.0:  # (curiosité) il s'étire : les bras se lèvent au-dessus de la tête
+		for sx in [-1.0, 1.0]:
+			var sh := Vector2(sx * 0.15, -0.50)
+			var hd := sh.lerp(Vector2(sx * 0.24, -1.02), yawn)
+			draw_line(sh, hd, shirt.darkened(0.12), 0.07)
+			draw_circle(sh, 0.035, shirt.darkened(0.12))
+			draw_circle(hd, 0.032, skin)
+	elif not (has_cart and not up):
 		var held := has_basket or has_bag  # (de dos, tenu à gauche ; de face, à droite)
 		_box(Rect2(-0.205, -0.50 + swing * 0.6, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
 		_box(Rect2(0.135, -0.50 - swing * 0.6, 0.07, 0.17), shirt.darkened(0.12), 0.035, false)
@@ -3536,7 +3605,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		c.x += _side_step(cl, vp) * u
 	var feet := c + Vector2(-face * u * 0.20 if has_cart and vert == 0 else 0.0, u * 0.36)
 	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
-	var tt := deco_t if cl.has("_vp") else _t_now()
+	var tt: float = float(cl._tt) if cl.has("_tt") else (deco_t if cl.has("_vp") else _t_now())
 	var b := -absf(sin(tt * PI * 1.0)) * u * 0.025 if moving else 0.0
 	var swing := sin(tt * PI * 2.0) * 0.03 if moving else 0.0
 	var h: int = cl.look
@@ -3556,9 +3625,16 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	# clignement des yeux (en temps réel, chacun à son rythme)
 	var rt := Time.get_ticks_msec() / 1000.0
 	var blink := fposmod(rt + float(h) * 0.731, 3.3 + float(h % 5) * 0.4) < 0.13
-	draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
-	draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
-	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
+	# (curiosités) options de dessin : inclinaison, danse, pas d'ombre (quelqu'un qui roule en hauteur)
+	var rot := float(cl.get("_rot", 0.0))
+	var dz: float = curios.dance_of(cl) if curios != null and not cl.has("_vp") else 0.0
+	if dz > 0.0:
+		rot += sin(ev_t * 7.0) * 0.12 * dz
+		b -= absf(sin(ev_t * 7.0)) * u * 0.05 * dz
+	if not cl.has("_noshadow"):
+		draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
+		draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
+	draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 	var o := 0.012
 	if vert != 0:
 		_draw_client_vert(cl, vert, has_cart, has_basket, has_bag, swing, shirt, skin, pants, hair, h, bs, ts)
@@ -3584,8 +3660,9 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_line(Vector2(cx + 0.12, -0.40), Vector2(cx + 0.06, -0.46), Color("#6d7888"), 0.02)  # poignée
 	if vert == 0:
 		# jambes courtes et arrondies (elles partent de sous le buste)
-		_leg(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
-		_leg(Rect2(0.02 - swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
+		if cl.get("_legs", true):
+			_leg(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
+			_leg(Rect2(0.02 - swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
 		# corps en gélule, un peu ombré dans le dos
 		_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
 		_body_band(-0.16, -0.075, -0.55, -0.19, shirt.darkened(0.09))
@@ -3609,7 +3686,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_rect(Rect2(0.09, -0.37, 0.04, 0.05), PROD[h % PROD.size()])
 			draw_circle(Vector2(0.12, -0.34), 0.03, skin)
 		else:  # mains libres : le bras se balance en marchant
-			var hand := Vector2(0.02 + swing * 2.2, -0.31 + absf(swing) * 0.4)
+			var hand: Vector2 = cl._hand if cl.has("_hand") else Vector2(0.02 + swing * 2.2, -0.31 + absf(swing) * 0.4)
 			draw_line(Vector2(0.0, -0.47), hand + Vector2(0, -0.02), shirt.darkened(0.14), 0.058)
 			draw_circle(Vector2(0.0, -0.47), 0.029, shirt.darkened(0.14))
 			draw_circle(hand, 0.03, skin)
@@ -3702,6 +3779,12 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_line(hc + Vector2(-0.10, -0.05), hc + Vector2(-0.04, -0.03), Color("#222222"), 0.014)
 			draw_line(hc + Vector2(0.10, -0.05), hc + Vector2(0.04, -0.03), Color("#222222"), 0.014)
 			draw_arc(hc + Vector2(0.0, 0.11), 0.04, PI * 1.15, PI * 1.85, 8, Color("#222222"), 0.012)
+		elif float(cl.get("_yawn", 0.0)) > 0.25:  # (curiosité) il bâille : grande bouche ouverte
+			var yo := float(cl._yawn)
+			draw_set_transform(feet + Vector2(0, b) + Vector2(0, u * (hc.y + 0.085)), rot, Vector2(u, u * (0.6 + 0.6 * yo)))
+			draw_circle(Vector2.ZERO, 0.045, Color("#5a2a2a"))
+			draw_arc(Vector2.ZERO, 0.045, 0, TAU, 12, Color("#222222"), 0.01)
+			draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		else:
 			draw_arc(hc + Vector2(0.0, 0.06), 0.045, PI * 0.15, PI * 0.85, 8, Color("#222222"), 0.012)
 			for sx in [-0.12, 0.12]:
@@ -3724,7 +3807,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
 			draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
 	if acc != "":
-		draw_set_transform(feet + Vector2(0, b), 0.0, Vector2(face * u, u))
+		draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		_accessory(acc, head, hc, hair, T_TOP_COLS[(int(tn.tc) + 4) % T_TOP_COLS.size()] * modulate_person)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
