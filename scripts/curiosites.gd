@@ -397,6 +397,15 @@ func _tenue(r: RandomNumberGenerator, over := {}) -> Dictionary:
 	return tn
 
 
+## Une tenue d'enfant : jamais chauve, ni cheveux gris ou blancs (sans refaire le tirage).
+func _kid(tn: Dictionary) -> Dictionary:
+	if int(tn.hs) == 4:
+		tn.hs = [0, 1, 3, 5][(int(tn.hc) + int(tn.sk)) % 4]
+	if int(tn.hc) >= 5:
+		tn.hc = int(tn.hc) - 3
+	return tn
+
+
 func _tf(p: Vector2, u: float, face: float, rot := 0.0) -> void:
 	v.draw_set_transform(p, rot, Vector2(face * u, u))
 
@@ -506,7 +515,7 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			var tau := fposmod(tr, 1.6)
 			var d := 0.25 + 1.2 * (1.0 - exp(-tau / 0.6)) - 0.70 * tau  # (le ballon part vite, ralentit, il le rattrape)
 			var hop := -sin(tau / 0.35 * PI) * 0.06 if tau < 0.35 else 0.0
-			var kid := _tenue(r, {"bs": 1, "ac": 0 if r.randf() < 0.6 else 3})
+			var kid := _kid(_tenue(r, {"bs": 1, "ac": 0 if r.randf() < 0.6 else 3}))
 			_human(lay, x, lane, face, true, kid, look, {"_tt": tr * 2.0, "_scale": 0.72, "_hand": Vector2(0.08 + 0.10 * sin(tr * 4.0 * PI), -0.40)})
 			var bx := x + face * d
 			_ball(_feet(lay, bx, lane + 0.01, 0.72), u, bx / 0.08, 0.08, hop, Color("#e85d4a"))
@@ -577,7 +586,7 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 				if k == 0:
 					_human(lay, xk, lane, face, true, maitresse, look, {"_tt": tt})
 				else:
-					var kp := _human(lay, xk, lane + 0.02 * (k % 2), face, true, _tenue(r, {"ac": 0}), look + k, {"_tt": tt * 1.3 + k * 0.3, "_scale": 0.62})
+					var kp := _human(lay, xk, lane + 0.02 * (k % 2), face, true, _kid(_tenue(r, {"ac": 0})), look + k, {"_tt": tt * 1.3 + k * 0.3, "_scale": 0.62})
 					_vest(kp, u * 0.62, face, L)
 		"canards":
 			for k in 6:
