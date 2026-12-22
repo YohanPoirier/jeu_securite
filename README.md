@@ -7,9 +7,9 @@ programmes les robots (le premier : le robot nettoyeur). Les fonctionnalités du
 Le dépôt est public. Dans un terminal (Git Bash, par exemple), depuis le dossier où ranger le projet :
 
     cd ~/Documents
-    git clone https://github.com/YohanPoirier/jeu_securite.git
+    git clone https://github.com/YohanPoirier/py-market.git
 
-(`git clone` crée le dossier `jeu_securite`.) Pour les mises à jour : `git pull` dans ce dossier.
+(`git clone` crée le dossier `py-market`.) Pour les mises à jour : `git pull` dans ce dossier.
 Sans git : sur GitHub, bouton *Code* → *Download ZIP*.
 
 ## Ouvrir et jouer
