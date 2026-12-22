@@ -14,7 +14,7 @@ const DEFS := {
 	"velo": [3.0, "rue"], "tandem": [1.5, "rue"], "chien": [3.0, "rue"], "ballon_pied": [3.0, "rue"],
 	"trottinette": [3.0, "rue"], "skate": [2.0, "rue"], "rollers": [2.0, "rue"], "chien_laisse": [3.0, "rue"],
 	"chien_pigeons": [2.0, "rue"], "ballon_enfant": [2.0, "rue"], "facteur": [3.0, "rue"], "facteur_chien": [1.0, "rue"],
-	"livreur_velo": [2.0, "rue"], "poussette": [3.0, "rue"], "epaules": [2.0, "rue"], "baguette": [3.0, "rue"],
+	"livreur_velo": [2.0, "rue"], "poussette": [3.0, "rue"], "baguette": [3.0, "rue"],
 	"balayeur": [2.0, "rue"], "pigeons_dame": [1.5, "rue"], "chat_vitrine": [2.0, "rue"], "baudruche": [2.0, "rue"],
 	"ecoliers": [1.0, "rue"], "canards": [0.8, "rue"], "cartons": [1.0, "rue"], "monocycle": [0.7, "rue"],
 	"jongleur": [0.7, "rue"], "fanfare": [0.5, "rue"], "robot_livreur": [0.7, "rue"], "python": [0.5, "rue"],
@@ -24,7 +24,7 @@ const DEFS := {
 ## Vitesse (cases par seconde) et voie sur le trottoir (0 : contre la façade, 0,28 : les passants).
 const SPEED := {"velo": 3.2, "tandem": 2.8, "chien": 4.2, "ballon_pied": 1.5, "trottinette": 2.6, "skate": 2.4,
 	"rollers": 2.0, "chien_laisse": 1.6, "chien_pigeons": 4.6, "ballon_enfant": 1.9, "facteur": 2.8, "facteur_chien": 4.0,
-	"livreur_velo": 3.4, "poussette": 1.1, "epaules": 1.2, "baguette": 1.4, "balayeur": 1.0, "pigeons_dame": 1.0,
+	"livreur_velo": 3.4, "poussette": 1.1, "baguette": 1.4, "balayeur": 1.0, "pigeons_dame": 1.0,
 	"chat_vitrine": 1.2, "ecoliers": 1.0, "canards": 0.8, "cartons": 0.9, "monocycle": 1.4, "jongleur": 1.0,
 	"fanfare": 0.8, "robot_livreur": 0.7, "python": 1.1}
 const LANE := {"velo": 0.38, "tandem": 0.38, "chien": 0.34, "trottinette": 0.36, "skate": 0.36, "rollers": 0.34,
@@ -199,7 +199,8 @@ func walker_xs() -> Array:
 
 ## Ce qui arrive aux pigeons : {} rien de spécial ; {"off": décalage en cases, "flying", "face",
 ## "perched"} ils se sont envolés sur la corniche (un chien) ; {"x", "face", "hop"} ils vont picorer les
-## miettes de la dame, en sautillant.
+## miettes de la dame, en sautillant ({"dest", "g"} : ils vont de leur place (là où les passants les
+## ont poussés) jusqu'à dest, g de 0 à 1).
 func pigeon_fx(k: int, x: float) -> Dictionary:
 	if cur.is_empty():
 		return {}
@@ -234,7 +235,7 @@ func pigeon_fx(k: int, x: float) -> Dictionary:
 		var face := to_crumbs if g_out <= 0.0 else -to_crumbs
 		if not moving:  # ils picorent, tournés vers la dame ou vers les miettes
 			face = -dir if k == 0 else dir
-		return {"x": lerpf(x, dest, g), "face": face, "hop": moving}
+		return {"dest": dest, "g": g, "face": face, "hop": moving}
 	return {}
 
 
@@ -518,30 +519,6 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 		"poussette":
 			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.20, -0.42)})
 			_pram(hp + Vector2(face * u * 0.52, 0), u, face, tr, L)
-		"epaules":  # un enfant sur les épaules : assis derrière la tête, une jambe passe par-dessus l'épaule
-			var tn := _tenue(r)
-			var kid := _tenue(r, {"bs": 1, "ac": 0})
-			var ks := 0.66
-			var hp := _feet(lay, x, lane)
-			var bob := -absf(sin(tt * PI)) * 0.025
-			var hip := Vector2(-0.21, -0.66 + bob)  # (repère de l'adulte)
-			var kf := hip + Vector2(0, 0.24 * ks)
-			var kpants: Color = v.T_BOTTOM_COLS[int(kid.bc)] * L
-			var kskin: Color = v.T_SKINS[int(kid.sk)] * L
-			_tf(hp, u, face)  # la jambe du fond, qui pend dans le dos
-			_cap(hip + Vector2(0.02, 0.0), hip + Vector2(0.04, 0.17), 0.05, kskin * 0.8, 0.01)
-			_ell(hip + Vector2(0.06, 0.19), 0.042, 0.025, Color("#2b2f3a"), 0.006)
-			_reset()
-			_human(lay, x + face * kf.x, lane + kf.y + 0.36 * (1.0 - ks), face, false, kid, look + 7,
-				{"_scale": ks, "_legs": false, "_noshadow": true, "_hand": Vector2(0.24, -0.68)})
-			_human(lay, x, lane, face, true, tn, look, {"_tt": tt, "_hand": Vector2(0.13, -0.47)})
-			_tf(hp, u, face)  # la jambe de devant : par-dessus l'épaule, le mollet qui pend devant la poitrine
-			_cap(hip + Vector2(0.03, 0.03), Vector2(0.11, -0.575 + bob), 0.068, kpants, 0.01)
-			_cap(Vector2(0.11, -0.575 + bob), Vector2(0.13, -0.43 + bob), 0.052, kskin, 0.01)
-			_ell(Vector2(0.15, -0.41 + bob), 0.042, 0.025, Color("#2b2f3a"), 0.006)
-			v.draw_circle(Vector2(0.13, -0.47), 0.032, v.T_SKINS[int(tn.sk)] * L)  # la main de l'adulte tient la jambe
-			v.draw_arc(Vector2(0.13, -0.47), 0.032, 0, TAU, 10, OUTL, 0.006, true)
-			_reset()
 		"baguette":  # la baguette coincée sous le bras
 			var tn := _tenue(r)
 			var hand := Vector2(0.07, -0.33)
@@ -1361,8 +1338,9 @@ func _extra_pigeons(lay: Dictionary, tr: float, pass_name: String) -> void:
 		var fp := fposmod(tr + ph0, 1.7) / 1.7
 		var o_now := 0.18 * sin(seg * 1.9 + k)
 		var o_prev := 0.18 * sin((seg - 1.0) * 1.9 + k)
-		var hopping := fp < 0.16 and tr > land + 0.4 and tr < leave
-		var ox := lerpf(o_prev, o_now, fp / 0.16) if hopping else o_now
+		var eh := clampf(fp / 0.16, 0.0, 1.0)  # (toujours continu : il saute d'une place à l'autre)
+		var ox := lerpf(o_prev, o_now, eh * eh * (3.0 - 2.0 * eh))
+		var hopping := fp < 0.16 and tr > land + 0.2 and tr < leave
 		var face := signf(o_now - o_prev) if absf(o_now - o_prev) > 0.01 else side
 		var ground := _feet(lay, gx + ox, lane)
 		if tr < land:  # il arrive en volant

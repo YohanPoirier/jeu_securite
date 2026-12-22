@@ -1450,17 +1450,17 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 		var fl: bool = fx.flying
 		_pigeon_at(po, cell, float(fx.face), fl, ev_t * 4.0 + k, light, false, not fl and not fx.get("perched", false))
 		return
-	if fx.has("x"):  # (curiosité) ils viennent picorer les miettes, en sautillant
-		var pm := Vector2(lay.x0 + (lay.ox + float(fx.x)) * cell, gy)
-		var hopping: bool = fx.get("hop", false)
-		var hp2 := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if hopping else 0.0
-		_pigeon_at(pm - Vector2(0, hp2), cell, float(fx.face), false, deco_t + k * 2.0 / 3.0, light, not hopping)
-		return
 	var push := 0.0
 	for wx in walkers:
 		var d: float = hx - float(wx)
 		if absf(d) < 1.2:
 			push += signf(d if d != 0.0 else 1.0) * (1.2 - absf(d)) * 0.9
+	if fx.has("dest"):  # (curiosité) ils vont picorer les miettes, en sautillant (depuis là où ils sont)
+		var pm := Vector2(lay.x0 + (lay.ox + lerpf(hx + push, float(fx.dest), float(fx.g))) * cell, gy)
+		var hopping: bool = fx.get("hop", false)
+		var hp2 := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if hopping else 0.0
+		_pigeon_at(pm - Vector2(0, hp2), cell, float(fx.face), false, deco_t + k * 2.0 / 3.0, light, not hopping)
+		return
 	var x := hx + push
 	var p := Vector2(lay.x0 + (lay.ox + x) * cell, gy)
 	var face := 1.0 if (k == 0) == (push >= 0.0) else -1.0
