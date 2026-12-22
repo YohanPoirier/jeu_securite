@@ -489,6 +489,13 @@ func _approach(lay: Dictionary) -> Dictionary:
 
 # ---------- dessin ----------
 
+var checkout_style := 1  # (essais) couleur de la façade des caisses
+const CHECKOUT_COLS := [
+	[Color("#34405a"), Color("#252c3d"), Color("#2f6fd1"), Color("#1b2130")],  # bleu nuit
+	[Color("#e3e7ec"), Color("#c9ced6"), Color("#2f6fd1"), Color("#8d95a3")],  # gris clair, liseré bleu
+	[Color("#5b8fd6"), Color("#4a7cc2"), Color("#f4f6fa"), Color("#2f5a9a")],  # bleu moyen, liseré blanc
+	[Color("#f4f1ea"), Color("#e2ddd2"), Color("#e85d4a"), Color("#9a8f7d")],  # crème, liseré rouge
+]
 var static_only := false  # instance qui ne dessine que le décor fixe du magasin (voir _sync_static)
 var _static: Control = null
 var _static_key: Array = []
@@ -3089,9 +3096,10 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	draw_rect(Rect2(x, ty, s, s * 0.025), Color("#eef1f4"))  # rebord
 	draw_rect(Rect2(x, ty + th - s * 0.02, s, s * 0.02), Color("#c3c9d4"))
 	# façade
-	_vgrad(Rect2(x, y + s * 0.54, s, s * 0.40), Color("#34405a"), Color("#252c3d"))
-	draw_rect(Rect2(x, y + s * 0.565, s, s * 0.05), Color("#2f6fd1"))
-	draw_rect(Rect2(x, y + s * 0.88, s, s * 0.06), Color("#1b2130"))
+	var cc: Array = CHECKOUT_COLS[checkout_style]  # [haut, bas, liseré, plinthe]
+	_vgrad(Rect2(x, y + s * 0.54, s, s * 0.40), cc[0], cc[1])
+	draw_rect(Rect2(x, y + s * 0.565, s, s * 0.05), cc[2])
+	draw_rect(Rect2(x, y + s * 0.88, s, s * 0.06), cc[3])
 	for yy in [s * 0.34, s * 0.54, s * 0.94]:
 		draw_line(Vector2(x, y + yy), Vector2(x + s, y + yy), OUTL, 1.2)
 	if right_end:

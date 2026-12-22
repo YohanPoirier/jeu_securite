@@ -26,6 +26,9 @@ const DOOR := Rect2(652, 374, 296, 326)
 const WIN_R := Rect2(1020, 374, 420, 276)
 const BOARD := Rect2(1118, 452, 300, 336)  # l'ardoise (le menu)
 const ITEM_H := 52.0
+const PAPER := Vector2(380, 470)  # la liste de courses (repère du papier : coin en haut à gauche)
+const INK := Color("#2a3f8f")  # encre du stylo bille
+const PENCIL := Color("#8a8f99")
 const WALK_U := 168.0  # taille d'une « case » pour les personnages du trottoir
 
 var crowd_in  # personnages derrière la vitrine
@@ -41,6 +44,9 @@ var _walkers: Array = []
 var _queue: Array = []
 var _cars: Array = []
 var _sold_out_t := -10.0
+var menu_style := "main"  # (essais) « ardoise » ou « main » (notre liste de courses, tenue à la main)
+var _hov_t := 0.0  # moment où la ligne survolée a changé
+var _last_hov := -1
 
 
 func _ready() -> void:
@@ -105,6 +111,9 @@ func _day() -> float:
 # ---------------------------------------------------------------- animation
 
 func _tick(_delta: float) -> void:
+	if hovered != _last_hov:
+		_last_hov = hovered
+		_hov_t = t
 	if chosen >= 0:
 		var act: String = _menu[chosen][1]
 		var opens := act == "new" or act == "load"
@@ -190,6 +199,12 @@ func _item_rect(i: int) -> Rect2:
 
 
 func _item_at(v: Vector2) -> int:
+	if menu_style != "ardoise":
+		var lp := _paper_xform().affine_inverse() * v
+		for i in _menu.size():
+			if _list_item_rect(i).has_point(lp):
+				return i
+		return -1
 	for i in _menu.size():
 		if _item_rect(i).has_point(v):
 			return i
@@ -506,7 +521,7 @@ func _draw_posters(ci: Control) -> void:
 	text(ci, p.position + Vector2(70, 50), "PROMO", 30, Color("#d63c32"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
 	text(ci, p.position + Vector2(70, 108), "-20%", 48, Color("#23262e"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
 	text(ci, p.position + Vector2(70, 146), "sur les", 17, Color("#23262e"), FONT_SANS, HORIZONTAL_ALIGNMENT_CENTER)
-	text(ci, p.position + Vector2(70, 164), "boucles for", 17, Color("#23262e"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
+	text(ci, p.position + Vector2(70, 164), "fraises", 17, Color("#23262e"), FONT_SANS_B, HORIZONTAL_ALIGNMENT_CENTER)
 	# étiquette étoilée
 	var st := Vector2(WIN_L.end.x - 70, WIN_L.position.y + 70)
 	var pts := PackedVector2Array()
@@ -638,8 +653,13 @@ func _draw_fg(ci: Control) -> void:
 	# pigeons qui picorent sur le trottoir (ils s'envolent quand le magasin ouvre)
 	for k in 2:
 		_pigeon(ci, k)
-	# l'ardoise (le menu)
-	_draw_board(ci)
+	# le menu : l'ardoise, ou notre liste de courses (tenue à la main)
+	match menu_style:
+		"ardoise":
+			_draw_board(ci)
+		"main":
+			_draw_list(ci)
+
 	# pénombre de l'aube, qui se dissipe
 	if d < 1.0:
 		ci.draw_rect(Rect2(-400, -400, VW + 800, VH + 800), Color(0.10, 0.12, 0.30, 0.22 * (1.0 - d)))
@@ -752,4 +772,156 @@ func _draw_board(ci: Control) -> void:
 	ci.draw_polyline(rr_pts(Rect2(dc.x - 10, dc.y - 32, 20, 18), 5), Color(chalk, 0.7), 2.0, true)
 	ci.draw_circle(dc + Vector2(-9, 10), 4, Color(chalk, 0.7))
 	ci.draw_circle(dc + Vector2(9, 10), 4, Color(chalk, 0.7))
-	text(ci, Vector2(b.position.x + 22, b.end.y - 16), "le tout en Python !", 16, Color(chalk, 0.75), FONT_SANS)
+
+
+
+# ---------------------------------------------------------------- le menu : notre liste de courses
+
+## Repère du papier → repère virtuel : la liste se balance un peu dans notre main (on respire), puis
+## on la baisse quand on entre dans le magasin.
+func _paper_xform() -> Transform2D:
+	var lower := 0.0
+	if chosen >= 0 and (_menu[chosen][1] == "new" or _menu[chosen][1] == "load"):
+		var x := clampf((t - chosen_t - 0.8) / 0.9, 0.0, 1.0)
+		lower = x * x * 760.0
+	return Transform2D(-0.06 + 0.012 * sin(t * 1.3), Vector2(1090, 372 + 5.0 * sin(t * 0.9) + lower))
+
+
+func _list_item_rect(i: int) -> Rect2:
+	return Rect2(40, 98 + i * 58, 320, 56)
+
+
+## Contour du papier, déchiré en haut (arraché d'un bloc-notes).
+func _paper_pts(off: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := 24
+	for k in n + 1:
+		pts.append(off + Vector2(PAPER.x * k / n, 4.0 * h01(k, 11) + (3.0 if k % 2 == 0 else 0.0)))
+	pts.append(off + PAPER)
+	pts.append(off + Vector2(0, PAPER.y))
+	return pts
+
+
+## Écriture au stylo, un peu penchée, dans le repère du papier T.
+func _ink(ci: Control, T: Transform2D, pos: Vector2, s: String, sz: float, col: Color, bold := false) -> void:
+	_local = T * Transform2D(0.0, Vector2.ONE, -0.18, pos)
+	text(ci, Vector2.ZERO, s, sz, col, FONT_SANS_B if bold else FONT_SANS)
+	_local = T
+	begin(ci)
+
+
+func _draw_list(ci: Control) -> void:
+	var T := _paper_xform()
+	_local = T
+	begin(ci)
+	_draw_hand(ci, false)  # la main, derrière le papier
+	_local = T
+	begin(ci)
+	ci.draw_colored_polygon(_paper_pts(Vector2(10, 12)), Color(0, 0, 0, 0.22))
+	var pts := _paper_pts(Vector2.ZERO)
+	ci.draw_colored_polygon(pts, Color("#fbf8ef"))
+	for k in range(3, 16):  # lignes du bloc
+		ci.draw_line(Vector2(0, 29.0 * k + 8.0), Vector2(PAPER.x, 29.0 * k + 8.0), Color("#9cc3e6", 0.5), 1.5)
+	ci.draw_line(Vector2(48, 10), Vector2(48, PAPER.y), Color("#e88a8a", 0.6), 1.5)
+	var loop := pts.duplicate()
+	loop.append(pts[0])
+	ci.draw_polyline(loop, OUTL, 2.0, true)
+	_ink(ci, T, Vector2(64, 66), "Liste de courses", 28, INK, true)
+	ci.draw_polyline(PackedVector2Array([Vector2(60, 77), Vector2(124, 81), Vector2(194, 76), Vector2(266, 80), Vector2(310, 77)]), Color(INK, 0.8), 2.5, true)
+	for i in _menu.size():
+		var r := _list_item_rect(i)
+		var y := r.position.y + 40.0
+		var act: bool = _menu[i][2]
+		var label: String = _menu[i][0]
+		var shake := 0.0
+		var col := INK if act else Color(PENCIL, 0.7)
+		if not act and t - _sold_out_t < 0.4:
+			col = Color("#d63c32")
+			shake = sin((t - _sold_out_t) * 60.0) * 3.0
+		# case à cocher, tracée à la main
+		var b := Vector2(62 + shake, y - 25)
+		ci.draw_polyline(PackedVector2Array([b + Vector2(1, 0), b + Vector2(26, 2), b + Vector2(25, 27), b + Vector2(-1, 26), b + Vector2(1, -1)]), Color(col, 0.9), 2.2, true)
+		_ink(ci, T, Vector2(104 + shake, y), label, 25, col)
+		if not act:  # rien à reprendre : un petit trait au crayon dans la case
+			ci.draw_line(b + Vector2(7, 14), b + Vector2(19, 13), Color(PENCIL, 0.8), 2.5)
+		var hi := i == hovered or i == chosen
+		if hi and act:  # coche au stylo rouge, tracée d'un geste
+			var f := ease_out((t - (chosen_t if i == chosen and i != _last_hov else _hov_t)) * 5.0)
+			if i == chosen:
+				f = 1.0
+			var c0 := b + Vector2(4, 12)
+			var c1 := b + Vector2(12, 24)
+			var c2 := b + Vector2(34, -10)
+			var red := Color("#d63c32")
+			if f < 0.35:
+				ci.draw_line(c0, c0.lerp(c1, f / 0.35), red, 4.0, true)
+			else:
+				ci.draw_line(c0, c1, red, 4.0, true)
+				ci.draw_line(c1, c1.lerp(c2, (f - 0.35) / 0.65), red, 4.0, true)
+		if i == chosen:  # et on barre la ligne
+			var g := ease_out((t - chosen_t - 0.15) / 0.35)
+			if g > 0.0:
+				var w := text_width(label, 25, FONT_SANS) + 16.0
+				ci.draw_line(Vector2(98, y - 9), Vector2(98 + w * g, y - 11), Color(INK, 0.9), 3.0, true)
+	# en bas : une ligne qui n'a rien à voir, au crayon, et le petit robot dessiné au stylo
+	var yb := _list_item_rect(_menu.size()).position.y + 34.0
+	_ink(ci, T, Vector2(104, yb), "+ du lait !", 22, Color(PENCIL, 0.85))
+	var dc := Vector2(PAPER.x - 56, PAPER.y - 78)
+	ci.draw_polyline(rr_pts(Rect2(dc.x - 20, dc.y - 12, 40, 24), 7), Color(INK, 0.75), 2.0, true)
+	ci.draw_polyline(rr_pts(Rect2(dc.x - 12, dc.y - 32, 24, 20), 6), Color(INK, 0.75), 2.0, true)
+	ci.draw_circle(dc + Vector2(-5, -22), 2.2, Color(INK, 0.75))
+	ci.draw_circle(dc + Vector2(5, -22), 2.2, Color(INK, 0.75))
+	ci.draw_circle(dc + Vector2(-11, 14), 4, Color(INK, 0.75))
+	ci.draw_circle(dc + Vector2(11, 14), 4, Color(INK, 0.75))
+	_draw_hand(ci, true)  # le pouce, devant
+	_local = Transform2D.IDENTITY
+	begin(ci)
+
+
+## Ellipse pleine avec contour.
+func _ell(ci: Control, c: Vector2, rx: float, ry: float, fill: Color, w := 2.5) -> void:
+	var pts := PackedVector2Array()
+	for k in 28:
+		var a := TAU * k / 28.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	poly(ci, pts, fill, w)
+
+
+const SKIN_ME := Color("#e7b48f")
+const SLEEVE_ME := Color("#4f7fc4")
+
+
+## Courbe lisse (Catmull-Rom) passant par les points, fermée.
+static func spline(pts: Array, seg := 8) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := pts.size()
+	for i in n:
+		var p0: Vector2 = pts[(i - 1 + n) % n]
+		var p1: Vector2 = pts[i]
+		var p2: Vector2 = pts[(i + 1) % n]
+		var p3: Vector2 = pts[(i + 2) % n]
+		for k in seg:
+			var u := float(k) / seg
+			var u2 := u * u
+			var u3 := u2 * u
+			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3))
+	return out
+
+
+## Notre main gauche, qui tient la liste par le coin en bas à gauche (repère du papier) : la manche
+## et la main derrière le papier, puis le pouce posé devant.
+func _draw_hand(ci: Control, front: bool) -> void:
+	var y0 := PAPER.y
+	if not front:
+		poly(ci, spline([Vector2(-70, y0 + 92), Vector2(20, y0 + 104), Vector2(104, y0 + 98), Vector2(96, y0 + 300),
+			Vector2(60, y0 + 520), Vector2(-200, y0 + 500), Vector2(-150, y0 + 300)]), SLEEVE_ME, 2.5)
+		ci.draw_polyline(spline([Vector2(-66, y0 + 112), Vector2(20, y0 + 126), Vector2(100, y0 + 120)], 6).slice(0, 13), SLEEVE_ME.darkened(0.2), 3.0, true)
+		poly(ci, spline([Vector2(-44, y0 - 54), Vector2(-54, y0 - 10), Vector2(-48, y0 + 40), Vector2(-28, y0 + 96),
+			Vector2(40, y0 + 112), Vector2(96, y0 + 96), Vector2(102, y0 + 46), Vector2(70, y0 + 6), Vector2(10, y0 - 34)]), SKIN_ME, 2.5)
+		ci.draw_polyline(PackedVector2Array([Vector2(-46, y0 + 6), Vector2(-36, y0 + 30), Vector2(-22, y0 + 46)]), Color(OUTL, 0.35), 2.0, true)
+		return
+	var th := [Vector2(12, y0 + 58), Vector2(22, y0 + 14), Vector2(42, y0 - 22), Vector2(62, y0 - 42), Vector2(84, y0 - 40),
+		Vector2(90, y0 - 22), Vector2(78, y0 + 4), Vector2(64, y0 + 38), Vector2(58, y0 + 66)]
+	poly(ci, spline(th), SKIN_ME, 2.5)
+	ci.draw_polyline(PackedVector2Array([Vector2(72, y0 + 14), Vector2(80, y0 - 6), Vector2(86, y0 - 22)]), SKIN_ME.darkened(0.12), 5.0, true)
+	poly(ci, spline([Vector2(66, y0 - 34), Vector2(78, y0 - 38), Vector2(84, y0 - 28), Vector2(76, y0 - 18), Vector2(64, y0 - 22)], 5), SKIN_ME.lightened(0.3), 1.5)
