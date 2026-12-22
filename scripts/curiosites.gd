@@ -17,7 +17,7 @@ const DEFS := {
 	"livreur_velo": [2.0, "rue"], "poussette": [3.0, "rue"], "baguette": [3.0, "rue"],
 	"balayeur": [2.0, "rue"], "pigeons_dame": [1.5, "rue"], "chat_vitrine": [2.0, "rue"], "baudruche": [2.0, "rue"],
 	"ecoliers": [1.0, "rue"], "canards": [0.8, "rue"], "cartons": [1.0, "rue"], "monocycle": [0.7, "rue"],
-	"jongleur": [0.7, "rue"], "fanfare": [0.5, "rue"], "robot_livreur": [0.7, "rue"], "python": [0.5, "rue"],
+	"jongleur": [0.7, "rue"], "fanfare": [0.5, "rue"], "robot_livreur": [0.7, "rue"],
 	"frigo": [2.0, "magasin"], "chat_rayon": [1.0, "magasin"], "mouche": [2.0, "magasin"],
 	"baille": [2.0, "magasin"], "danse": [2.0, "magasin"],
 }
@@ -26,9 +26,9 @@ const SPEED := {"velo": 3.2, "tandem": 2.8, "chien": 4.2, "ballon_pied": 1.5, "t
 	"rollers": 2.0, "chien_laisse": 1.6, "chien_pigeons": 4.6, "ballon_enfant": 1.9, "facteur": 2.8, "facteur_chien": 4.0,
 	"livreur_velo": 3.4, "poussette": 1.1, "baguette": 1.4, "balayeur": 1.0, "pigeons_dame": 1.0,
 	"chat_vitrine": 1.2, "ecoliers": 1.0, "canards": 0.8, "cartons": 0.9, "monocycle": 1.4, "jongleur": 1.0,
-	"fanfare": 0.8, "robot_livreur": 0.7, "python": 1.1}
+	"fanfare": 0.8, "robot_livreur": 0.7}
 const LANE := {"velo": 0.38, "tandem": 0.38, "chien": 0.34, "trottinette": 0.36, "skate": 0.36, "rollers": 0.34,
-	"facteur": 0.38, "facteur_chien": 0.38, "livreur_velo": 0.40, "chien_pigeons": 0.34, "chat_vitrine": -0.72}
+	"facteur": 0.38, "facteur_chien": 0.38, "livreur_velo": 0.30, "chien_pigeons": 0.34, "chat_vitrine": -0.72}
 ## Ceux qui ont un chien : les pigeons s'envolent sur la corniche quand il arrive.
 const DOG_EVENTS := ["chien", "chien_pigeons", "chien_laisse", "facteur_chien"]
 
@@ -509,7 +509,7 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			var kid := _tenue(r, {"bs": 1, "ac": 0 if r.randf() < 0.6 else 3})
 			_human(lay, x, lane, face, true, kid, look, {"_tt": tr * 2.0, "_scale": 0.72, "_hand": Vector2(0.08 + 0.10 * sin(tr * 4.0 * PI), -0.40)})
 			var bx := x + face * d
-			_ball(_feet(lay, bx, lane + 0.02), u, bx / 0.08, 0.08, hop, Color("#e85d4a"))
+			_ball(_feet(lay, bx, lane + 0.01, 0.72), u, bx / 0.08, 0.08, hop, Color("#e85d4a"))
 		"trottinette":
 			_scooter(lay, x, lane, face, tr, _tenue(r), look)
 		"skate":
@@ -600,7 +600,6 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 				_reset()
 			else:
 				var hp := _feet(lay, x, lane)
-				_hat(hp + Vector2(u * 0.36, u * 0.05), u, L)
 				var jc := _cascade(float(pm[2]))
 				_human(lay, x, lane, 1.0, false, tn, look, {"_vert": 1, "_jug": jc[1]})
 				_tf(hp, u, 1.0)
@@ -620,11 +619,6 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 				_band_gear(mp, u, face, tr, k, L, false)
 		"robot_livreur":
 			_delivery_bot(_feet(lay, x, lane), u, face, tr, L)
-		"python":  # un grand python sur les épaules
-			var hp := _feet(lay, x, lane) + Vector2(0, -absf(sin(tt * PI)) * u * 0.025)
-			_snake(hp, u, face, tr, L, true)
-			_human(lay, x, lane, face, true, _tenue(r, {"ac": 2}), look, {"_tt": tt, "_hand": Vector2(0.21, -0.35)})
-			_snake(hp, u, face, tr, L, false)
 
 
 ## Quelqu'un à vélo (variante : « facteur » avec sa sacoche, « cube » livreur avec son sac, « tandem »).
@@ -941,60 +935,6 @@ func _jball(c: Vector2, rr: float, col: Color) -> void:
 	v.draw_circle(c + Vector2(-0.35, -0.35) * rr, rr * 0.35, Color(1, 1, 1, 0.55))
 
 
-## Le chapeau retourné du jongleur, par terre, avec quelques pièces.
-func _hat(p: Vector2, u: float, L: Color) -> void:
-	_tf(p, u, 1.0)
-	_ell(Vector2(0, -0.02), 0.13, 0.04, Color("#2b2f3a") * L, 0.01)
-	_ell(Vector2(0, -0.035), 0.085, 0.026, Color("#12151c"), 0.0)
-	v.draw_circle(Vector2(-0.02, -0.04), 0.016, Color("#f2c230"))
-	v.draw_circle(Vector2(0.03, -0.036), 0.013, Color("#d9dde5"))
-	_reset()
-
-
-## Le python sur les épaules (repère des pieds de celui qui le porte) : back : la queue qui pend dans
-## le dos (dessinée avant lui) ; sinon le corps qui passe devant, et la tête qui regarde devant.
-func _snake(p: Vector2, u: float, face: float, tr: float, L: Color, back: bool) -> void:
-	_tf(p, u, face)
-	var col := Color("#7aae3e") * L
-	var spot := Color("#3f6f24") * L
-	var pts: PackedVector2Array
-	if back:
-		pts = _smooth(PackedVector2Array([Vector2(-0.14, -0.58), Vector2(-0.21, -0.48), Vector2(-0.22, -0.36), Vector2(-0.19, -0.25), Vector2(-0.21, -0.14)]))
-	else:
-		var sw := sin(tr * 2.2) * 0.02
-		var hd := Vector2(0.37 + 0.02 * sin(tr * 1.7), -0.60 + 0.03 * sin(tr * 2.3))
-		pts = _smooth(PackedVector2Array([Vector2(-0.02, -0.585), Vector2(0.08, -0.565), Vector2(0.17, -0.50), Vector2(0.21, -0.40),
-			Vector2(0.24, -0.34) + Vector2(0, sw), Vector2(0.30, -0.40), Vector2(0.33, -0.52), hd]))
-	var n := pts.size()
-	for pass_k in 2:  # contour, puis le corps (plus fin vers la queue)
-		for i in n - 1:
-			var w := 0.07
-			if back:
-				w = lerpf(0.07, 0.025, float(i) / float(n - 1))
-			if pass_k == 0:
-				v.draw_line(pts[i], pts[i + 1], OUTL, w + 0.024)
-				v.draw_circle(pts[i], (w + 0.024) / 2.0, OUTL)
-			else:
-				v.draw_line(pts[i], pts[i + 1], col, w)
-				v.draw_circle(pts[i], w / 2.0, col)
-	for i in range(1, n - 1, 3):  # les taches du dessus
-		v.draw_circle(pts[i] + Vector2(0, -0.008), 0.014, spot)
-	if not back:
-		var hd: Vector2 = pts[n - 1]
-		var dirv := (pts[n - 1] - pts[n - 3]).normalized()
-		var hc := hd + dirv * 0.03
-		_ell(hc, 0.07, 0.048, col, 0.012, dirv.angle())
-		v.draw_circle(hc + dirv.rotated(-0.9) * 0.035, 0.012, OUTL)  # œil
-		v.draw_circle(hc + dirv.rotated(-0.9) * 0.035 + Vector2(0.003, -0.003), 0.004, Color(1, 1, 1, 0.9))
-		if fposmod(tr, 1.5) < 0.3:  # la langue fourchue
-			var t0 := hc + dirv * 0.07
-			var t1 := t0 + dirv * 0.05
-			v.draw_line(t0, t1, Color("#d63c32"), 0.009)
-			v.draw_line(t1, t1 + dirv.rotated(0.5) * 0.025, Color("#d63c32"), 0.008)
-			v.draw_line(t1, t1 + dirv.rotated(-0.5) * 0.025, Color("#d63c32"), 0.008)
-	_reset()
-
-
 ## Courbe lisse (Catmull-Rom) passant par les points donnés.
 func _smooth(q: PackedVector2Array, per := 4) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -1212,51 +1152,102 @@ func _ev_cat_window(lay: Dictionary, tr: float) -> void:
 	_cat(p, u * 1.05, face, tr, "assis" if not pm[1] else "marche", _light())
 
 
-func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, fur := Color("#5a5f6b")) -> void:
+## Un chat, dans le même style que le chien : corps arrondi, pattes épaisses, grosse tête ; « marche »
+## (de profil) ou « assis » (la tête tournée vers nous ; il se lèche la patte de temps en temps).
+func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, fur := Color("#6b7080")) -> void:
 	_shadow(p, u, 0.2)
 	_tf(p, u, face)
 	var col := fur * L
+	var far := col.darkened(0.18)
+	var bib := Color("#f4f1ea") * L  # le plastron et le museau blancs
 	var ph := tr * 9.0
 	if pose == "marche":
-		for lg in [[-0.14, 0.0], [-0.08, PI], [0.10, PI * 0.5], [0.16, PI * 1.5]]:
-			var sw: float = sin(ph + float(lg[1])) * 0.05
-			v.draw_line(Vector2(float(lg[0]), -0.16), Vector2(float(lg[0]) + sw, -0.01), col, 0.035)
-		v.draw_polyline(PackedVector2Array([Vector2(-0.20, -0.22), Vector2(-0.30, -0.34), Vector2(-0.28, -0.48)]), col, 0.035, true)
-		_ell(Vector2(0.0, -0.20), 0.20, 0.07, col)
-		_cat_head(Vector2(0.22, -0.30), col, false, tr)
-	else:  # assis : arrière-train rond, poitrail, pattes avant droites, la queue enroulée devant les pattes
+		for lg in [[0.11, PI], [-0.10, 0.0]]:  # pattes du fond
+			_cat_leg(float(lg[0]), ph + float(lg[1]), far)
+		var sway := sin(tr * 3.0) * 0.15
+		var tail := _smooth(PackedVector2Array([Vector2(-0.15, -0.19), Vector2(-0.24, -0.24), Vector2(-0.27, -0.34).rotated(sway * 0.3), Vector2(-0.23, -0.44) + Vector2(sway * 0.05, 0)]))
+		_stroke(tail, 0.045, col)
+		_cap(Vector2(-0.12, -0.18), Vector2(0.10, -0.19), 0.15, col, 0.012)  # corps
+		_ell(Vector2(0.03, -0.135), 0.07, 0.022, bib, 0.0)
+		for lg in [[0.07, 0.0], [-0.14, PI]]:  # pattes de devant
+			_cat_leg(float(lg[0]), ph + float(lg[1]), col)
+		var hc := Vector2(0.17, -0.28) + Vector2(0, absf(sin(ph)) * -0.008)
+		_cat_head_side(hc, col, bib, tr)
+	else:
 		var lick := fposmod(tr, 3.0) < 1.2
-		_ell(Vector2(-0.07, -0.11), 0.12, 0.11, col)  # arrière-train
-		_ell(Vector2(0.03, -0.25), 0.08, 0.15, col, 0.012, -0.22)  # poitrail
-		_cap(Vector2(0.09, -0.20), Vector2(0.10, -0.02), 0.042, col.darkened(0.12), 0.01)  # patte du fond
-		if not lick:
-			_cap(Vector2(0.05, -0.20), Vector2(0.055, -0.02), 0.045, col, 0.01)
-		# la queue : elle part du bas de l'arrière-train et s'enroule devant les pattes
-		var tail := _smooth(PackedVector2Array([Vector2(-0.17, -0.06), Vector2(-0.10, -0.005), Vector2(0.02, 0.0), Vector2(0.12, -0.015), Vector2(0.16, -0.06)]))
-		v.draw_polyline(tail, OUTL, 0.065, true)
-		v.draw_circle(tail[tail.size() - 1], 0.0325, OUTL)
-		v.draw_polyline(tail, col, 0.042, true)
-		v.draw_circle(tail[tail.size() - 1], 0.021, col)
-		var hc := Vector2(0.05, -0.43) + (Vector2(0.02, 0.05) if lick else Vector2.ZERO)
+		_ell(Vector2(-0.05, -0.10), 0.115, 0.10, col, 0.012)  # arrière-train
+		# la queue : elle part de l'arrière-train et s'enroule devant les pattes
+		var tail := _smooth(PackedVector2Array([Vector2(-0.14, -0.05), Vector2(-0.08, -0.008), Vector2(0.03, -0.004), Vector2(0.12, -0.02), Vector2(0.16, -0.06)]))
+		_stroke(tail, 0.048, col)
+		_cap(Vector2(0.10, -0.17), Vector2(0.105, -0.025), 0.05, far, 0.01)  # patte du fond
+		_cap(Vector2(0.03, -0.13), Vector2(0.05, -0.29), 0.15, col, 0.012)  # poitrail
+		_ell(Vector2(0.05, -0.22), 0.045, 0.07, bib, 0.0)
 		if lick:  # la patte levée jusqu'à la bouche
-			_cap(Vector2(0.06, -0.22), Vector2(0.11, -0.38), 0.045, col, 0.01)
-		_cat_head(hc, col, lick, tr)
+			_cap(Vector2(0.06, -0.20), Vector2(0.09, -0.36), 0.05, col, 0.01)
+		else:
+			_cap(Vector2(0.06, -0.17), Vector2(0.065, -0.025), 0.05, col, 0.01)
+			_ell(Vector2(0.07, -0.02), 0.034, 0.02, bib, 0.008)
+		var hc := Vector2(0.05, -0.40) + (Vector2(0.02, 0.04) if lick else Vector2.ZERO)
+		_cat_head(hc, col, bib, lick, tr)
 	_reset()
 
 
-func _cat_head(hc: Vector2, col: Color, eyes_shut: bool, tr: float) -> void:
-	v.draw_colored_polygon(PackedVector2Array([hc + Vector2(-0.08, -0.04), hc + Vector2(-0.07, -0.15), hc + Vector2(-0.01, -0.07)]), col)
-	v.draw_colored_polygon(PackedVector2Array([hc + Vector2(0.08, -0.04), hc + Vector2(0.07, -0.15), hc + Vector2(0.01, -0.07)]), col)
-	_ell(hc, 0.09, 0.08, col)
-	if eyes_shut or fposmod(tr, 4.0) < 0.15:
-		v.draw_line(hc + Vector2(-0.05, -0.01), hc + Vector2(-0.02, -0.01), OUTL, 0.01)
-		v.draw_line(hc + Vector2(0.02, -0.01), hc + Vector2(0.05, -0.01), OUTL, 0.01)
+func _cat_leg(x: float, ph: float, col: Color) -> void:
+	var sw := sin(ph) * 0.045
+	var lift := maxf(0.0, cos(ph)) * 0.02
+	_cap(Vector2(x, -0.15), Vector2(x + sw, -0.025 - lift), 0.05, col, 0.01)
+
+
+## Un trait épais aux bouts ronds, cerné (la queue).
+func _stroke(pts: PackedVector2Array, w: float, col: Color) -> void:
+	v.draw_polyline(pts, OUTL, w + 0.022, true)
+	v.draw_circle(pts[0], (w + 0.022) / 2.0, OUTL)
+	v.draw_circle(pts[pts.size() - 1], (w + 0.022) / 2.0, OUTL)
+	v.draw_polyline(pts, col, w, true)
+	v.draw_circle(pts[0], w / 2.0, col)
+	v.draw_circle(pts[pts.size() - 1], w / 2.0, col)
+
+
+## Tête de chat de profil (il marche).
+func _cat_head_side(hc: Vector2, col: Color, bib: Color, tr: float) -> void:
+	for e in [[Vector2(-0.055, -0.05), Vector2(-0.045, -0.15), Vector2(0.0, -0.075)], [Vector2(0.0, -0.075), Vector2(0.03, -0.155), Vector2(0.06, -0.06)]]:
+		var tri := PackedVector2Array([hc + (e[0] as Vector2), hc + (e[1] as Vector2), hc + (e[2] as Vector2)])
+		v.draw_colored_polygon(tri, col)
+		tri.append(tri[0])
+		v.draw_polyline(tri, OUTL, 0.01, true)
+	_ell(hc, 0.085, 0.078, col, 0.012)
+	_ell(hc + Vector2(0.055, 0.03), 0.04, 0.03, bib, 0.0)  # museau
+	v.draw_circle(hc + Vector2(0.088, 0.012), 0.012, Color("#f08a9a"))
+	if fposmod(tr, 4.0) < 0.15:
+		v.draw_line(hc + Vector2(0.02, -0.01), hc + Vector2(0.055, -0.01), OUTL, 0.01)
 	else:
-		v.draw_circle(hc + Vector2(-0.035, -0.01), 0.016, Color("#d8e26a"))
-		v.draw_circle(hc + Vector2(0.035, -0.01), 0.016, Color("#d8e26a"))
-		v.draw_circle(hc + Vector2(-0.035, -0.01), 0.007, OUTL)
-		v.draw_circle(hc + Vector2(0.035, -0.01), 0.007, OUTL)
-	v.draw_circle(hc + Vector2(0, 0.03), 0.01, Color("#f08a9a"))
+		_ell(hc + Vector2(0.038, -0.012), 0.018, 0.022, Color("#d8e26a"), 0.006)
+		v.draw_line(hc + Vector2(0.042, -0.03), hc + Vector2(0.042, 0.006), OUTL, 0.008)
+	for k in 2:  # moustaches
+		v.draw_line(hc + Vector2(0.07, 0.035), hc + Vector2(0.15, 0.02 + 0.03 * k), Color(OUTL, 0.6), 0.005)
+
+
+## Tête de chat de face (il est assis et nous regarde).
+func _cat_head(hc: Vector2, col: Color, bib: Color, eyes_shut: bool, tr: float) -> void:
+	for sx: float in [-1.0, 1.0]:
+		var tri := PackedVector2Array([hc + Vector2(sx * 0.085, -0.03), hc + Vector2(sx * 0.075, -0.15), hc + Vector2(sx * 0.015, -0.075)])
+		v.draw_colored_polygon(tri, col)
+		tri.append(tri[0])
+		v.draw_polyline(tri, OUTL, 0.01, true)
+		v.draw_colored_polygon(PackedVector2Array([hc + Vector2(sx * 0.07, -0.05), hc + Vector2(sx * 0.068, -0.12), hc + Vector2(sx * 0.035, -0.07)]), Color("#f0a3ad"))
+	_ell(hc, 0.095, 0.085, col, 0.012)
+	_ell(hc + Vector2(0, 0.04), 0.05, 0.035, bib, 0.0)  # museau
+	if eyes_shut or fposmod(tr, 4.0) < 0.15:
+		v.draw_arc(hc + Vector2(-0.035, -0.01), 0.018, PI * 0.1, PI * 0.9, 6, OUTL, 0.01, true)
+		v.draw_arc(hc + Vector2(0.035, -0.01), 0.018, PI * 0.1, PI * 0.9, 6, OUTL, 0.01, true)
+	else:
+		for sx: float in [-1.0, 1.0]:
+			_ell(hc + Vector2(sx * 0.035, -0.012), 0.018, 0.022, Color("#d8e26a"), 0.006)
+			v.draw_line(hc + Vector2(sx * 0.035, -0.03), hc + Vector2(sx * 0.035, 0.006), OUTL, 0.008)
+	v.draw_circle(hc + Vector2(0, 0.025), 0.012, Color("#f08a9a"))
+	for sx: float in [-1.0, 1.0]:  # moustaches
+		for k in 2:
+			v.draw_line(hc + Vector2(sx * 0.04, 0.045), hc + Vector2(sx * 0.13, 0.03 + 0.03 * k), Color(OUTL, 0.6), 0.005)
 
 
 ## Où tombe le pain de la dame (en cases) : un peu devant elle.
@@ -1391,7 +1382,6 @@ func _ev_fridge(lay: Dictionary, tr: float) -> void:
 		var door := Rect2(x0 + 3, fy + u * 0.16, u - 6, u * 0.65)
 		if not on:
 			v.draw_rect(door, Color(0.05, 0.07, 0.13, 0.55))
-			v.draw_rect(Rect2(door.position.x, door.end.y, door.size.x, u * 0.35), Color(0.05, 0.07, 0.13, 0.12))
 		elif flash:
 			v.draw_rect(door, Color(1, 1, 1, 0.22))
 
