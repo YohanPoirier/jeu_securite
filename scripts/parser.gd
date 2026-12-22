@@ -8,9 +8,9 @@ extends RefCounted
 
 const UNSUPPORTED := ["import", "from", "class", "lambda", "try", "except",
 	"finally", "with", "as", "global", "nonlocal", "del", "assert", "raise", "yield", "is",
-	"in", "async", "await"]
+	"async", "await"]
 const RESERVED := ["if", "elif", "else", "while", "for", "pass", "break", "continue",
-	"and", "or", "not", "def", "return"]
+	"and", "or", "not", "def", "return", "in"]
 const AUGOPS := ["+=", "-=", "*=", "/=", "//=", "%=", "**="]
 const CMPOPS := ["==", "!=", "<", ">", "<=", ">="]
 
@@ -450,8 +450,13 @@ func _comparison():
 	var ops: Array = []
 	var rights: Array = []
 	var line: int = _peek().line
-	while _peek().t == "OP" and CMPOPS.has(_peek().v):
-		ops.append(_next().v)
+	while (_peek().t == "OP" and CMPOPS.has(_peek().v)) or _at("NAME", "in") or (_at("NAME", "not") and toks[p + 1].t == "NAME" and toks[p + 1].v == "in"):
+		if _at("NAME", "not"):
+			_next()
+			_next()
+			ops.append("not in")
+		else:
+			ops.append(_next().v)
 		var r = _arith()
 		if r == null:
 			return null
@@ -592,6 +597,28 @@ func _atom():
 				return {"k": "str", "v": t.v, "line": t.line}  # les points cardinaux sont des constantes
 			return {"k": "name", "id": t.v, "line": t.line}
 		"OP":
+			if t.v == "{":  # un dictionnaire : {}, {"lait": 3, "pain": 2}
+				_next()
+				var keys: Array = []
+				var vals: Array = []
+				while not _at("OP", "}"):
+					var dk = _expr()
+					if dk == null:
+						return null
+					if not _expect_op(":", "Dans un dictionnaire, chaque clé est suivie de « : » puis de sa valeur, par exemple {\"lait\": 3}."):
+						return null
+					var dv = _expr()
+					if dv == null:
+						return null
+					keys.append(dk)
+					vals.append(dv)
+					if _at("OP", ","):
+						_next()
+						continue
+					break
+				if not _expect_op("}", "Il manque « } » pour fermer le dictionnaire."):
+					return null
+				return {"k": "dict", "keys": keys, "vals": vals, "line": t.line}
 			if t.v == "[":  # une liste : [], [a, b, c]
 				_next()
 				var litems: Array = []

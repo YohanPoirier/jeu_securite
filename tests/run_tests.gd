@@ -6,7 +6,7 @@ const Interp = preload("res://scripts/interpreter.gd")
 const VM = preload("res://scripts/vm.gd")
 const World = preload("res://scripts/world.gd")
 
-const ALL_SYNTAX := ["boucle_while", "conditions", "variables", "arithmetique", "boucle_for", "fonctions", "listes"]
+const ALL_SYNTAX := ["boucle_while", "conditions", "variables", "arithmetique", "boucle_for", "fonctions", "listes", "dictionnaires"]
 const ALL_BUILTINS := ["print", "range", "abs", "min", "max", "int", "str", "len"]
 
 var fails := 0
@@ -115,6 +115,9 @@ func test_errors() -> void:
 	expect_error("recursion_infinie", "def f(n):\n    return f(n + 1)\nprint(f(0))\n", 2, "RecursionError")
 	expect_error("locale_hors_fonction", "def f():\n    y = 2\nf()\nprint(y)\n", 4, "NameError")
 	expect_error("appel_avant_def", "print(f(1))\ndef f(x):\n    return x\n", 1, "NameError")
+	expect_error("cle_absente", "d = {\"a\": 1}\nprint(d[\"b\"])\n", 2, "KeyError")
+	expect_error("accolade", "d = {\"a\" 1}\n", 1, "« : »")
+	expect_error("in_entier", "print(1 in 5)\n", 1, "TypeError")
 	expect_error("indice_hors_liste", "t = [1, 2]\nprint(t[2])\n", 2, "IndexError")
 	expect_error("tuple_non_modifiable", "p = (1, 2)\np[0] = 3\n", 2, "ne se modifie pas")
 	expect_error("methode_inconnue", "t = []\nt.ajouter(3)\n", 2, "AttributeError")

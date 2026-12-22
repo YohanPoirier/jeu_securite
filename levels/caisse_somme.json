@@ -1,0 +1,98 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "plan": [
+  "################",
+  "#GGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,..........,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#O##############"
+ ],
+ "clients": {
+  "nombre": 10,
+  "apparition": [
+   4,
+   12
+  ],
+  "ecart": 24,
+  "periode": 3,
+  "renverse": 0.7,
+  "pause": 0.15,
+  "sens_unique": true
+ },
+ "duree": 380,
+ "objectif": "tenir",
+ "mecontentement_max": 6,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "id": "caisse_somme",
+ "titre": "Le robot caissier",
+ "enonce": "Otto remplace la caissière de la caisse 1 par un robot : Bip, grand et maigre, avec des lunettes. Les articles se scannent tout seuls ; Bip, lui, doit encaisser.\n\nAu magasin, on paie en pyastres, une monnaie à prix entiers. Quand scan_termine() renvoie True, liste_prix() donne la liste des prix des articles du client, par exemple [4, 2, 7]. Fais la somme, puis demande-la au client avec encaisser(somme).\n\nAttention : si tu demandes trop, le client est mécontent ; si tu ne demandes pas assez, Otto perd de l'argent et c'est perdu ! Et un client qu'on fait trop attendre s'impatiente. Robo, lui, continue sa patrouille avec ton programme du tuto 8.",
+ "caisse": {
+  "mode": "prix",
+  "patience": 30
+ },
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    3,
+    4
+   ],
+   "orientation": "est",
+   "fige": "tuto_8"
+  },
+  {
+   "id": "bip",
+   "nom": "Bip",
+   "depart": [
+    3,
+    7
+   ],
+   "orientation": "est",
+   "caissier": true,
+   "api": [
+    "scan_termine",
+    "liste_prix",
+    "encaisser",
+    "attendre"
+   ],
+   "code_initial": ""
+  }
+ ],
+ "api": [
+  "deplacer",
+  "nettoyer",
+  "sol",
+  "regarder"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "listes"
+ ],
+ "builtins": [
+  "range",
+  "len",
+  "print"
+ ],
+ "code_initial": "",
+ "solutions": {
+  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
+  "bip": "while True:\n    if scan_termine():\n        total = 0\n        for p in liste_prix():\n            total += p\n        encaisser(total)\n    else:\n        attendre(1)\n"
+ }
+}

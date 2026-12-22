@@ -19,6 +19,14 @@ class PyList:
 		items = p_items
 
 
+## Un dictionnaire Python (les clés gardent l'ordre d'insertion, comme en Python).
+class PyDict:
+	var d: Dictionary = {}
+
+	func _init(p_d: Dictionary = {}) -> void:
+		d = p_d
+
+
 static func err(m: String) -> PyError:
 	return PyError.new(m)
 
@@ -39,6 +47,8 @@ static func type_name(v) -> String:
 			return "tuple"
 	if v is PyList:
 		return "list"
+	if v is PyDict:
+		return "dict"
 	return "objet"
 
 
@@ -69,6 +79,8 @@ static func truthy(v) -> bool:
 			return not v.is_empty()
 	if v is PyList:
 		return not v.items.is_empty()
+	if v is PyDict:
+		return not v.d.is_empty()
 	return true
 
 
@@ -90,6 +102,11 @@ static func py_str(v) -> String:
 		for x in v.items:
 			lp.append(_repr(x))
 		return "[" + ", ".join(lp) + "]"
+	if v is PyDict:
+		var dp: Array = []
+		for k in v.d:
+			dp.append("%s: %s" % [_repr(k), _repr(v.d[k])])
+		return "{" + ", ".join(dp) + "}"
 	return str(v)
 
 
@@ -198,6 +215,22 @@ static func unop(op: String, a):
 
 
 static func cmp(op: String, a, b):
+	if op == "in" or op == "not in":
+		var found := false
+		if b is PyDict:
+			found = b.d.has(a)
+		elif b is PyList or typeof(b) == TYPE_ARRAY:
+			for x in (b.items if b is PyList else b):
+				if cmp("==", a, x):
+					found = true
+					break
+		elif typeof(b) == TYPE_STRING:
+			if typeof(a) != TYPE_STRING:
+				return err("TypeError : « in » dans un texte demande un texte à chercher, pas un %s." % type_name(a))
+			found = String(b).contains(a)
+		else:
+			return err("TypeError : « in » cherche dans une liste, un tuple, un dictionnaire ou un texte, pas dans un %s." % type_name(b))
+		return found if op == "in" else not found
 	var na := is_num(a)
 	var nb := is_num(b)
 	if op == "==" or op == "!=":
@@ -212,6 +245,11 @@ static func cmp(op: String, a, b):
 			eq = true
 			for k in a.size():
 				if not cmp("==", a[k], b[k]):
+					eq = false
+		elif a is PyDict and b is PyDict and a.d.size() == b.d.size():
+			eq = true
+			for k in a.d:
+				if not b.d.has(k) or not cmp("==", a.d[k], b.d[k]):
 					eq = false
 		elif a is PyList and b is PyList and a.items.size() == b.items.size():
 			eq = true

@@ -588,7 +588,9 @@ func _draw_robots_fg() -> void:
 	var slots := _slots()
 	_ci = _fg
 	for i in world.robots.size():
-		if world.store and world.robots[i].get("camera", false):
+		if world.store and world.robots[i].get("caissier", false):
+			_draw_bip_fg(lay, world.robots[i], i == hover)
+		elif world.store and world.robots[i].get("camera", false):
 			_draw_camera(lay, world.robots[i], i == hover)
 		elif world.store:
 			_draw_cleaner(lay, world.robots[i], i == hover)
@@ -1950,9 +1952,89 @@ func _draw_store(lay: Dictionary) -> void:
 		for cs in world.cashiers:
 			if cs.pos == p:
 				_draw_cashier(lay, rc, cs)
+		for rb in world.robots:
+			if rb.get("caissier", false) and Vector2i(rb.pos, rb.ry) == p:
+				_draw_bip(lay, rc, rb)
 		_draw_checkout(rc, p)
 	_draw_checkout_flow(lay)
 	_draw_vigie(lay)
+
+
+## Bip, le robot caissier : grand et maigre, des lunettes rondes, derrière le comptoir de sa caisse
+## (dessiné avant le comptoir, comme les caissiers). Il tourne la tête vers le tapis pendant le scan.
+func _draw_bip(lay: Dictionary, rc: Rect2, rb: Dictionary) -> void:
+	var cell: float = lay.cell
+	var u := cell * 0.92
+	var feet := Vector2(rc.position.x + cell * 0.74, rc.position.y + cell * 0.30 + u * 0.36)
+	var t := float(world.tick_n) + alpha
+	var k := Vector2i(rb.pos, rb.ry)
+	var scanning := false
+	for cl in world.clients:
+		if cl.has("co") and cl.state == "actif" and cl.co.k == k:
+			var tt := _t_now() - float(cl.co.t0)
+			if tt > 0.3 and tt < world.checkout_scan_end(int(cl.co.n)) - 0.1:
+				scanning = true
+	var body := Color("#e9edf3") if not rb.hs else Color(0.55, 0.57, 0.6)
+	var dark := Color("#5b6476")
+	var accent := Color("#2f7fd6")
+	var bob := sin(t * 2.0) * u * 0.008
+	# pied et corps (fin et haut)
+	draw_rect(Rect2(feet + Vector2(-0.03, -0.30) * u, Vector2(0.06, 0.30) * u), Color("#9aa3b2"))
+	var bodyr := Rect2(feet + Vector2(-0.11, -0.70 + bob / u) * u, Vector2(0.22, 0.42) * u)
+	draw_rect(bodyr, body)
+	draw_rect(bodyr, dark, false, 1.2)
+	draw_rect(Rect2(bodyr.position + Vector2(0, bodyr.size.y * 0.30), Vector2(bodyr.size.x, u * 0.035)), accent)
+	draw_circle(bodyr.position + Vector2(bodyr.size.x * 0.5, bodyr.size.y * 0.62), u * 0.025, Color("#7fd18b") if not rb.hs else Color(0.4, 0.4, 0.4))
+	# bras fins : l'un tendu vers le tapis (à droite) pendant le scan
+	var sh1 := bodyr.position + Vector2(bodyr.size.x, u * 0.06)
+	var sh0 := bodyr.position + Vector2(0, u * 0.06)
+	var reach := (0.06 + 0.04 * sin(t * 9.0)) if scanning else 0.0
+	draw_line(sh1, sh1 + Vector2(0.16 + reach, 0.16) * u, dark, u * 0.035)
+	draw_line(sh0, sh0 + Vector2(-0.07, 0.20) * u, dark, u * 0.035)
+	# cou et tête
+	var neck := bodyr.position + Vector2(bodyr.size.x * 0.5, 0)
+	draw_line(neck, neck + Vector2(0, -0.06) * u, Color("#9aa3b2"), u * 0.04)
+	var turn := 0.04 if scanning else 0.0
+	var hc := neck + Vector2(turn, -0.17) * u
+	var hr := Rect2(hc - Vector2(0.16, 0.11) * u, Vector2(0.32, 0.22) * u)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = body
+	sb.set_corner_radius_all(int(u * 0.07))
+	sb.border_color = dark
+	sb.set_border_width_all(1)
+	draw_style_box(sb, hr)
+	draw_rect(Rect2(hc - Vector2(0.12, 0.07) * u, Vector2(0.24, 0.13) * u), Color("#1f2430"))
+	# lunettes rondes, avec les yeux derrière
+	for sx in [-1.0, 1.0]:
+		var ec := hc + Vector2(sx * 0.06 + turn * 0.6, -0.01) * u
+		draw_circle(ec, u * 0.022, Color("#7fe0ff") if not rb.hs else Color(0.35, 0.35, 0.38))
+		draw_arc(ec, u * 0.048, 0.0, TAU, 20, Color("#c9a24a"), u * 0.018)
+	draw_line(hc + Vector2(-0.012 + turn * 0.6, -0.015) * u, hc + Vector2(0.012 + turn * 0.6, -0.015) * u, Color("#c9a24a"), u * 0.015)
+	# antenne
+	draw_line(hr.position + Vector2(hr.size.x * 0.5, 0), hr.position + Vector2(hr.size.x * 0.5, -u * 0.07), dark, u * 0.02)
+	draw_circle(hr.position + Vector2(hr.size.x * 0.5, -u * 0.08), u * 0.022, Color("#ff5a5a") if fmod(t, 1.2) < 0.6 and not rb.hs else Color("#8a3030"))
+
+
+## Par-dessus tout : l'objet que Bip vient de reprendre à un client (une déco), avec une bulle.
+func _draw_bip_fg(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var cell: float = lay.cell
+	var rc := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+	var t := float(world.tick_n) + alpha
+	var since := t - float(rb.get("repris_t", -99))
+	if since >= 0.0 and since < 4.0:
+		var label := "%s : ce n'est pas à vendre !" % String(rb.get("repris", ""))
+		var font := ThemeDB.fallback_font
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var bp := Vector2(rc.position.x + cell * 0.74 - tw * 0.5 - 7, rc.position.y - cell * 0.75)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.96)
+		sb.set_corner_radius_all(8)
+		sb.border_color = Color(0.2, 0.22, 0.28)
+		sb.set_border_width_all(1)
+		_ci.draw_style_box(sb, Rect2(bp, Vector2(tw + 14, 22)))
+		_ci.draw_string(font, bp + Vector2(7, 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.2, 0.2))
+	if hovered:
+		_ci.draw_rect(rc.grow(-1.0), Color(0.55, 0.8, 1.0, 0.8), false, 1.5)
 
 
 ## Le robot-caméra, perché sur la chaise de l'ancienne vigie : sa tête pivote vers la case qu'il
@@ -3274,7 +3356,7 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 			continue
 		var k: Vector2i = co.k
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)
-		var txt := ("%.2f €" % float(co.prix)).replace(".", ",")
+		var txt := ("%d pyastre%s" % [int(co.prix), "s" if int(co.prix) > 1 else ""]) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
 		var fs := int(clampf(s * 0.18, 10, 16))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var bp := Vector2(lr.position.x + s * 0.74, lr.position.y - s * 0.22)
@@ -3432,6 +3514,9 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	for cs in world.cashiers:
 		if cs.pos == p:
 			open = true
+	for rb in world.robots:
+		if rb.get("caissier", false) and Vector2i(rb.pos, rb.ry) == p and not rb.hs:
+			open = true  # caisse tenue par le robot caissier
 	var lc := Color("#3ddc6a") if open else Color("#6b7280")
 	if open:
 		draw_circle(lamp, s * 0.13, Color(lc, 0.18))
@@ -3461,8 +3546,10 @@ func _price_on_screen(k: Vector2i) -> String:
 			continue
 		var t := _t_now() - float(cl.co.t0)
 		var send: float = world.checkout_scan_end(int(cl.co.n))
+		if cl.co.get("robot", false) and not cl.co.has("dit"):
+			continue  # caisse robot : l'afficheur attend la somme demandée par le robot
 		if t >= send - 0.5 and t < world.checkout_price_at(cl.co) + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
-			return ("%.2f" % float(cl.co.prix)).replace(".", ",")
+			return str(int(cl.co.prix)) if world.level.has("caisse") else ("%.2f" % float(cl.co.prix)).replace(".", ",")
 	return ""
 
 

@@ -24,6 +24,7 @@ const API_ARITY := {
 	"regarder": 1, "assommer": 0,
 	"nettoyer": 0, "sol": 0, "ligne": 0, "colonne": 0,
 	"ordre": 0, "reception_ordre": 0, "voir": 2, "envoyer": 1,
+	"scan_termine": 0, "liste_prix": 0, "liste_produits": 0, "tarifs": 0, "reprendre": 1, "encaisser": 1,
 }
 
 const API_DOC := {
@@ -38,6 +39,12 @@ const API_DOC := {
 	"ligne": "ligne() : numéro de la ligne où se trouve le robot (instantané). Les lignes sont numérotées de haut en bas, à partir de 0.",
 	"colonne": "colonne() : numéro de la colonne où se trouve le robot (instantané). Les colonnes sont numérotées de gauche à droite, à partir de 0.",
 	"ordre": "ordre() : True si une tache t'a été signalée (par la vigie ou la caméra) et que tu ne l'as pas encore reçue, False sinon (instantané)",
+	"scan_termine": "scan_termine() : True quand tous les articles du client sont passés au scanner, False sinon (instantané)",
+	"liste_prix": "liste_prix() : la liste des prix des articles scannés, en pyastres, par exemple [4, 2, 7] (instantané)",
+	"liste_produits": "liste_produits() : la liste des noms des articles scannés, par exemple [\"Lait\", \"Pain\"] (instantané)",
+	"tarifs": "tarifs() : le dictionnaire des prix du magasin, en pyastres : tarifs()[\"Lait\"] vaut 3 (instantané)",
+	"reprendre": "reprendre(produit) : reprend au client un objet qui n'est pas à vendre (une déco du magasin) (1 tick)",
+	"encaisser": "encaisser(somme) : demande la somme au client, en pyastres ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
 	"envoyer": "envoyer(liste) : envoie à Zoé une liste de cases (i, j) à nettoyer ; elle remplace la liste précédente (1 tick)",
 	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache signalée et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
@@ -51,6 +58,7 @@ var robots: Array = []
 var intruders: Array = []
 var tick_n := 0
 var status := "en_cours"  # en_cours | victoire | defaite
+var events_info: Array = []  # remarques à afficher dans les sorties (pas des erreurs)
 var events: Array = []  # robots tombés en panne (HS) pendant un tick : {id, nom, line, msg}
 var message := ""
 var seed_used := 0
@@ -83,6 +91,13 @@ var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, 
 var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
 var sidewalk_x := Vector2i.ZERO  # première et dernière case du trottoir
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
+## Les prix du magasin, en pyastres (une monnaie imaginaire, à prix entiers). Les produits en F ont des
+## prix pairs : la fête du F fait moitié prix sans tomber sur des demi-pyastres.
+const CATALOGUE := {"Lait": 3, "Pain": 2, "Riz": 3, "Pâtes": 2, "Beurre": 5, "Yaourts": 3, "Café": 7, "Thé": 5,
+	"Chocolat": 6, "Confiture": 5, "Biscuits": 3, "Savon": 2, "Œufs": 4, "Pommes": 4, "Poulet": 9, "Saumon": 11,
+	"Farine": 4, "Fraises": 6, "Fromage": 8, "Frites": 4, "Fenouil": 2, "Figues": 8}
+## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
+const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
 const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
@@ -190,6 +205,8 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		vm.budget = int(level.get("reflexion", 200))
 		vm.api = spec.get("api", level.get("api", []))  # un robot peut avoir son propre matériel
 		rb["camera"] = spec.get("camera", false)
+		rb["caissier"] = spec.get("caissier", false)
+		rb["dit_t"] = -99
 		rb["look"] = Vector2i(-999, -999)
 		rb["look_t"] = -99
 		rb["sent_t"] = -99
@@ -394,7 +411,7 @@ func _init_store() -> void:
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
-		if cells[c] == "caisse" and not _same_left(c, "caisse"):
+		if cells[c] == "caisse" and not _same_left(c, "caisse") and _robot_cashier(c).is_empty():
 			cashiers.append({"pos": c, "look": rng.randi_range(0, 99)})
 	_assign_outfits()
 
@@ -550,9 +567,74 @@ const CO_TURN := 0.3  # le temps de se tourner vers le caissier
 ## Moment (en ticks, depuis l'arrivée au bout du tapis) où le caissier annonce le prix : quand tous
 ## les articles sont scannés et que le client est arrivé face à lui (très loin tant qu'il n'y est pas).
 func checkout_price_at(co: Dictionary) -> float:
+	if co.get("robot", false):  # caisse robot : le prix est annoncé quand le robot le demande
+		return float(co.dit) - float(co.t0) if co.has("dit") else 1.0e9
 	if not co.has("ta"):
 		return 1.0e9
 	return maxf(checkout_scan_end(int(co.n)), float(co.ta) - float(co.t0) + CO_TURN)
+
+
+## Robot caissier qui tient la caisse de la case c (vide s'il n'y en a pas).
+func _robot_cashier(c: Vector2i) -> Dictionary:
+	for rb in robots:
+		if rb.get("caissier", false) and Vector2i(rb.pos, rb.ry) == c:
+			return rb
+	return {}
+
+
+## Les articles d'un client (clé "caisse" du niveau : "mode" prix ou produits, "reduc" moins_cher ou F,
+## "decos" : probabilité qu'il ait pris une déco du magasin). Le prix dû est calculé ici.
+func _fill_basket(co: Dictionary) -> void:
+	var cfg: Dictionary = level.caisse
+	var names: Array = []
+	var prices: Array = []
+	var cat: Array = CATALOGUE.keys()
+	var even_only: bool = cfg.get("reduc", "") == "moins_cher"
+	for _k in int(co.n):
+		if cfg.get("mode", "prix") == "prix":
+			var pr := rng.randi_range(1, 7) * 2 if even_only else rng.randi_range(1, 12)
+			prices.append(pr)
+			names.append("")
+		else:
+			var nm: String = cat[rng.randi_range(0, cat.size() - 1)]
+			names.append(nm)
+			prices.append(int(CATALOGUE[nm]))
+	if rng.randf() < float(cfg.get("decos", 0.0)):  # une déco du magasin glissée dans le caddie
+		var at := rng.randi_range(0, names.size())
+		names.insert(at, DECOS[rng.randi_range(0, DECOS.size() - 1)])
+		prices.insert(at, 0)
+		co.n = int(co.n) + 1
+	co["articles"] = names
+	co["prix_articles"] = prices
+	co["prix"] = _du(co)
+
+
+## Ce que le client doit vraiment payer (sans les décos qui restent dans son caddie).
+func _du(co: Dictionary) -> int:
+	var cfg: Dictionary = level.caisse
+	var tot := 0
+	var real: Array = []
+	for k in co.articles.size():
+		if DECOS.has(co.articles[k]):
+			continue
+		real.append(int(co.prix_articles[k]))
+		var pr := int(co.prix_articles[k])
+		if cfg.get("reduc", "") == "F" and String(co.articles[k]).begins_with("F"):
+			pr = pr / 2
+		tot += pr
+	if cfg.get("reduc", "") == "moins_cher" and not real.is_empty():
+		tot -= int(real.min()) / 2
+	return tot
+
+
+## Client face au robot caissier rb, dont le scan est terminé (vide sinon).
+func _robot_client(rb: Dictionary, need_scan := true) -> Dictionary:
+	var k := Vector2i(rb.pos, rb.ry)
+	for cl in clients:
+		if cl.state == "actif" and cl.co_state == "attente_robot" and cl.co.k == k and not cl.co.has("dit"):
+			if not need_scan or float(tick_n) - float(cl.co.t0) >= checkout_scan_end(int(cl.co.n)):
+				return cl
+	return {}
 
 
 func _same_left(c: Vector2i, kind: String) -> bool:
@@ -636,8 +718,32 @@ func _client_next(cl: Dictionary) -> void:
 		cl["items"] = clampi(int(cl.get("items", 0)), 1, 4)
 		var n := int(cl.items)
 		cl["co"] = {"k": cl.lane_k, "s": Vector2i(cl.x, cl.ry), "t0": float(tick_n), "n": n, "prix": n * 3 + (int(cl.look) % 5) + 0.01 * float((int(cl.look) * 37) % 100)}
+		if level.has("caisse"):
+			_fill_basket(cl.co)
+		if not _robot_cashier(cl.lane_k).is_empty():
+			cl.co["robot"] = true
 		cl.face = -1
 		_pause(cl, int(ceil(CO_PLACE * n + 0.5)))
+		return
+	if cl.co_state == "attente_robot":  # face au robot caissier : il attend qu'on lui demande la somme
+		var co2: Dictionary = cl.co
+		if co2.has("dit"):
+			cl.co_state = "paie"
+			_pause(cl, maxi(1, int(ceil(float(co2.dit) + CO_PRICE + CO_PAY + CO_TAKE - float(tick_n)))))
+			return
+		var waited := tick_n - int(float(co2.t0) + checkout_scan_end(int(co2.n)))
+		var pat := int(level.get("caisse", {}).get("patience", 30))
+		if waited > 0 and waited % pat == 0:  # il s'impatiente (et de plus en plus)
+			mecontentement += 1  # il attend depuis trop longtemps
+			cl.fache_until = tick_n + 8
+		_pause(cl, 1)
+		return
+	if cl.step == cl.pay_at and cl.co_state == "vide" and cl.co.get("robot", false):
+		cl.co_state = "attente_robot"
+		cl.phase = "paie"
+		cl.face = -1
+		cl.co["ta"] = float(tick_n)
+		_pause(cl, 1)
 		return
 	if cl.step == cl.pay_at and cl.co_state == "vide":
 		cl.co_state = "paie"
@@ -773,6 +879,63 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			orders = got  # la nouvelle liste remplace la précédente
 			rb.sent_t = tick_n
 			rb.sent_n = got.size()
+			return {"value": null, "cost": 1}
+		"scan_termine":
+			return {"value": not _robot_client(rb).is_empty(), "cost": 0}
+		"liste_prix", "liste_produits", "tarifs":
+			if name == "tarifs":
+				var td := {}
+				for nm in CATALOGUE:
+					td[nm] = CATALOGUE[nm]
+				return {"value": PyOps.PyDict.new(td), "cost": 0}
+			var clp := _robot_client(rb)
+			if clp.is_empty():
+				return PyOps.err("%s() : aucun client n'a fini de passer ses articles. Vérifie d'abord avec scan_termine()." % name)
+			var out: Array = []
+			for k in clp.co.articles.size():
+				out.append(clp.co.prix_articles[k] if name == "liste_prix" else clp.co.articles[k])
+			return {"value": PyOps.PyList.new(out), "cost": 0}
+		"reprendre":
+			var clr := _robot_client(rb)
+			if clr.is_empty():
+				return PyOps.err("reprendre(produit) : aucun client n'est en train de payer.")
+			var ix: int = clr.co.articles.find(args[0])
+			if ix < 0:
+				return PyOps.err("reprendre(%s) : ce client n'a pas d'article de ce nom." % PyOps._repr(args[0]))
+			if not DECOS.has(args[0]):
+				return PyOps.err("reprendre(%s) : ce produit est en vente, il n'y a pas à le reprendre." % PyOps._repr(args[0]))
+			clr.co.articles.remove_at(ix)
+			clr.co.prix_articles.remove_at(ix)
+			clr.co["repris"] = String(args[0])
+			clr.co["repris_t"] = tick_n
+			rb["repris"] = String(args[0])
+			rb["repris_t"] = tick_n
+			return {"value": null, "cost": 1}
+		"encaisser":
+			if typeof(args[0]) == TYPE_FLOAT and float(args[0]) == floorf(float(args[0])):
+				args[0] = int(args[0])  # 7.0 (après une division par 2) : c'est bien 7 pyastres
+			if typeof(args[0]) != TYPE_INT:
+				return PyOps.err("TypeError : encaisser(somme) attend un nombre entier de pyastres, pas %s." % PyOps.py_str(args[0]))
+			var cle := _robot_client(rb)
+			if cle.is_empty():
+				return PyOps.err("encaisser(somme) : aucun client n'attend de payer. Vérifie d'abord avec scan_termine().")
+			var co: Dictionary = cle.co
+			var du := _du(co)
+			co["dit"] = float(tick_n)
+			co["prix"] = int(args[0])
+			rb.dit_t = tick_n
+			for nm in co.articles:
+				if DECOS.has(nm):
+					status = "defaite"
+					message = "Un client est reparti avec une déco du magasin (%s) : Otto est furieux !" % nm
+					return {"value": null, "cost": 1}
+			if int(args[0]) < du:
+				status = "defaite"
+				message = "Tu as demandé %d pyastres au lieu de %d : Otto perd de l'argent !" % [int(args[0]), du]
+			elif int(args[0]) > du:
+				mecontentement += 2  # trop cher : il paie, mais il se sent volé (et il le dit autour de lui)
+				cle.fache_until = tick_n + 10
+				events_info.append("Le client a payé %d pyastres au lieu de %d." % [int(args[0]), du])
 			return {"value": null, "cost": 1}
 		"reception_ordre":
 			if orders.is_empty():
@@ -1193,6 +1356,8 @@ func _tick_chutes() -> void:
 ## Fin de partie dans le magasin. "objectif" : "propre" (tout nettoyer) ou "tenir" (jusqu'à la fin
 ## de la durée sans que le mécontentement atteigne le seuil).
 func _end_store() -> void:
+	if status != "en_cours":  # (déjà perdu pendant ce tick, par exemple à la caisse)
+		return
 	if mec_max > 0 and mecontentement >= mec_max:
 		status = "defaite"
 		message = "Trop de clients mécontents : le patron n'est pas content !"

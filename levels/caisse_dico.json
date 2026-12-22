@@ -1,0 +1,100 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "plan": [
+  "################",
+  "#GGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,..........,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#O##############"
+ ],
+ "clients": {
+  "nombre": 10,
+  "apparition": [
+   4,
+   12
+  ],
+  "ecart": 24,
+  "periode": 3,
+  "renverse": 0.7,
+  "pause": 0.15,
+  "sens_unique": true
+ },
+ "duree": 380,
+ "objectif": "tenir",
+ "mecontentement_max": 6,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "id": "caisse_dico",
+ "titre": "Le dictionnaire des prix",
+ "enonce": "Le scanner de la caisse 1 a été changé : il ne donne plus les prix, seulement les noms des articles. liste_produits() renvoie par exemple [\"Lait\", \"Pain\", \"Lait\"].\n\nLes prix sont dans un dictionnaire : t = tarifs() donne le dictionnaire du magasin, et t[\"Lait\"] vaut le prix du lait (3 pyastres).",
+ "caisse": {
+  "mode": "produits",
+  "patience": 30
+ },
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    3,
+    4
+   ],
+   "orientation": "est",
+   "fige": "tuto_8"
+  },
+  {
+   "id": "bip",
+   "nom": "Bip",
+   "depart": [
+    3,
+    7
+   ],
+   "orientation": "est",
+   "caissier": true,
+   "api": [
+    "scan_termine",
+    "liste_produits",
+    "tarifs",
+    "encaisser",
+    "attendre"
+   ],
+   "code_initial": ""
+  }
+ ],
+ "api": [
+  "deplacer",
+  "nettoyer",
+  "sol",
+  "regarder"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "listes",
+  "dictionnaires"
+ ],
+ "builtins": [
+  "range",
+  "len",
+  "print"
+ ],
+ "code_initial": "",
+ "solutions": {
+  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
+  "bip": "while True:\n    if scan_termine():\n        t = tarifs()\n        total = 0\n        for p in liste_produits():\n            total += t[p]\n        encaisser(total)\n    else:\n        attendre(1)\n"
+ }
+}

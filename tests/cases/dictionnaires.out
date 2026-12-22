@@ -1,0 +1,17 @@
+{'Lait': 3, 'Pain': 2, 'Farine': 4, 'Fraises': 6} 4
+2 True False True
+{'Lait': 4, 'Pain': 2, 'Farine': 4, 'Fraises': 6, 'Riz': 5}
+13
+Lait 4
+Pain 2
+Farine 4
+Fraises 6
+Riz 5
+None 0 5
+True True
+{(1, 2): 'a'} True True True
+F s 7 True True True
+FRAISES fraises True False
+['a', 'b', 'c'] True False True
+2 2 12
+{'a': 2, 'b': 1}

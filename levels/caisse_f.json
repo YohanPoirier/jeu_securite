@@ -1,0 +1,103 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "plan": [
+  "################",
+  "#GGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,..........,,#",
+  "#,,RRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,#",
+  "#O##############"
+ ],
+ "clients": {
+  "nombre": 10,
+  "apparition": [
+   4,
+   12
+  ],
+  "ecart": 24,
+  "periode": 3,
+  "renverse": 0.7,
+  "pause": 0.15,
+  "sens_unique": true
+ },
+ "duree": 380,
+ "objectif": "tenir",
+ "mecontentement_max": 6,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "id": "caisse_f",
+ "titre": "La fête du F",
+ "enonce": "C'est la fête du F ! Tous les produits dont le nom commence par F (Farine, Fraises, Fromage…) sont à moitié prix. Leurs prix sont pairs : la moitié tombe juste.\n\np[0] donne la première lettre du texte p : \"Farine\"[0] vaut \"F\". Les décos sont toujours là : pense à les reprendre.",
+ "caisse": {
+  "mode": "produits",
+  "decos": 0.3,
+  "reduc": "F",
+  "patience": 30
+ },
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    3,
+    4
+   ],
+   "orientation": "est",
+   "fige": "tuto_8"
+  },
+  {
+   "id": "bip",
+   "nom": "Bip",
+   "depart": [
+    3,
+    7
+   ],
+   "orientation": "est",
+   "caissier": true,
+   "api": [
+    "scan_termine",
+    "liste_produits",
+    "tarifs",
+    "reprendre",
+    "encaisser",
+    "attendre"
+   ],
+   "code_initial": ""
+  }
+ ],
+ "api": [
+  "deplacer",
+  "nettoyer",
+  "sol",
+  "regarder"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "listes",
+  "dictionnaires"
+ ],
+ "builtins": [
+  "range",
+  "len",
+  "print"
+ ],
+ "code_initial": "",
+ "solutions": {
+  "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
+  "bip": "while True:\n    if scan_termine():\n        t = tarifs()\n        total = 0\n        for p in liste_produits():\n            if p in t:\n                if p[0] == \"F\":\n                    total += t[p] // 2\n                else:\n                    total += t[p]\n            else:\n                reprendre(p)\n        encaisser(total)\n    else:\n        attendre(1)\n"
+ }
+}

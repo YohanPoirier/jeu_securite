@@ -155,12 +155,37 @@ func step() -> void:
 			for i in ins[1]:
 				li.push_front(stack.pop_back())
 			stack.push_back(PyOps.PyList.new(li))
+		elif op == Comp.MKDICT:
+			var dd := {}
+			var kv: Array = []
+			for i in ins[1] * 2:
+				kv.push_front(stack.pop_back())
+			for i in ins[1]:
+				var dk = kv[2 * i]
+				if dk is PyOps.PyList or dk is PyOps.PyDict:
+					_fail("TypeError : une %s ne peut pas servir de clé de dictionnaire." % ("liste" if dk is PyOps.PyList else "dictionnaire"))
+					return
+				dd[dk] = kv[2 * i + 1]
+			stack.push_back(PyOps.PyDict.new(dd))
 		elif op == Comp.DUP2:
 			stack.push_back(stack[-2])
 			stack.push_back(stack[-2])
 		elif op == Comp.GETITEM:
 			var gi = stack.pop_back()
 			var go = stack.pop_back()
+			if go is PyOps.PyDict:
+				if not go.d.has(gi):
+					_fail("KeyError : la clé %s n'est pas dans le dictionnaire (vérifie avant avec « in »)." % PyOps._repr(gi))
+					return
+				stack.push_back(go.d[gi])
+				continue
+			if typeof(go) == TYPE_STRING:
+				var chars: Array = Array(String(go).split("")) if String(go) != "" else []
+				var sk2 := _index(chars, gi)
+				if sk2 < 0:
+					return
+				stack.push_back(chars[sk2])
+				continue
 			var gk := _index(go, gi)
 			if gk < 0:
 				return
@@ -169,6 +194,12 @@ func step() -> void:
 			var sv = stack.pop_back()
 			var si = stack.pop_back()
 			var so = stack.pop_back()
+			if so is PyOps.PyDict:
+				if si is PyOps.PyList or si is PyOps.PyDict:
+					_fail("TypeError : une liste ne peut pas servir de clé de dictionnaire.")
+					return
+				so.d[si] = sv
+				continue
 			if not (so is PyOps.PyList):
 				_fail("TypeError : on ne peut pas modifier un élément d'un %s%s." % [PyOps.type_name(so), " (un tuple ne se modifie pas)" if typeof(so) == TYPE_ARRAY else ""])
 				return
@@ -190,10 +221,14 @@ func step() -> void:
 			var sq = stack.pop_back()
 			if sq is PyOps.PyList:
 				stack.push_back({"seq": sq.items, "k": 0})
+			elif sq is PyOps.PyDict:
+				stack.push_back({"seq": sq.d.keys(), "k": 0})  # for cle in d : les clés
+			elif typeof(sq) == TYPE_STRING:
+				stack.push_back({"seq": Array(String(sq).split("")) if String(sq) != "" else [], "k": 0})
 			elif typeof(sq) == TYPE_ARRAY:
 				stack.push_back({"seq": sq, "k": 0})
 			else:
-				_fail("TypeError : « for ... in » parcourt range(...), une liste ou un tuple, pas un %s." % PyOps.type_name(sq))
+				_fail("TypeError : « for ... in » parcourt range(...), une liste, un tuple, un dictionnaire ou un texte, pas un %s." % PyOps.type_name(sq))
 				return
 		elif op == Comp.FORITER:
 			var fit: Dictionary = stack.back()
@@ -268,6 +303,29 @@ func _index(o, i) -> int:
 
 
 func _method(o, name: String, args: Array):
+	if o is PyOps.PyDict:
+		match name:
+			"get":
+				if args.size() < 1 or args.size() > 2:
+					return PyOps.err("TypeError : get(cle) ou get(cle, defaut).")
+				return o.d.get(args[0], args[1] if args.size() == 2 else null)
+			"keys":
+				return PyOps.PyList.new(o.d.keys())
+			"values":
+				return PyOps.PyList.new(o.d.values())
+		return PyOps.err("AttributeError : les dictionnaires n'ont pas de méthode « %s » dans ce jeu (on a get, keys et values)." % name)
+	if typeof(o) == TYPE_STRING:
+		var st: String = o
+		match name:
+			"startswith", "endswith":
+				if args.size() != 1 or typeof(args[0]) != TYPE_STRING:
+					return PyOps.err("TypeError : %s(texte) attend un texte." % name)
+				return st.begins_with(args[0]) if name == "startswith" else st.ends_with(args[0])
+			"upper":
+				return st.to_upper()
+			"lower":
+				return st.to_lower()
+		return PyOps.err("AttributeError : les textes n'ont pas de méthode « %s » dans ce jeu (on a startswith, endswith, upper et lower)." % name)
 	if not (o is PyOps.PyList):
 		return PyOps.err("AttributeError : un %s n'a pas de méthode « %s »." % [PyOps.type_name(o), name])
 	match name:
@@ -375,6 +433,8 @@ func _builtin(name: String, args: Array):
 				return PyOps.err("TypeError : len(x) attend un seul argument.")
 			if args[0] is PyOps.PyList:
 				return args[0].items.size()
+			if args[0] is PyOps.PyDict:
+				return args[0].d.size()
 			if typeof(args[0]) == TYPE_ARRAY:
 				return args[0].size()
 			if typeof(args[0]) == TYPE_STRING:

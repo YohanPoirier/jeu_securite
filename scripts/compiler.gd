@@ -3,7 +3,7 @@ extends RefCounted
 ## Une liste plate permet à chaque robot de s'arrêter après n'importe quelle instruction
 ## (nécessaire pour exécuter plusieurs robots « en parallèle », tick par tick).
 
-enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE, DEF, RET, MKTUPLE, UNPACK, MKLIST, GETITEM, SETITEM, CALLM, DUP2, MKITER, FORITER }
+enum { PUSH, LOAD, STORE, BINOP, UNOP, CMP, CMPK, JMP, JF, JFK, JTK, CHAINJF, CALL, POP, MKRANGE, FORRANGE, DEF, RET, MKTUPLE, UNPACK, MKLIST, GETITEM, SETITEM, CALLM, DUP2, MKITER, FORITER, MKDICT }
 
 var code: Array = []
 var loops: Array = []
@@ -152,6 +152,11 @@ func _expr(e: Dictionary) -> void:
 			for it in e.items:
 				_expr(it)
 			_emit(MKTUPLE, e.items.size(), null, e.line)
+		"dict":
+			for k in e.keys.size():
+				_expr(e.keys[k])
+				_expr(e.vals[k])
+			_emit(MKDICT, e.keys.size(), null, e.line)
 		"list":
 			for it in e.items:
 				_expr(it)

@@ -1579,6 +1579,9 @@ func _drain_prints() -> void:
 		_log("[color=tomato]%s — %s : %s[/color]" % [e.nom, _where(e.id, e.line), _esc(str(e.msg))])
 		_mark_line(e.id, e.line, ERROR_LINE)
 	world.events.clear()
+	for m in world.events_info:
+		_log("[color=#f5c96b]%s[/color]" % _esc(str(m)))
+	world.events_info.clear()
 	for rb in world.robots:
 		var vm = rb.vm
 		for line in vm.printed:

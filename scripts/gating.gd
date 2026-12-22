@@ -11,6 +11,7 @@ const FEATURES := {
 	"boucle_for": {"niveau": 4, "nom": "la boucle for"},
 	"fonctions": {"niveau": 5, "nom": "les fonctions (def, return)"},
 	"listes": {"niveau": 6, "nom": "les listes ([], append, len, t[k])"},
+	"dictionnaires": {"niveau": 7, "nom": "les dictionnaires ({}, d[cle], cle in d)"},
 }
 
 var syntaxe: Array = []
@@ -110,6 +111,11 @@ func _expr(e: Dictionary) -> void:
 		"tuple":
 			for it in e.items:
 				_expr(it)
+		"dict":
+			_need("dictionnaires", "Le dictionnaire « {...} »", e.line)
+			for k in e.keys.size():
+				_expr(e.keys[k])
+				_expr(e.vals[k])
 		"list":
 			_need("listes", "La liste « [...] »", e.line)
 			for it in e.items:
@@ -135,6 +141,8 @@ func _expr(e: Dictionary) -> void:
 			_expr(e.operand)
 		"cmp":
 			_need("conditions", "La comparaison « %s »" % e.ops[0], e.line)
+			if e.ops.has("in") or e.ops.has("not in"):
+				_need("listes", "« in »", e.line)
 			_expr(e.left)
 			for r in e.rights:
 				_expr(r)
