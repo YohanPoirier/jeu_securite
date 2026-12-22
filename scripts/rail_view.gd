@@ -3348,7 +3348,7 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 				_box(Rect2(0.03, -0.56, 0.065, 0.17), col, 0.025, true, 0.01)
 		"barbe":
 			if head == "face":
-				draw_arc(hc, 0.165, PI * 0.12, PI * 0.88, 12, hair, 0.065)
+				draw_arc(hc, 0.165, -PI * 0.05, PI * 1.05, 18, hair, 0.065)  # (les pattes rejoignent les cheveux)
 			elif head == "profil":  # la joue et la mâchoire, de la patte (devant l'oreille) au menton, sous la bouche
 				var bd := PackedVector2Array([hc + Vector2(-0.05, -0.025), hc + Vector2(-0.015, -0.025), hc + Vector2(-0.005, 0.02),
 					hc + Vector2(0.035, 0.055), hc + Vector2(0.085, 0.10), hc + Vector2(0.14, 0.118), hc + Vector2(0.178, 0.085)])
@@ -3844,6 +3844,15 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			hp.append(hc + Vector2(-0.04, -0.09))
 			hp.append(hc + Vector2(-0.19, -0.02))
 		draw_colored_polygon(hp, hair)
+		if (hs == 0 or hs == 6) and head == "profil":  # cheveux courts : l'arrière du crâne, jusqu'à la nuque
+			var nape := PackedVector2Array([hc + Vector2(-0.045, -0.088), hc + Vector2(-0.05, -0.03), hc + Vector2(-0.045, 0.05), hc + Vector2(-0.085, 0.12)])
+			var back := PackedVector2Array()
+			for j in 9:
+				var a := PI * (0.66 + 0.40 * float(j) / 8.0)
+				back.append(hc + Vector2(cos(a), sin(a)) * 0.198)
+			nape.append_array(back)
+			draw_colored_polygon(nape, hair)
+			draw_polyline(back, OUTL, 0.012, true)
 		if hs == 1 and head == "profil":  # cheveux longs : ils couvrent aussi le côté de la tête, jusqu'en bas
 			var side := PackedVector2Array([hc + Vector2(0.045, -0.12), hc + Vector2(0.035, 0.0), hc + Vector2(0.01, 0.12), hc + Vector2(-0.05, 0.20), hc + Vector2(-0.14, 0.21)])
 			var edge := side.duplicate()
