@@ -3498,7 +3498,15 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 	_leg(Rect2(0.02, -0.24 - l2, 0.08, 0.24), bs, pants, skin)
 	# bras le long du corps (de face avec un caddie : tendus vers la poignée, dessinés après)
 	var yawn := float(cl.get("_yawn", 0.0))
-	if yawn > 0.0:  # (curiosité) il s'étire : les bras se lèvent au-dessus de la tête
+	if cl.has("_jug"):  # (curiosité) il jongle : avant-bras levés devant lui, les mains montent et descendent
+		var jt := float(cl._jug) * 0.9 * PI * 2.0
+		for sx in [-1.0, 1.0]:
+			var sh := Vector2(sx * 0.15, -0.50)
+			var hd := Vector2(sx * 0.21, -0.42 - 0.04 * sin(jt + (0.0 if sx < 0.0 else PI)))
+			draw_line(sh, hd, shirt.darkened(0.12), 0.07)
+			draw_circle(sh, 0.035, shirt.darkened(0.12))
+			draw_circle(hd, 0.032, skin)
+	elif yawn > 0.0:  # (curiosité) il s'étire : les bras se lèvent au-dessus de la tête
 		for sx in [-1.0, 1.0]:
 			var sh := Vector2(sx * 0.15, -0.50)
 			var hd := sh.lerp(Vector2(sx * 0.24, -1.02), yawn)

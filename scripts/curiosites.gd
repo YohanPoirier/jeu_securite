@@ -26,7 +26,7 @@ const DEFS := {
 const SPEED := {"velo": 3.2, "tandem": 2.8, "chien": 4.2, "ballon_pied": 1.5, "trottinette": 2.6, "skate": 2.4,
 	"rollers": 2.2, "chien_laisse": 1.6, "chien_pigeons": 4.6, "ballon_enfant": 2.2, "facteur": 2.8, "livreur_velo": 3.4,
 	"poussette": 1.1, "epaules": 1.2, "baguette": 1.4, "balayeur": 0.6, "pigeons_dame": 1.0, "chat_vitrine": 1.2,
-	"ecoliers": 1.0, "canards": 0.8, "caddie_fou": 2.4, "cartons": 0.9, "monocycle": 1.4, "jongleur": 0.6,
+	"ecoliers": 1.0, "canards": 0.8, "caddie_fou": 2.4, "cartons": 0.9, "monocycle": 1.4, "jongleur": 1.0,
 	"banane": 0.8, "fanfare": 0.8, "robot_livreur": 0.7, "canard_geant": 1.1, "python": 1.1}
 const LANE := {"velo": 0.38, "tandem": 0.38, "chien": 0.34, "trottinette": 0.36, "skate": 0.36, "rollers": 0.34,
 	"facteur": 0.38, "livreur_velo": 0.40, "chien_pigeons": 0.34, "caddie_fou": 0.30, "chat_vitrine": -0.72}
@@ -103,8 +103,14 @@ func start(id: String) -> bool:
 			e.stops = [[absf(float(e.xc) - 0.9 * float(e.dir) - float(e.x0)), 9.0]]
 		"chat_vitrine":
 			e.stops = [[span * rng.randf_range(0.4, 0.6), 8.0]]
-		"jongleur":
-			e.stops = [[span * 0.5, 5.0]]
+		"jongleur":  # il s'arrête devant la vitrine, loin de la porte (et de la file qui attend devant)
+			var xs := (sx0 + sx1) / 2.0
+			for c in w.cells:
+				if w.cells[c] == "entree" and absf(xs - float(c.x)) < 5.0:
+					xs = minf(float(c.x) + 5.0, sx1 - 2.0)
+			if absf(_lamp_near(xs) - xs) < 1.2:  # pas juste devant un réverbère
+				xs += 1.6
+			e.stops = [[absf(xs - float(e.x0)), 7.0]]
 		"baudruche":
 			e["dur"] = 7.0
 			e["x"] = rng.randf_range(sx0 + 2.0, sx1 - 2.0)
@@ -472,9 +478,13 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			_boxes(hp, u, face, sway, L, r)
 		"monocycle":
 			_unicycle(lay, x, lane, face, tr, _tenue(r, {"ac": 0, "bs": 0}), look)
-		"jongleur":
-			var hp := _human(lay, x, lane, face, moving, _tenue(r, {"ts": 1, "tc": 0}), look, {"_tt": tt, "_hand": Vector2(0.18, -0.46)})
-			_juggle(hp, u, face, tr, L)
+		"jongleur":  # en marchant, il jongle un peu ; à l'arrêt, il se tourne vers nous et lance plus haut
+			if moving:
+				var hp := _human(lay, x, lane, face, true, _tenue(r, {"ts": 1, "tc": 0}), look, {"_tt": tt, "_hand": Vector2(0.18, -0.46)})
+				_juggle(hp, u, face, tr, L, false)
+			else:
+				var hp := _human(lay, x, lane, 1.0, false, _tenue(r, {"ts": 1, "tc": 0}), look, {"_vert": 1, "_jug": tr})
+				_juggle(hp, u, 1.0, tr, L, true)
 		"banane":
 			_banana(_feet(lay, x, lane), u, face, tr, L)
 		"fanfare":
@@ -784,17 +794,27 @@ func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, t
 	_reset()
 
 
-func _juggle(hp: Vector2, u: float, face: float, tr: float, L: Color) -> void:
+## Trois balles : en marchant, petites paraboles devant lui ; à l'arrêt (de face), une cascade
+## d'une main à l'autre, au-dessus de sa tête.
+func _juggle(hp: Vector2, u: float, face: float, tr: float, L: Color, show: bool) -> void:
 	_tf(hp, u, face)
 	var cols := [Color("#e85d4a"), Color("#f2b134"), Color("#4a90d9")]
+	var rate := 0.9 if show else 1.2
 	for k in 3:
-		var f := fposmod(tr * 1.2 + k / 3.0, 1.0)
-		var right := int(floor(tr * 1.2 + k / 3.0)) % 2 == 0
-		var xa := 0.02 if right else 0.24
-		var xb := 0.24 if right else 0.02
-		var pos := Vector2(lerpf(xa, xb, f), -0.48 - sin(f * PI) * 0.62)
-		v.draw_circle(pos, 0.04, cols[k] * L)
-		v.draw_arc(pos, 0.04, 0, TAU, 12, OUTL, 0.008, true)
+		var ph := tr * rate + k / 3.0
+		var f := fposmod(ph, 1.0)
+		var right := int(floor(ph)) % 2 == 0
+		var pos: Vector2
+		var rr := 0.065 if show else 0.05
+		if show:
+			var xa := -0.21 if right else 0.21
+			pos = Vector2(lerpf(xa, -xa, f), -0.44 - sin(f * PI) * 0.95)
+		else:
+			var xa := 0.02 if right else 0.26
+			pos = Vector2(lerpf(xa, 0.28 - xa, f), -0.50 - sin(f * PI) * 0.70)
+		v.draw_circle(pos, rr + 0.012, OUTL)
+		v.draw_circle(pos, rr, cols[k] * L)
+		v.draw_circle(pos + Vector2(-0.35, -0.35) * rr, rr * 0.35, Color(1, 1, 1, 0.55))
 	_reset()
 
 
