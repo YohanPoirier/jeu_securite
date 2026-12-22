@@ -226,6 +226,44 @@ func test_deplacer() -> void:
 	w3.tick()
 	w3.tick()
 	ok(w3.robots[0].hs, "deplacer/direction inconnue : ValueError")
+	# aller(i, j) : ligne i, colonne j ; d'abord le long de la ligne, puis le long de la colonne, un tick par case
+	var la := load_level("tuto_2")
+	la.api = la.api + ["aller"]
+	la.duree = 100
+	var wa := World.new(la, compile_all(la, {"robo": "aller(4, 7)\naller(4, 3)\nnettoyer()\n"}), 1)
+	wa.tick()
+	ok(wa.robots[0].pos == 3 and wa.robots[0].ry == 4, "aller/un pas au premier tick", str([wa.robots[0].ry, wa.robots[0].pos]))
+	for k in 4:
+		wa.tick()
+	ok(wa.robots[0].pos == 7, "aller/5 cases en 5 ticks", str(wa.robots[0].pos))
+	g = 0
+	while wa.status == "en_cours" and g < 100:
+		wa.tick()
+		g += 1
+	ok(wa.status == "victoire" and wa.tick_n == 10, "aller/aller-retour puis nettoyer", "%s en %d ticks" % [wa.status, wa.tick_n])
+	# trajet vers une case de l'allée voisine : le long de la ligne d'abord, puis la colonne... qui traverse un rayon
+	var wb := World.new(la, compile_all(la, {"robo": "aller(2, 5)\n"}), 1)
+	for k in 6:
+		wb.tick()
+	ok(wb.robots[0].hs and wb.robots[0].pos == 5 and wb.robots[0].ry == 4, "aller/se cogne contre le rayon après avoir longé la ligne", str([wb.robots[0].hs, wb.robots[0].ry, wb.robots[0].pos]))
+	var wc := World.new(la, compile_all(la, {"robo": "aller(4, 12)\naller(2, 12)\naller(2, 2)\n"}), 1)
+	g = 0
+	while not wc.robots[0].vm.done and not wc.robots[0].hs and g < 100:
+		wc.tick()
+		g += 1
+	ok(not wc.robots[0].hs and wc.robots[0].pos == 2 and wc.robots[0].ry == 2, "aller/contourner le rayon en trois trajets", str([wc.robots[0].hs, wc.robots[0].ry, wc.robots[0].pos]))
+	# le carré promo : le serpentin passe toujours, le balayage ligne par ligne (retour en début de ligne) jamais
+	var lc := load_level("carre")
+	var snake := compile_all(lc, lc.solutions)
+	var naive := compile_all(lc, {"robo": "for i in range(2, 6):\n    for j in range(3, 11):\n        aller(i, j)\n        if sol() == \"sale\":\n            nettoyer()\n"})
+	var sw := 0
+	var nw := 0
+	for sd in range(1, 31):
+		if play(lc, snake, sd).status == "victoire":
+			sw += 1
+		if play(lc, naive, sd).status == "victoire":
+			nw += 1
+	ok(sw == 30 and nw == 0, "carré/serpentin gagne, balayage naïf perd", "(%d/30, %d/30)" % [sw, nw])
 	var t3 := load_level("tuto_3")
 	ok(Interp.chars_used(t3.solutions.robo) <= int(t3.memoire), "deplacer/tuto 3 : la solution tient dans la mémoire", str(Interp.chars_used(t3.solutions.robo)))
 

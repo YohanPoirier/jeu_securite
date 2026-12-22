@@ -16,6 +16,7 @@ signal view_moved  # le joueur a déplacé la vue lui-même : la caméra automat
 var world = null
 var alpha := 1.0  # avancement dans le tick courant, de 0 à 1
 var hover := -1  # indice du robot survolé
+var hover_cell := Vector2i(-999, -999)  # case survolée (niveaux avec aller(i, j) : on affiche ses coordonnées)
 var inset_top := 0.0  # hauteur de la barre du haut (l'entrepôt se centre entre les deux barres)
 var inset_bottom := 0.0
 var inset_left := 0.0  # largeur masquée à gauche (éditeur) : la scène se centre dans l'espace restant
@@ -402,6 +403,11 @@ func _gui_input(event: InputEvent) -> void:
 				pan += event.relative
 				_clamp_pan()
 				queue_redraw()
+		if _coords_on():
+			var hc := Vector2i(floori((event.position.x - lay.x0) / lay.cell) - int(lay.ox), floori((event.position.y - lay.y0) / lay.cell) - int(lay.oy))
+			if hc != hover_cell:
+				hover_cell = hc
+				_hud.queue_redraw()
 		var h := -1
 		for i in world.robots.size():
 			if _robot_rect(lay, world.robots[i], slots).grow(6.0).has_point(event.position):
@@ -592,6 +598,46 @@ func _draw_robots_fg() -> void:
 
 
 ## Noms, « clic : programmer » et bulle de pensée : par-dessus la nuit, pour rester lisibles.
+## Les niveaux où le robot a aller(i, j) affichent les numéros de lignes (à gauche) et de colonnes (en haut),
+## comme les indices de t[i][j] : origine en haut à gauche, les murs comptent.
+func _coords_on() -> bool:
+	return world != null and world.store and Array(world.level.get("api", [])).has("aller")
+
+
+func _draw_coords(lay: Dictionary, font: Font) -> void:
+	var b := _interior_bounds()
+	var cell: float = lay.cell
+	var fs := int(clampf(cell * 0.24, 10.0, 15.0))
+	var ink := Color(1, 1, 1, 0.92)
+	var bg := Color(0.10, 0.11, 0.15, 0.72)
+	var hi := Color(1.0, 0.85, 0.35)
+	for x in range(b.position.x, b.end.x):
+		var cx: float = lay.x0 + (lay.ox + x + 0.5) * cell
+		var t := str(x)
+		var on: bool = x == hover_cell.x and _cell_in(b, hover_cell)
+		var r := Rect2(cx - fs * 0.75, lay.y0 - fs * 0.62, fs * 1.5, fs * 1.15)
+		_hud.draw_rect(r, Color(0.45, 0.32, 0.05, 0.85) if on else bg)
+		_hud.draw_string(font, Vector2(r.position.x, r.position.y + fs * 0.92), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, hi if on else ink)
+	for y in range(b.position.y, b.end.y):
+		var cy: float = lay.y0 + (lay.oy + y + 0.5) * cell
+		var on2: bool = y == hover_cell.y and _cell_in(b, hover_cell)
+		var r2 := Rect2(lay.x0 - fs * 0.85, cy - fs * 0.58, fs * 1.5, fs * 1.15)
+		_hud.draw_rect(r2, Color(0.45, 0.32, 0.05, 0.85) if on2 else bg)
+		_hud.draw_string(font, Vector2(r2.position.x, r2.position.y + fs * 0.92), str(y), HORIZONTAL_ALIGNMENT_CENTER, r2.size.x, fs, hi if on2 else ink)
+	if _cell_in(b, hover_cell):  # case survolée : cadre et « (i, j) »
+		var rc := _cell_rect(lay, lay.ox + hover_cell.x, lay.oy + hover_cell.y)
+		_hud.draw_rect(rc.grow(-1.5), Color(1.0, 0.85, 0.35, 0.95), false, 2.0)
+		var label := "(%d, %d)" % [hover_cell.y, hover_cell.x]
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var lp := Vector2(rc.get_center().x - tw / 2.0 - 6, rc.position.y - 22)
+		_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
+		_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, hi)
+
+
+func _cell_in(b: Rect2i, c: Vector2i) -> bool:
+	return b.has_point(c)
+
+
 ## Quatre petits coins autour d'une case.
 ## `only` : les coins à tracer (0 haut-gauche, 1 haut-droit, 2 bas-gauche, 3 bas-droit).
 func _marker(rc: Rect2, col: Color, only := [0, 1, 2, 3]) -> void:
@@ -614,6 +660,8 @@ func _draw_hud() -> void:
 	var lay := _layout()
 	var cell: float = lay.cell
 	var slots := _slots()
+	if _coords_on():
+		_draw_coords(lay, font)
 	# marqueurs de case discrets (coins) : voleurs en rouge, robots en bleu ; ils changent de case à mi-chemin
 	var rcells: Array = []
 	for rb in world.robots:
@@ -1886,6 +1934,7 @@ func _terrazzo() -> Texture2D:
 
 func _draw_store(lay: Dictionary) -> void:
 	_sync_static(lay)
+	_draw_zone_tape(lay)
 	for p in world.stains:
 		_draw_stain(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y), p, world.stains[p])
 	# caisses (le caissier, derrière le comptoir, bouge : elles ne sont pas dans le calque fixe)
@@ -1901,6 +1950,32 @@ func _draw_store(lay: Dictionary) -> void:
 				_draw_cashier(lay, rc, cs)
 		_draw_checkout(rc, p)
 	_draw_checkout_flow(lay)
+
+
+## Zone délimitée au sol par un ruban adhésif jaune et noir (niveaux avec "zone": [[x0, y0], [x1, y1]]).
+func _draw_zone_tape(lay: Dictionary) -> void:
+	var z: Array = world.level.get("zone", [])
+	if z.size() < 2:
+		return
+	var a := _cell_rect(lay, lay.ox + int(z[0][0]), lay.oy + int(z[0][1]))
+	var b := _cell_rect(lay, lay.ox + int(z[1][0]), lay.oy + int(z[1][1]))
+	var r := a.merge(b).grow(-lay.cell * 0.04)
+	var w: float = maxf(3.0, lay.cell * 0.07)
+	var seg: float = w * 2.2
+	var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+	for k in 4:
+		var p0: Vector2 = pts[k]
+		var p1: Vector2 = pts[k + 1]
+		var L := p0.distance_to(p1)
+		var d := (p1 - p0) / L
+		draw_line(p0 - d * w * 0.5, p1 + d * w * 0.5, Color(0.98, 0.80, 0.12), w)
+		var t := 0.0
+		var n := 0
+		while t < L:
+			if n % 2 == 1:
+				draw_line(p0 + d * t, p0 + d * minf(L, t + seg), Color(0.12, 0.12, 0.14), w)
+			t += seg
+			n += 1
 
 
 var _glow_tex: Texture2D = null

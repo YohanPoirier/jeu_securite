@@ -1,0 +1,80 @@
+{
+ "id": "carre",
+ "etiquette": "Niveau 1",
+ "titre": "Le carré promo",
+ "enonce": "Le patron a dégagé un grand carré de sol près de l'entrée pour y installer une promotion. Il est couvert de taches, qui changent à chaque essai, et il doit être propre avant 8 h.\n\nBonne nouvelle : Otto a installé un module de navigation sur le robot. aller(i, j) l'envoie à la case de la ligne i et de la colonne j (les numéros sont écrits sur les bords du plan). Il y va en ligne droite, d'abord le long de la ligne puis le long de la colonne, à une case par tick.\n\nLe carré, délimité au sol par un ruban jaune et noir, va de la ligne 2 à la ligne 5 et de la colonne 3 à la colonne 10. Deux boucles for imbriquées permettent de passer sur toutes ses cases :\n\nfor i in range(2, 6):\n    for j in range(3, 11):\n        aller(i, j)\n\nAttention, chaque pas coûte du temps : dans quel ordre vaut-il mieux parcourir les cases ?",
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "robots": [
+  {
+   "id": "robo",
+   "nom": "Robo",
+   "depart": [
+    3,
+    2
+   ],
+   "orientation": "est"
+  }
+ ],
+ "plan": [
+  "##############",
+  "#GGGGGGGGGGGG#",
+  "#,,........,,#",
+  "#,,........,,#",
+  "#,,........,,#",
+  "#,,........,,#",
+  "#,,,,,,,,,,,,#",
+  "#,,KK,,,,KK,,#",
+  "#,,,,,,,,,,,,#",
+  "#######O######"
+ ],
+ "taches": {
+  "alea": [
+   10,
+   [
+    3,
+    2
+   ],
+   [
+    10,
+    5
+   ]
+  ]
+ },
+ "api": [
+  "aller",
+  "deplacer",
+  "nettoyer",
+  "sol"
+ ],
+ "syntaxe": [
+  "boucle_for",
+  "conditions",
+  "variables",
+  "arithmetique"
+ ],
+ "builtins": [
+  "range"
+ ],
+ "duree": 44,
+ "objectif": "propre",
+ "code_initial": "",
+ "solutions": {
+  "robo": "for i in range(2, 6, 2):\n    for j in range(3, 11):\n        aller(i, j)\n        if sol() == \"sale\":\n            nettoyer()\n    for j in range(10, 2, -1):\n        aller(i + 1, j)\n        if sol() == \"sale\":\n            nettoyer()\n"
+ },
+ "heures": [
+  6.5,
+  8.0
+ ],
+ "zone": [
+  [
+   3,
+   2
+  ],
+  [
+   10,
+   5
+  ]
+ ]
+}

@@ -20,7 +20,7 @@ const VM = preload("res://scripts/vm.gd")
 const PyOps = preload("res://scripts/pyops.gd")
 
 const API_ARITY := {
-	"avancer": 0, "tourner": 1, "deplacer": 1, "attendre": 1,
+	"avancer": 0, "tourner": 1, "deplacer": 1, "aller": 2, "attendre": 1,
 	"regarder": 1, "assommer": 0,
 	"nettoyer": 0, "sol": 0,
 }
@@ -29,6 +29,7 @@ const API_DOC := {
 	"avancer": "avancer() : avance d'une case dans la direction où tu regardes (1 tick)",
 	"tourner": "tourner(direction) : te tourne vers nord, sud, est ou ouest (1 tick)",
 	"deplacer": "deplacer(direction) : se déplace d'une case vers nord, sud, est ou ouest (1 tick)",
+	"aller": "aller(i, j) : va à la case de la ligne i et de la colonne j, en ligne droite : d'abord le long de la ligne, puis le long de la colonne (1 tick par case). Gare aux obstacles sur le trajet !",
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
@@ -719,6 +720,27 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			rb.pos = dest.x
 			rb.ry = dest.y
 			return {"value": null, "cost": 1}
+		"aller":  # aller(i, j) : ligne i (vers le sud), colonne j (vers l'est), origine en haut à gauche, comme t[i][j]
+			for a in args:
+				if typeof(a) != TYPE_INT:
+					return PyOps.err("TypeError : aller(i, j) attend deux nombres entiers : le numéro de ligne puis le numéro de colonne.")
+			var path: Array = []
+			var cur := Vector2i(rb.pos, rb.ry)
+			var goal := Vector2i(int(args[1]), int(args[0]))
+			while cur.x != goal.x:  # d'abord le long de la ligne (on change de colonne)
+				cur.x += signi(goal.x - cur.x)
+				path.append(cur)
+			while cur.y != goal.y:  # puis le long de la colonne (on change de ligne)
+				cur.y += signi(goal.y - cur.y)
+				path.append(cur)
+			if path.is_empty():
+				return {"value": null, "cost": 0}
+			var first: Vector2i = path.pop_front()
+			if not _go_to(rb, first):
+				return PyOps.err(_bump_msg(args))
+			rb["path"] = path
+			rb["aller_args"] = args
+			return {"value": null, "cost": path.size() + 1}
 		"tourner":
 			if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):
 				return PyOps.err("ValueError : tourner(direction) attend nord, sud, est ou ouest.")
@@ -950,6 +972,24 @@ func has_b() -> bool:
 	return bool(level.get("couloir2", false))
 
 
+## Un pas du robot vers une case voisine ; faux s'il y a un obstacle (le robot ne bouge pas).
+func _go_to(rb: Dictionary, to: Vector2i) -> bool:
+	if not walkable(to.x, to.y):
+		return false
+	var dv := to - Vector2i(rb.pos, rb.ry)
+	rb.dir = dv
+	if dv.x != 0:
+		rb.facing = dv.x  # pour le dessin : le robot garde sa dernière orientation gauche/droite
+	rb.pos = to.x
+	rb.ry = to.y
+	return true
+
+
+func _bump_msg(args: Array) -> String:
+	var hint := " Vérifie que le trajet est libre : d'abord le long de la ligne, puis le long de la colonne." 
+	return "aller(%d, %d) : il y a un obstacle sur le trajet, le robot s'est cogné !%s" % [int(args[0]), int(args[1]), hint]
+
+
 func walkable(x: int, ry: int) -> bool:
 	var p := Vector2i(x, ry)
 	if doors.has(p):
@@ -1162,7 +1202,13 @@ func tick() -> void:
 		if rb.hs:
 			continue
 		var vm = rb.vm
+		var path: Array = rb.get("path", [])
 		vm.step()
+		if not path.is_empty():  # aller(i, j) en cours : un pas par tick
+			var nxt: Vector2i = path.pop_front()
+			if not _go_to(rb, nxt):
+				path.clear()
+				vm.error = {"line": vm.last_line, "msg": _bump_msg(rb.aller_args)}
 		if not vm.error.is_empty():
 			# une erreur ne stoppe pas la partie : ce robot-là est simplement hors service
 			rb.hs = true
