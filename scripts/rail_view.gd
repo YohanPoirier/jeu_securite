@@ -1453,7 +1453,7 @@ func _draw_facade_front(lay: Dictionary) -> void:
 	# le mur, sans peindre les ouvertures des portes (ce qui passe la porte reste visible dedans)
 	var d_top := top + cell * 0.28
 	var d_bot := fr.end.y  # l'ouverture descend jusqu'au trottoir
-	var wall := Color("#ece6da") * light
+	var wall := Color("#f3f4f6") * light
 	draw_rect(Rect2(fr.position, Vector2(fr.size.x, d_top - top)), wall)
 	var xs: Array = []
 	for col in doors:
@@ -1464,27 +1464,19 @@ func _draw_facade_front(lay: Dictionary) -> void:
 		draw_rect(Rect2(Vector2(xa, d_top), Vector2(xd - xa, d_bot - d_top)), wall)
 		xa = xd + cell * 0.92
 	draw_rect(Rect2(Vector2(xa, d_top), Vector2(fr.end.x - xa, d_bot - d_top)), wall)
-	# soubassement en pierre, interrompu aux portes
-	var sb_y := top + cell * 1.33
 	var sx := fr.position.x
 	var spans: Array = []
 	for xd in xs:
 		spans.append([sx, xd])
 		sx = xd + cell * 0.92
 	spans.append([sx, fr.end.x])
-	for sp in spans:
+	for sp in spans:  # plinthe sombre, interrompue aux portes
 		var a: float = sp[0]
 		var b: float = sp[1]
 		if b - a < 1.0:
 			continue
-		draw_rect(Rect2(Vector2(a, sb_y), Vector2(b - a, fr.end.y - sb_y)), Color("#bdb5a6") * light)
-		var jx := a + cell * 0.45
-		while jx < b - 2.0:
-			draw_line(Vector2(jx, sb_y), Vector2(jx, sb_y + (fr.end.y - sb_y) * 0.5), Color("#a39b8c") * light, 1.0)
-			draw_line(Vector2(jx - cell * 0.22, sb_y + (fr.end.y - sb_y) * 0.5), Vector2(jx - cell * 0.22, fr.end.y), Color("#a39b8c") * light, 1.0)
-			jx += cell * 0.45
-		draw_line(Vector2(a, sb_y + (fr.end.y - sb_y) * 0.5), Vector2(b, sb_y + (fr.end.y - sb_y) * 0.5), Color("#a39b8c") * light, 1.0)
-		draw_line(Vector2(a, sb_y), Vector2(b, sb_y), Color(OUTL, 0.7), 1.0)
+		draw_rect(Rect2(Vector2(a, top + cell * 1.50), Vector2(b - a, fr.end.y - top - cell * 1.50)), Color("#5b6272") * light)
+		draw_line(Vector2(a, top + cell * 1.50), Vector2(b, top + cell * 1.50), Color(OUTL, 0.7), 1.0)
 	# corniche
 	draw_rect(Rect2(fr.position + Vector2(-cell * 0.05, 0), Vector2(fr.size.x + cell * 0.10, cell * 0.06)), Color("#d4ccbd") * light)
 	draw_line(fr.position + Vector2(-cell * 0.05, cell * 0.06), Vector2(fr.end.x + cell * 0.05, top + cell * 0.06), OUTL, 1.0)
@@ -1493,10 +1485,19 @@ func _draw_facade_front(lay: Dictionary) -> void:
 	for col in range(0, lay.cols):
 		if _has_window(col - lay.ox):
 			wins.append([col, Rect2(Vector2(lay.x0 + col * cell + cell * 0.12, top + cell * 0.44), Vector2(cell * 1.76 if col + 1 < lay.cols else cell * 0.76, cell * 0.84))])
-	for wi in wins.size():
-		_draw_shop_window(wins[wi][1], cell, light, int(wins[wi][0]), wi)
-	for wi in wins.size():
-		_draw_awning_over(wins[wi][1], cell, light)
+	# une grande vitrine continue (les vitrines voisines réunies), montants fins, liseré bleu au-dessus
+	for stv in _window_strips(wins, cell):
+		var st: Rect2 = stv
+		_draw_glass(st, cell, light, 0.45)
+		var mx := st.position.x + cell
+		while mx < st.end.x - cell * 0.3:
+			draw_line(Vector2(mx, st.position.y), Vector2(mx, st.end.y), Color("#7b8494") * light, maxf(1.5, cell * 0.03))
+			mx += cell
+		draw_rect(st, Color("#7b8494") * light, false, maxf(1.5, cell * 0.035))
+		draw_rect(st.grow(cell * 0.02), OUTL, false, 1.0)
+	for sp in spans:
+		if float(sp[1]) - float(sp[0]) > 1.0:
+			draw_rect(Rect2(Vector2(float(sp[0]), top + cell * 0.34), Vector2(float(sp[1]) - float(sp[0]), cell * 0.035)), Color("#2f6fd1") * light)
 	# enseigne, sur le plus grand morceau de mur sans porte
 	var best := [fr.position.x, fr.end.x]
 	var bw := 0.0
@@ -1540,100 +1541,42 @@ func _draw_store_sign(area: Rect2, cell: float, light: Color) -> void:
 	draw_string(font, Vector2(tx, by), STORE_NAME, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, Color("#fffdf3"))
 
 
-## Store rayé bleu et blanc au-dessus d'une vitrine, avec ses festons.
-func _draw_awning_over(wr: Rect2, cell: float, light: Color) -> void:
-	var y0 := wr.position.y - cell * 0.10
-	var y1 := wr.position.y + cell * 0.06
-	var x0 := wr.position.x - cell * 0.06
-	var x1 := wr.end.x + cell * 0.06
-	draw_rect(Rect2(Vector2(x0, y1), Vector2(x1 - x0, cell * 0.07)), Color(0, 0, 0, 0.10))  # ombre sur la vitre
-	var n := maxi(4, int(round((x1 - x0) / (cell * 0.18))))
-	var w := (x1 - x0) / float(n)
-	var sc := cell * 0.05
-	for k in n:
-		var col := Color("#2f7fe0") * light if k % 2 == 0 else Color("#f4f6fa") * light
-		var a := x0 + k * w
-		draw_colored_polygon(PackedVector2Array([Vector2(a + cell * 0.02, y0), Vector2(a + w + cell * 0.02, y0), Vector2(a + w, y1), Vector2(a, y1)]), col)
-		draw_colored_polygon(PackedVector2Array([Vector2(a, y1), Vector2(a + w, y1), Vector2(a + w / 2.0, y1 + sc)]), col)
-		draw_polyline(PackedVector2Array([Vector2(a, y1), Vector2(a + w / 2.0, y1 + sc), Vector2(a + w, y1)]), OUTL, 1.0)
-	draw_line(Vector2(x0 + cell * 0.02, y0), Vector2(x1 + cell * 0.02, y0), OUTL, 1.2)
-	draw_line(Vector2(x0, y1), Vector2(x0 + cell * 0.02, y0), OUTL, 1.0)
-	draw_line(Vector2(x1, y1), Vector2(x1 + cell * 0.02, y0), OUTL, 1.0)
+## Vitrines voisines regroupées en bandes continues (pour le bandeau vitré et l'auvent plat).
+func _window_strips(wins: Array, cell: float) -> Array:
+	var out: Array = []
+	for w in wins:
+		var r: Rect2 = w[1]
+		if not out.is_empty() and r.position.x - (out[-1] as Rect2).end.x < cell * 0.5:
+			out[-1] = (out[-1] as Rect2).merge(r)
+		else:
+			out.append(r)
+	return out
 
 
-## Vitrine : on voit les rayons du magasin (éclairés), la vitre reflète le ciel ; une affiche sur
-## certaines (promo, nouveauté, « on recrute ») ; une jardinière sur l'appui, une fois sur deux.
-func _draw_shop_window(wr: Rect2, cell: float, light: Color, col: int, idx: int) -> void:
-	draw_rect(wr, Color("#ebe6dc"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _hash(col, 77)
-	for L in 3:
-		var sy := wr.position.y + wr.size.y * (0.36 + 0.30 * L)
-		var x := wr.position.x + cell * 0.04
-		while x < wr.end.x - cell * 0.08:
-			var pw := cell * rng.randf_range(0.07, 0.12)
-			var ph := cell * rng.randf_range(0.10, 0.18)
-			var pc: Color = PROD[rng.randi_range(0, PROD.size() - 1)]
-			draw_rect(Rect2(Vector2(x, sy - ph), Vector2(pw - 1.0, ph)), pc.lerp(Color("#ebe6dc"), 0.30))
-			x += pw
-		draw_rect(Rect2(Vector2(wr.position.x, sy), Vector2(wr.size.x, cell * 0.025)), Color("#b9c0cc"))
-	# la vitre : voile du ciel et reflets en biais
-	draw_rect(wr, Color(Color("#a9cfe6") * light, 0.28))
-	for k in 2:
-		var x := wr.position.x + wr.size.x * (0.18 + 0.45 * k)
-		draw_colored_polygon(PackedVector2Array([Vector2(x, wr.position.y), Vector2(x + cell * 0.16, wr.position.y),
-			Vector2(x - cell * 0.10, wr.end.y), Vector2(x - cell * 0.26, wr.end.y)]), Color(1, 1, 1, 0.16))
-	# affiche
-	var kind := (idx + col) % 4
-	if wr.size.x > cell and kind != 3:
-		var pr := Rect2(Vector2(wr.position.x + cell * 0.12, wr.position.y + cell * 0.14), Vector2(cell * 0.46, cell * 0.56))
-		var font := _font(true)
-		var big := cell >= 70.0  # assez grand pour écrire
-		if kind == 0:  # PROMO
-			_box(pr, Color("#ffde59"), 2, true, 1.0)
-			if big:
-				_ctext(Vector2(pr.get_center().x, pr.position.y + pr.size.y * 0.27), "PROMO", cell * 0.085, Color("#d63c32"), font)
-				_ctext(Vector2(pr.get_center().x, pr.position.y + pr.size.y * 0.60), "-20%", cell * 0.14, Color("#23262e"), font)
-				_ctext(Vector2(pr.get_center().x, pr.position.y + pr.size.y * 0.86), "boucles for", cell * 0.055, Color("#23262e"), font)
-			else:
-				draw_rect(Rect2(pr.position + Vector2(cell * 0.06, cell * 0.08), Vector2(pr.size.x - cell * 0.12, cell * 0.07)), Color("#d63c32"))
-				draw_rect(Rect2(pr.position + Vector2(cell * 0.08, cell * 0.24), Vector2(pr.size.x - cell * 0.16, cell * 0.12)), Color("#23262e"))
-		elif kind == 1:  # étoile NOUVEAU
-			var st := Vector2(wr.end.x - cell * 0.42, wr.position.y + cell * 0.38)
-			var pts := PackedVector2Array()
-			for k in 20:
-				var a := float(k) / 20.0 * TAU
-				pts.append(st + Vector2(cos(a), sin(a)) * cell * (0.25 if k % 2 == 0 else 0.20))
-			draw_colored_polygon(pts, Color("#e85d4a"))
-			pts.append(pts[0])
-			draw_polyline(pts, OUTL, 1.0)
-			if big:
-				_ctext(st + Vector2(0, -cell * 0.02), "NOUVEAU", cell * 0.055, Color.WHITE, font)
-				_ctext(st + Vector2(0, cell * 0.08), "robots", cell * 0.065, Color.WHITE, font)
-		else:  # ON RECRUTE
-			_box(pr, Color("#fffdf6"), 2, true, 1.0)
-			draw_rect(Rect2(pr.position, Vector2(pr.size.x, cell * 0.13)), Color("#2f6fd1"))
-			if big:
-				_ctext(Vector2(pr.get_center().x, pr.position.y + cell * 0.095), "ON RECRUTE", cell * 0.05, Color.WHITE, font)
-				_ctext(Vector2(pr.get_center().x, pr.position.y + pr.size.y * 0.55), "des robots", cell * 0.058, Color("#23262e"), font)
-				_ctext(Vector2(pr.get_center().x, pr.position.y + pr.size.y * 0.80), "qui codent", cell * 0.058, Color("#23262e"), font)
-			else:
-				draw_rect(Rect2(pr.position + Vector2(cell * 0.08, cell * 0.26), Vector2(pr.size.x - cell * 0.16, cell * 0.05)), Color("#23262e"))
-	# cadre en aluminium et montant du milieu
-	draw_rect(wr, Color("#5b6272") * light, false, maxf(1.5, cell * 0.035))
-	if wr.size.x > cell:
-		draw_line(Vector2(wr.get_center().x, wr.position.y), Vector2(wr.get_center().x, wr.end.y), Color("#5b6272") * light, maxf(1.5, cell * 0.03))
-	draw_rect(wr.grow(cell * 0.02), OUTL, false, 1.0)
-	# appui, jardinière une fois sur deux
-	_box(Rect2(Vector2(wr.position.x - cell * 0.05, wr.end.y + cell * 0.01), Vector2(wr.size.x + cell * 0.10, cell * 0.05)), Color("#d4ccbd") * light, 1.5, true, 1.0)
-	if idx % 2 == 1:
-		var jb := Rect2(Vector2(wr.position.x + cell * 0.15, wr.end.y - cell * 0.10), Vector2(wr.size.x - cell * 0.30, cell * 0.11))
-		for k in int(jb.size.x / (cell * 0.12)):
-			var bc := Vector2(jb.position.x + cell * 0.06 + k * cell * 0.12, jb.position.y + cell * 0.01)
-			draw_circle(bc, cell * 0.07, Color("#4f9a55") * light)
-			if k % 2 == 0:
-				draw_circle(bc + Vector2(0, -cell * 0.04), cell * 0.025, [Color("#e86fa6"), Color("#f2b134"), Color("#e85d4a")][k / 2 % 3] * light)
-		_box(jb, Color("#c96f45") * light, 1.5, true, 1.0)
+## Vitre : le ciel s'y reflète (dégradé, reflets en biais) et on devine plus ou moins les rayons
+## derrière (inside, de 0 à 1).
+func _draw_glass(wr: Rect2, cell: float, light: Color, inside: float) -> void:
+	_vgrad(wr, Color("#b9d6ea") * light, Color("#e4eff7") * light)
+	if inside > 0.0:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = _hash(int(wr.position.x), 77)
+		for L in 2:
+			var sy := wr.position.y + wr.size.y * (0.48 + 0.36 * L)
+			var x := wr.position.x + cell * 0.04
+			while x < wr.end.x - cell * 0.08:
+				var pw := cell * rng.randf_range(0.08, 0.13)
+				var ph := cell * rng.randf_range(0.10, 0.18)
+				var pc: Color = PROD[rng.randi_range(0, PROD.size() - 1)]
+				draw_rect(Rect2(Vector2(x, sy - ph), Vector2(pw - 1.0, ph)), Color(pc.lerp(Color("#e4eff7"), 0.35), inside))
+				x += pw
+			draw_rect(Rect2(Vector2(wr.position.x, sy), Vector2(wr.size.x, cell * 0.022)), Color(Color("#9aa6b6"), inside))
+	var k := wr.position.x + cell * 0.25
+	while k < wr.end.x:
+		draw_colored_polygon(PackedVector2Array([Vector2(k, wr.position.y), Vector2(k + cell * 0.22, wr.position.y),
+			Vector2(k - cell * 0.12, wr.end.y), Vector2(k - cell * 0.34, wr.end.y)]), Color(1, 1, 1, 0.22))
+		draw_colored_polygon(PackedVector2Array([Vector2(k + cell * 0.30, wr.position.y), Vector2(k + cell * 0.36, wr.position.y),
+			Vector2(k + cell * 0.02, wr.end.y), Vector2(k - cell * 0.04, wr.end.y)]), Color(1, 1, 1, 0.18))
+		k += cell * 1.7
 
 
 ## Texte centré sur `c` (horizontalement et verticalement), à la taille donnée en pixels.
@@ -1809,7 +1752,7 @@ func _terrazzo() -> Texture2D:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 5
 		var W := TZ * TZ_N
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="%d" height="%d" fill="#f7f4ee"/>' % [W, W, W, W]
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="%d" height="%d" fill="#ebe5da"/>' % [W, W, W, W]
 		var pal := ["#f4a6a0", "#8fc9e8", "#f6d27a", "#9fd8b0", "#c7b3e6", "#f2b98a"]
 		for _k in int(W * W / 230):
 			var cx := rng.randf() * W
@@ -1821,8 +1764,8 @@ func _terrazzo() -> Texture2D:
 				pts += "%.1f,%.1f " % [cx + r * cos(a + j * 2.1) * rng.randf_range(0.7, 1.3), cy + r * sin(a + j * 2.1) * rng.randf_range(0.7, 1.3)]
 			svg += '<polygon points="%s" fill="%s" opacity="0.72"/>' % [pts, pal[rng.randi_range(0, pal.size() - 1)]]
 		for i in TZ_N + 1:
-			svg += '<line x1="%d" y1="0" x2="%d" y2="%d" stroke="#e8e1d5" stroke-width="1.6"/>' % [i * TZ, i * TZ, W]
-			svg += '<line x1="0" y1="%d" x2="%d" y2="%d" stroke="#e8e1d5" stroke-width="1.6"/>' % [i * TZ, W, i * TZ]
+			svg += '<line x1="%d" y1="0" x2="%d" y2="%d" stroke="#d8cfc1" stroke-width="1.6"/>' % [i * TZ, i * TZ, W]
+			svg += '<line x1="0" y1="%d" x2="%d" y2="%d" stroke="#d8cfc1" stroke-width="1.6"/>' % [i * TZ, W, i * TZ]
 		svg += "</svg>"
 		var img := Image.new()
 		img.load_svg_from_string(svg)
@@ -2822,54 +2765,51 @@ func _vgrad(r: Rect2, top: Color, bot: Color) -> void:
 		PackedColorArray([top, top, bot, bot]))
 
 
-## Meuble réfrigéré vu de face : caisson sombre, bandeau bleu éclairé en haut (le nom du rayon est
-## écrit après coup, sur toute la longueur : _draw_fridge_signs), une porte vitrée par case avec
-## l'intérieur éclairé, trois clayettes de produits frais, la grille de ventilation en bas.
+## Meuble réfrigéré vu de face : caisson clair, mince bandeau bleu en haut (le nom du rayon est écrit
+## après coup, sur toute la longueur : _draw_fridge_signs), une porte vitrée par case, produits frais
+## sur trois clayettes, derrière une vitre embuée (voile laiteux plus dense en bas, nappes de buée,
+## gouttes) avec ses reflets en biais ; bandeau bleu en bas.
 func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
 	var s := rc.size.x
 	var x := rc.position.x
-	var y := rc.position.y
-	var left_end := not _same(p + Vector2i(-1, 0), "frigo")
-	var right_end := not _same(p + Vector2i(1, 0), "frigo")
-	var top := y + s * 0.08  # (le haut de la case est caché par le mur)
-	var bot := y + s * 0.97
-	draw_rect(Rect2(x, top, s, bot - top), Color("#3a4252"))  # caisson
-	draw_rect(Rect2(x, top, s, s * 0.13), Color("#2f6fd1"))  # bandeau
-	draw_rect(Rect2(x, top + s * 0.13, s, s * 0.015), Color("#1f4f9e"))
-	draw_rect(Rect2(x, top + s * 0.145, s, s * 0.016), Color("#f4fbff"))  # rampe de lumière
-	# porte vitrée : l'intérieur éclairé
-	var door := Rect2(x + s * 0.06, top + s * 0.185, s * 0.88, s * 0.57)
-	_vgrad(door, Color("#f7fcff"), Color("#cfe4f2"))
+	var fy := rc.position.y + s * 0.05
+	var fh := s * 0.92
+	draw_rect(Rect2(x, fy, s, fh), Color("#dfe6ee"))
+	draw_rect(Rect2(x, fy + s * 0.03, s, s * 0.10), Color("#2f6fd1"))
+	var door := Rect2(x + 3, fy + s * 0.16, s - 6, fh - s * 0.27)
+	_box(door, Color("#eef6fc"), 2, false)
+	draw_rect(door, Color("#8fa7bd"), false, 1.0)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = _hash(p.x * 3 + 1, p.y + 101)
+	rng.seed = _hash(p.x, p.y + 101)
 	var lh := door.size.y / 3.0
 	for L in 3:
-		var sy := door.position.y + (L + 1) * lh - s * 0.025
-		_fridge_items(Rect2(door.position.x + s * 0.02, sy - lh * 0.86, door.size.x - s * 0.04, lh * 0.86), s, rng)
-		draw_rect(Rect2(door.position.x, sy, door.size.x, s * 0.022), Color("#aebccb"))  # clayette
-		draw_rect(Rect2(door.position.x, sy + s * 0.022, door.size.x, s * 0.012), Color(Color("#5f7fa0"), 0.35))
-	draw_rect(door, Color(Color("#a9dcf5"), 0.16))  # la vitre, un peu bleutée
-	draw_colored_polygon(PackedVector2Array([door.position + Vector2(door.size.x * 0.10, door.size.y), door.position + Vector2(door.size.x * 0.34, door.size.y),
-		door.position + Vector2(door.size.x * 0.64, 0), door.position + Vector2(door.size.x * 0.40, 0)]), Color(1, 1, 1, 0.20))
-	draw_colored_polygon(PackedVector2Array([door.position + Vector2(door.size.x * 0.42, door.size.y), door.position + Vector2(door.size.x * 0.48, door.size.y),
-		door.position + Vector2(door.size.x * 0.78, 0), door.position + Vector2(door.size.x * 0.72, 0)]), Color(1, 1, 1, 0.16))
-	draw_rect(door, Color("#9aa8b8"), false, maxf(1.0, s * 0.03))  # cadre alu
-	draw_rect(door.grow(s * 0.015), OUTL, false, 1.0)
-	var hx := door.end.x - s * 0.07 if p.x % 2 == 0 else door.position.x + s * 0.04  # poignée
-	_box(Rect2(hx, door.position.y + door.size.y * 0.30, s * 0.03, door.size.y * 0.34), Color("#d9dee5"), s * 0.015, true, 0.8)
-	# soubassement : grille de ventilation
-	var kick := Rect2(x, door.end.y + s * 0.035, s, bot - door.end.y - s * 0.035)
-	draw_rect(kick, Color("#2a303c"))
-	var gy := kick.position.y + kick.size.y * 0.30
-	while gy < kick.end.y - 1.0:
-		draw_line(Vector2(x + s * 0.10, gy), Vector2(x + s * 0.90, gy), Color("#4b5466"), 1.0)
-		gy += maxf(2.0, s * 0.035)
-	for yy in [top, bot]:
-		draw_line(Vector2(x, yy), Vector2(x + s, yy), OUTL, 1.2)
-	if left_end:
-		draw_line(Vector2(x, top), Vector2(x, bot), OUTL, 1.4)
-	if right_end:
-		draw_line(Vector2(x + s, top), Vector2(x + s, bot), OUTL, 1.4)
+		var sy := door.position.y + (L + 1) * lh
+		_fridge_items(Rect2(door.position.x + s * 0.03, sy - lh * 0.82, door.size.x - s * 0.06, lh * 0.80), s, rng)
+		draw_rect(Rect2(door.position.x + 1, sy - 2, door.size.x - 2, 2.5), Color("#b8c6d4"))
+	# buée : voile laiteux, plus dense en bas, nappes accrochées à la vitre, quelques gouttes
+	_vgrad(door, Color(0.82, 0.91, 0.97, 0.16), Color(0.90, 0.95, 0.99, 0.46))
+	var drng := RandomNumberGenerator.new()
+	drng.seed = _hash(p.x + 17, p.y + 3)
+	for k in 3:
+		var bw := door.size.x * drng.randf_range(0.6, 0.95)
+		var bc := Vector2(drng.randf_range(door.position.x + bw * 0.3, door.end.x - bw * 0.3), door.position.y + door.size.y * drng.randf_range(0.55, 0.95))
+		draw_texture_rect(_glow(), Rect2(bc - Vector2(bw, bw * 0.7) / 2.0, Vector2(bw, bw * 0.7)), false, Color(1, 1, 1, 0.42))
+	for k in 6:
+		var dp := Vector2(drng.randf_range(door.position.x + 4, door.end.x - 4), door.position.y + door.size.y * drng.randf_range(0.40, 0.95))
+		var dr := s * drng.randf_range(0.011, 0.02)
+		draw_line(dp - Vector2(0, dr * 4.0), dp, Color(1, 1, 1, 0.35), maxf(1.0, dr * 0.8))
+		draw_circle(dp, dr, Color(1, 1, 1, 0.75))
+	# reflets, poignée, bandeau du bas, contours
+	draw_line(Vector2(door.position.x + s * 0.12, door.end.y - 2), Vector2(door.end.x - s * 0.18, door.position.y + 4), Color(1, 1, 1, 0.5), 2.0)
+	draw_line(Vector2(door.position.x + s * 0.30, door.end.y - 2), Vector2(door.end.x - s * 0.04, door.position.y + door.size.y * 0.35), Color(1, 1, 1, 0.3), maxf(1.0, s * 0.05))
+	draw_rect(Rect2(door.end.x - s * 0.09, door.position.y + door.size.y * 0.35, s * 0.04, door.size.y * 0.25), Color("#8fa7bd"))
+	draw_rect(Rect2(x, fy + fh - s * 0.11, s, s * 0.11), Color("#3b7dd8"))
+	draw_line(Vector2(x, fy), Vector2(x + s, fy), OUTL, 1.2)
+	draw_line(Vector2(x, fy + fh), Vector2(x + s, fy + fh), OUTL, 1.2)
+	if not _same(p + Vector2i(-1, 0), "frigo"):
+		draw_line(Vector2(x, fy), Vector2(x, fy + fh), OUTL, 1.4)
+	if not _same(p + Vector2i(1, 0), "frigo"):
+		draw_line(Vector2(x + s, fy), Vector2(x + s, fy + fh), OUTL, 1.4)
 
 
 ## Produits frais sur une clayette (dans le rectangle r, posés en bas) : lait, yaourts, jus, fromages,
@@ -2960,9 +2900,9 @@ func _draw_fridge_signs(lay: Dictionary) -> void:
 		for g in groups:
 			var k1 := int(round(float(n) * (g + 1) / groups))
 			var rc := _cell_rect(lay, lay.ox + p.x + k0, lay.oy + p.y)
-			var band := Rect2(Vector2(rc.position.x, rc.position.y + cell * 0.08), Vector2((k1 - k0) * cell, cell * 0.13))
-			var fs := int(clampf(cell * 0.095, 6, 24))
-			if cell * 0.095 < 6.5:  # trop petit pour être lu : on n'écrit rien
+			var band := Rect2(Vector2(rc.position.x, rc.position.y + cell * 0.08), Vector2((k1 - k0) * cell, cell * 0.10))
+			var fs := int(clampf(cell * 0.075, 6, 24))
+			if cell * 0.075 < 6.0:  # trop petit pour être lu : on n'écrit rien
 				return
 			var txt: String = names[(_hash(p.x + g, p.y) + g) % names.size()]
 			draw_string(font, Vector2(band.position.x, band.get_center().y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, band.size.x, fs, Color.WHITE)
@@ -2982,7 +2922,7 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 		var co: Dictionary = cl.co
 		var t := _t_now() - float(co.t0)
 		var n := int(co.n)
-		var send: float = world.checkout_scan_end(n)
+		var send: float = world.checkout_price_at(co)  # (annonce du prix)
 		if t < 0.0 or t > send + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
 			continue
 		var k: Vector2i = co.k
@@ -3022,7 +2962,7 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 			continue
 		var co: Dictionary = cl.co
 		var t := _t_now() - float(co.t0)
-		var send: float = world.checkout_scan_end(int(co.n))
+		var send: float = world.checkout_price_at(co)
 		if t < send or t >= send + world.CO_PRICE + world.CO_PAY:
 			continue
 		var k: Vector2i = co.k
@@ -3058,7 +2998,7 @@ func _items_in_hand(cl: Dictionary) -> int:
 		return n
 	var co: Dictionary = cl.co
 	var t := _t_now() - float(co.t0)
-	if t >= world.checkout_scan_end(int(co.n)) + world.CO_PRICE + world.CO_PAY:
+	if t >= world.checkout_price_at(co) + world.CO_PRICE + world.CO_PAY:
 		return n
 	var placed := 0
 	for j in int(co.n):
@@ -3196,7 +3136,7 @@ func _paying_at(k: Vector2i) -> bool:
 		if cl.state != "actif" or not cl.has("co") or cl.co.k != k:
 			continue
 		var t := _t_now() - float(cl.co.t0)
-		var t1: float = world.checkout_scan_end(int(cl.co.n)) + world.CO_PRICE
+		var t1: float = world.checkout_price_at(cl.co) + world.CO_PRICE
 		if t >= t1 and t < t1 + world.CO_PAY:
 			return true
 	return false
@@ -3210,7 +3150,7 @@ func _price_on_screen(k: Vector2i) -> String:
 			continue
 		var t := _t_now() - float(cl.co.t0)
 		var send: float = world.checkout_scan_end(int(cl.co.n))
-		if t >= send - 0.5 and t < send + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
+		if t >= send - 0.5 and t < world.checkout_price_at(cl.co) + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
 			return ("%.2f" % float(cl.co.prix)).replace(".", ",")
 	return ""
 
@@ -3670,7 +3610,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		head = "dos"
 	elif cl.has("co") and cl.get("state", "") == "actif" and not angry:
 		var tco := _t_now() - float(cl.co.t0)
-		var tt1: float = world.checkout_scan_end(int(cl.co.n))
+		var tt1: float = world.checkout_price_at(cl.co)
 		if tco >= tt1 and tco < tt1 + world.CO_PRICE + world.CO_PAY:
 			head = "dos"  # il regarde le caissier, derrière le comptoir
 	var hc := Vector2(0, -0.74)
@@ -3776,7 +3716,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
 		var co: Dictionary = cl.co
 		var t := _t_now() - float(co.t0)
-		var t1: float = world.checkout_scan_end(int(co.n)) + world.CO_PRICE
+		var t1: float = world.checkout_price_at(co) + world.CO_PRICE
 		if t >= t1 and t < t1 + world.CO_PAY:
 			var bp := feet + Vector2(u * 0.42, -u * 0.98)  # à côté de sa tête, pour ne pas cacher le caissier
 			_speech(Rect2(bp - Vector2(u * 0.24, u * 0.30), Vector2(u * 0.48, u * 0.26)), bp + Vector2(-u * 0.12, 0))

@@ -500,6 +500,17 @@ func checkout_scan_end(n: int) -> float:
 	return checkout_scan_time(n - 1) + 0.5
 
 
+const CO_TURN := 0.3  # le temps de se tourner vers le caissier
+
+
+## Moment (en ticks, depuis l'arrivée au bout du tapis) où le caissier annonce le prix : quand tous
+## les articles sont scannés et que le client est arrivé face à lui (très loin tant qu'il n'y est pas).
+func checkout_price_at(co: Dictionary) -> float:
+	if not co.has("ta"):
+		return 1.0e9
+	return maxf(checkout_scan_end(int(co.n)), float(co.ta) - float(co.t0) + CO_TURN)
+
+
 func _same_left(c: Vector2i, kind: String) -> bool:
 	return cells.get(c + Vector2i(-1, 0), "") == kind
 
@@ -589,7 +600,8 @@ func _client_next(cl: Dictionary) -> void:
 		cl.phase = "paie"
 		cl.face = -1  # tourné vers le caissier (à gauche)
 		var co: Dictionary = cl.co
-		var fin: float = float(co.t0) + checkout_scan_end(int(co.n)) + CO_PRICE + CO_PAY + CO_TAKE
+		co["ta"] = float(tick_n)  # il est face au caissier : le prix peut être annoncé
+		var fin: float = float(co.t0) + checkout_price_at(co) + CO_PRICE + CO_PAY + CO_TAKE
 		_pause(cl, maxi(1, int(ceil(fin - float(tick_n)))))
 		return
 	if cl.path.is_empty() and not _client_stage(cl):
