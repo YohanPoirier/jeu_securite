@@ -10,6 +10,10 @@ extends Control
 const Interp = preload("res://scripts/interpreter.gd")
 const World = preload("res://scripts/world.gd")
 const TitleScreen = preload("res://scripts/title_screen.gd")
+## Écran d'accueil : "caisse" (gros plan sur une caisse, le menu est le ticket), "facade" (la rue au
+## petit matin, le menu est l'ardoise) ou "entrepot" (l'ancien écran).
+const ACCUEIL := "caisse"
+const ACCUEILS := {"caisse": "res://scripts/accueil/accueil_caisse.gd", "facade": "res://scripts/accueil/accueil_facade.gd"}
 const RailView = preload("res://scripts/rail_view.gd")
 
 const SAVE_PATH := "user://progression.cfg"
@@ -103,7 +107,7 @@ func _ready() -> void:
 # ---------- écran d'accueil ----------
 
 func _build_title() -> void:
-	title = TitleScreen.new()
+	title = load(ACCUEILS[ACCUEIL]).new() if ACCUEILS.has(ACCUEIL) else TitleScreen.new()
 	add_child(title)
 	move_child(modal, -1)  # les fenêtres (choix du niveau, confirmation) s'ouvrent par-dessus l'accueil
 	title.new_game.connect(func():
