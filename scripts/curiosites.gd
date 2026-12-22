@@ -1181,8 +1181,7 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, 
 		_ell(Vector2(0, -0.21), 0.055, 0.09, bib, 0.0)  # plastron
 		for sx: float in [-1.0, 1.0]:  # les deux pattes avant (l'une se lève pour la toilette)
 			if lick and sx > 0.0:
-				_cap(Vector2(0.04, -0.17), Vector2(0.03, -0.32), 0.048, col, 0.01)
-				_ell(Vector2(0.03, -0.33), 0.03, 0.026, bib, 0.008)
+				continue  # (la patte levée est dessinée après la tête, devant le visage)
 			else:
 				_cap(Vector2(sx * 0.038, -0.15), Vector2(sx * 0.038, -0.03), 0.048, col, 0.01)
 				_ell(Vector2(sx * 0.038, -0.02), 0.032, 0.02, bib, 0.008)
@@ -1191,6 +1190,12 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, 
 		_stroke(tail, 0.045, col)
 		var hc := Vector2(0, -0.39) + (Vector2(0.0, 0.035) if lick else Vector2.ZERO)
 		_cat_head(hc, col, bib, lick, tr)
+		if lick:  # la patte levée devant le visage, contre la bouche (elle monte et descend un peu)
+			var up := sin(tr * 9.0) * 0.012
+			_cap(Vector2(0.045, -0.17), Vector2(0.035, -0.30 + up), 0.05, col, 0.01)
+			_ell(Vector2(0.03, -0.32 + up), 0.036, 0.03, bib, 0.009)
+			v.draw_line(Vector2(0.012, -0.335 + up), Vector2(0.014, -0.312 + up), Color(OUTL, 0.5), 0.005)
+			v.draw_line(Vector2(0.03, -0.342 + up), Vector2(0.031, -0.316 + up), Color(OUTL, 0.5), 0.005)
 	_reset()
 
 
