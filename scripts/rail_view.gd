@@ -1415,11 +1415,21 @@ func _draw_cart_corral(r: Rect2, cell: float, light: Color) -> void:
 		draw_string(_font(true), Vector2(roof.position.x, roof.get_center().y + fs * 0.36), "CADDIES", HORIZONTAL_ALIGNMENT_CENTER, roof.size.x, fs, Color.WHITE)
 
 
+## Abscisse (en cases) où se tient le pigeon k quand rien ne le dérange.
+func pigeon_home(k: int) -> float:
+	var span := float(world.sidewalk_x.y - world.sidewalk_x.x)
+	return float(world.sidewalk_x.x) + span * (0.55 + 0.17 * k)
+
+
+## Hauteur (en cases) de la corniche au-dessus du sol du pigeon k (là où il se pose quand il a peur).
+func pigeon_perch_h(k: int) -> float:
+	return 1.10 - 0.06 * k + FACADE_H
+
+
 ## Un pigeon qui picore près de la bordure ; il s'écarte en sautillant quand quelqu'un approche.
 func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 	var cell: float = lay.cell
-	var span := float(world.sidewalk_x.y - world.sidewalk_x.x)
-	var hx := float(world.sidewalk_x.x) + span * (0.55 + 0.17 * k)  # position de repos (en cases)
+	var hx := pigeon_home(k)  # position de repos (en cases)
 	var gy := y0 + cell * (1.10 - 0.06 * k)
 	var walkers: Array = []  # abscisses (en cases) des gens sur le trottoir
 	var sspan := float(world.sidewalk_x.y - world.sidewalk_x.x + 8)
@@ -1435,9 +1445,17 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 	if curios != null:
 		walkers.append_array(curios.walker_xs())
 		fx = curios.pigeon_fx(k, hx)
-	if fx.has("x"):  # (curiosité) ils viennent picorer les miettes
-		hx = float(fx.x)
-		walkers.clear()
+	if fx.has("off"):  # (curiosité) un chien arrive : il s'envole se poser sur la corniche, puis revient
+		var po := Vector2(lay.x0 + (lay.ox + hx) * cell, gy) + (fx.off as Vector2) * cell
+		var fl: bool = fx.flying
+		_pigeon_at(po, cell, float(fx.face), fl, ev_t * 4.0 + k, light, false, not fl and not fx.get("perched", false))
+		return
+	if fx.has("x"):  # (curiosité) ils viennent picorer les miettes, en sautillant
+		var pm := Vector2(lay.x0 + (lay.ox + float(fx.x)) * cell, gy)
+		var hopping: bool = fx.get("hop", false)
+		var hp2 := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if hopping else 0.0
+		_pigeon_at(pm - Vector2(0, hp2), cell, float(fx.face), false, deco_t + k * 2.0 / 3.0, light, not hopping)
+		return
 	var push := 0.0
 	for wx in walkers:
 		var d: float = hx - float(wx)
@@ -1446,20 +1464,14 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 	var x := hx + push
 	var p := Vector2(lay.x0 + (lay.ox + x) * cell, gy)
 	var face := 1.0 if (k == 0) == (push >= 0.0) else -1.0
-	var fly := float(fx.get("fly", 0.0))
-	if fly > 0.0:  # (curiosité) un chien arrive : ils s'envolent
-		face = float(fx.dir)
-		p += Vector2(face * fly * cell * 3.0, -fly * fly * cell * 4.0)
-		_pigeon_at(p, cell, face, true, ev_t * 4.0 + k, light)
-		return
 	var hop := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if absf(push) > 0.05 else 0.0
 	_pigeon_at(p - Vector2(0, hop), cell, face, false, deco_t + k * 2.0 / 3.0, light, absf(push) <= 0.05)
 
 
 ## Un pigeon (pieds en p) : posé (il picore si peck), ou en vol, les ailes qui battent.
-func _pigeon_at(p: Vector2, cell: float, face: float, flying: bool, ph: float, light: Color, peck_on := true) -> void:
+func _pigeon_at(p: Vector2, cell: float, face: float, flying: bool, ph: float, light: Color, peck_on := true, shadow := true) -> void:
 	var u := cell * 0.0045
-	if not flying:
+	if not flying and shadow:
 		draw_set_transform(p + Vector2(0, cell * 0.01), 0.0, Vector2(1.0, 0.3))
 		draw_circle(Vector2.ZERO, cell * 0.08, Color(0, 0, 0, 0.16))
 	draw_set_transform(p, 0.0, Vector2(face * u, u))
@@ -3557,14 +3569,18 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 	_leg(Rect2(0.02, -0.24 - l2, 0.08, 0.24), bs, pants, skin)
 	# bras le long du corps (de face avec un caddie : tendus vers la poignée, dessinés après)
 	var yawn := float(cl.get("_yawn", 0.0))
-	if cl.has("_jug"):  # (curiosité) il jongle : avant-bras levés devant lui, les mains montent et descendent
-		var jt := float(cl._jug) * 0.9 * PI * 2.0
-		for sx in [-1.0, 1.0]:
-			var sh := Vector2(sx * 0.15, -0.50)
-			var hd := Vector2(sx * 0.21, -0.42 - 0.04 * sin(jt + (0.0 if sx < 0.0 else PI)))
-			draw_line(sh, hd, shirt.darkened(0.12), 0.07)
+	if cl.has("_jug"):  # (curiosité) il jongle : bras écartés, coudes bas, mains aux points donnés
+		var hands: Array = cl._jug
+		for i in 2:
+			var sx := -1.0 if i == 0 else 1.0
+			var sh := Vector2(sx * 0.14, -0.50)
+			var hd: Vector2 = hands[i]
+			var el := Vector2(sx * 0.27, -0.36)
+			draw_line(sh, el, shirt.darkened(0.12), 0.07)
+			draw_line(el, hd, shirt.darkened(0.12), 0.065)
 			draw_circle(sh, 0.035, shirt.darkened(0.12))
-			draw_circle(hd, 0.032, skin)
+			draw_circle(el, 0.034, shirt.darkened(0.12))
+			draw_circle(hd, 0.034, skin)
 	elif yawn > 0.0:  # (curiosité) il s'étire : les bras se lèvent au-dessus de la tête
 		for sx in [-1.0, 1.0]:
 			var sh := Vector2(sx * 0.15, -0.50)
@@ -3694,10 +3710,9 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	var blink := fposmod(rt + float(h) * 0.731, 3.3 + float(h % 5) * 0.4) < 0.13
 	# (curiosités) options de dessin : inclinaison, danse, pas d'ombre (quelqu'un qui roule en hauteur)
 	var rot := float(cl.get("_rot", 0.0))
-	var dz: float = curios.dance_of(cl) if curios != null and not cl.has("_vp") else 0.0
-	if dz > 0.0:
-		rot += sin(ev_t * 7.0) * 0.12 * dz
-		b -= absf(sin(ev_t * 7.0)) * u * 0.05 * dz
+	var dz: float = curios.dance_of(cl) if curios != null and not cl.has("_vp") and vert == 0 and not moving else 0.0
+	var rot_d := sin(ev_t * 7.0) * 0.10 * dz  # (appliqué au corps seulement, après le caddie)
+	var b_d := -absf(sin(ev_t * 7.0)) * u * 0.04 * dz
 	if not cl.has("_noshadow"):
 		draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
 		draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
@@ -3726,6 +3741,10 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		draw_circle(Vector2(cx + 0.49, -0.03), 0.03, Color("#333333"))
 		draw_line(Vector2(cx + 0.12, -0.40), Vector2(cx + 0.06, -0.46), Color("#6d7888"), 0.02)  # poignée
 	if vert == 0:
+		if dz > 0.0:  # (curiosité) il danse : le corps se balance, le caddie reste où il est
+			rot += rot_d
+			b += b_d
+			draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		# jambes courtes et arrondies (elles partent de sous le buste)
 		if cl.get("_legs", true):
 			_leg(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), bs, pants, skin, true)

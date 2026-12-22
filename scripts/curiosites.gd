@@ -1,6 +1,6 @@
 extends RefCounted
 ## Curiosités : de petits événements rares, purement décoratifs (un vélo qui passe, un chien qui
-## court, un néon qui grésille…). Ils ne changent rien au jeu : ni la simulation (tirage au sort à
+## court, un frigo qui clignote…). Ils ne changent rien au jeu : ni la simulation (tirage au sort à
 ## part), ni ce que voient les robots (`regarder()` ne les voit pas), ni les rejeux. Horloge en temps
 ## réel (rail_view.ev_t), pour qu'on en voie aussi dans les scènes courtes d'avant l'ouverture.
 ## Dans le magasin, seulement des choses qui n'occupent pas de case (pas d'obstacle trompeur).
@@ -13,26 +13,24 @@ const GAP := Vector2(50.0, 130.0)  # puis un toutes les 50 à 130 s
 const DEFS := {
 	"velo": [3.0, "rue"], "tandem": [1.5, "rue"], "chien": [3.0, "rue"], "ballon_pied": [3.0, "rue"],
 	"trottinette": [3.0, "rue"], "skate": [2.0, "rue"], "rollers": [2.0, "rue"], "chien_laisse": [3.0, "rue"],
-	"chien_pigeons": [2.0, "rue"], "ballon_enfant": [2.0, "rue"], "facteur": [3.0, "rue"], "livreur_velo": [2.0, "rue"],
-	"poussette": [3.0, "rue"], "epaules": [2.0, "rue"], "baguette": [3.0, "rue"], "balayeur": [2.0, "rue"],
-	"pigeons_dame": [1.5, "rue"], "chat_vitrine": [2.0, "rue"], "baudruche": [2.0, "rue"],
-	"ecoliers": [1.0, "rue"], "canards": [0.8, "rue"], "caddie_fou": [0.8, "rue"], "cartons": [1.0, "rue"],
-	"monocycle": [0.7, "rue"], "jongleur": [0.7, "rue"], "banane": [0.5, "rue"], "fanfare": [0.5, "rue"],
-	"robot_livreur": [0.7, "rue"], "canard_geant": [0.5, "rue"], "python": [0.5, "rue"],
-	"neon": [2.0, "magasin"], "annonce": [2.0, "magasin"], "chat_rayon": [1.0, "magasin"], "mouche": [2.0, "magasin"],
+	"chien_pigeons": [2.0, "rue"], "ballon_enfant": [2.0, "rue"], "facteur": [3.0, "rue"], "facteur_chien": [1.0, "rue"],
+	"livreur_velo": [2.0, "rue"], "poussette": [3.0, "rue"], "epaules": [2.0, "rue"], "baguette": [3.0, "rue"],
+	"balayeur": [2.0, "rue"], "pigeons_dame": [1.5, "rue"], "chat_vitrine": [2.0, "rue"], "baudruche": [2.0, "rue"],
+	"ecoliers": [1.0, "rue"], "canards": [0.8, "rue"], "cartons": [1.0, "rue"], "monocycle": [0.7, "rue"],
+	"jongleur": [0.7, "rue"], "fanfare": [0.5, "rue"], "robot_livreur": [0.7, "rue"], "python": [0.5, "rue"],
+	"frigo": [2.0, "magasin"], "chat_rayon": [1.0, "magasin"], "mouche": [2.0, "magasin"],
 	"baille": [2.0, "magasin"], "danse": [2.0, "magasin"],
 }
 ## Vitesse (cases par seconde) et voie sur le trottoir (0 : contre la façade, 0,28 : les passants).
 const SPEED := {"velo": 3.2, "tandem": 2.8, "chien": 4.2, "ballon_pied": 1.5, "trottinette": 2.6, "skate": 2.4,
-	"rollers": 2.2, "chien_laisse": 1.6, "chien_pigeons": 4.6, "ballon_enfant": 2.2, "facteur": 2.8, "livreur_velo": 3.4,
-	"poussette": 1.1, "epaules": 1.2, "baguette": 1.4, "balayeur": 0.6, "pigeons_dame": 1.0, "chat_vitrine": 1.2,
-	"ecoliers": 1.0, "canards": 0.8, "caddie_fou": 2.4, "cartons": 0.9, "monocycle": 1.4, "jongleur": 1.0,
-	"banane": 0.8, "fanfare": 0.8, "robot_livreur": 0.7, "canard_geant": 1.1, "python": 1.1}
+	"rollers": 2.0, "chien_laisse": 1.6, "chien_pigeons": 4.6, "ballon_enfant": 1.9, "facteur": 2.8, "facteur_chien": 4.0,
+	"livreur_velo": 3.4, "poussette": 1.1, "epaules": 1.2, "baguette": 1.4, "balayeur": 1.0, "pigeons_dame": 1.0,
+	"chat_vitrine": 1.2, "ecoliers": 1.0, "canards": 0.8, "cartons": 0.9, "monocycle": 1.4, "jongleur": 1.0,
+	"fanfare": 0.8, "robot_livreur": 0.7, "python": 1.1}
 const LANE := {"velo": 0.38, "tandem": 0.38, "chien": 0.34, "trottinette": 0.36, "skate": 0.36, "rollers": 0.34,
-	"facteur": 0.38, "livreur_velo": 0.40, "chien_pigeons": 0.34, "caddie_fou": 0.30, "chat_vitrine": -0.72}
-const ANNONCES := ["M. Dupont est attendu à l'accueil.", "Le propriétaire d'une trottinette rouge est prié de venir à l'accueil.",
-	"Petit Léo attend sa maman à la caisse 1.", "Promotion exceptionnelle au rayon fromages !",
-	"Les chariots ne sont pas des voitures de course. Merci.", "Un parapluie bleu a été trouvé au rayon pâtes."]
+	"facteur": 0.38, "facteur_chien": 0.38, "livreur_velo": 0.40, "chien_pigeons": 0.34, "chat_vitrine": -0.72}
+## Ceux qui ont un chien : les pigeons s'envolent sur la corniche quand il arrive.
+const DOG_EVENTS := ["chien", "chien_pigeons", "chien_laisse", "facteur_chien"]
 
 var v  # la vue (rail_view.gd)
 var rng := RandomNumberGenerator.new()
@@ -100,7 +98,7 @@ func start(id: String) -> bool:
 			e.stops = [[span * 0.35, 3.0], [span * 0.62, 2.6]]
 		"pigeons_dame":
 			e["xc"] = _pigeon_mid()
-			e.stops = [[absf(float(e.xc) - 0.9 * float(e.dir) - float(e.x0)), 9.0]]
+			e.stops = [[absf(float(e.xc) - 0.9 * float(e.dir) - float(e.x0)), 10.0]]
 		"chat_vitrine":
 			e.stops = [[span * rng.randf_range(0.4, 0.6), 8.0]]
 		"jongleur":  # il s'arrête devant la vitrine, loin de la porte (et de la file qui attend devant)
@@ -110,17 +108,23 @@ func start(id: String) -> bool:
 					xs = minf(float(c.x) + 5.0, sx1 - 2.0)
 			if absf(_lamp_near(xs) - xs) < 1.2:  # pas juste devant un réverbère
 				xs += 1.6
-			e.stops = [[absf(xs - float(e.x0)), 7.0]]
+			e.stops = [[absf(xs - float(e.x0)), 8.0]]
 		"baudruche":
 			e["dur"] = 7.0
 			e["x"] = rng.randf_range(sx0 + 2.0, sx1 - 2.0)
-		"neon":
-			e["dur"] = 5.5
-			var sr: Rect2 = _interior_rect()
-			e["c"] = Vector2(rng.randf_range(sr.position.x + 1.5, sr.end.x - 1.5), rng.randf_range(sr.position.y + 1.0, sr.end.y - 1.0))
-		"annonce":
-			e["dur"] = 6.5
-			e["text"] = ANNONCES[rng.randi_range(0, ANNONCES.size() - 1)]
+		"frigo":  # deux ou trois portes d'un frigo dont la lumière clignote
+			var runs: Array = []
+			for c in w.cells:
+				if w.cells[c] == "frigo" and w.cells.get(c + Vector2i(1, 0), "") == "frigo":
+					runs.append(c)
+			if runs.is_empty():
+				return false
+			var c0: Vector2i = runs[rng.randi_range(0, runs.size() - 1)]
+			var cs: Array = [c0, c0 + Vector2i(1, 0)]
+			if w.cells.get(c0 + Vector2i(2, 0), "") == "frigo" and rng.randf() < 0.5:
+				cs.append(c0 + Vector2i(2, 0))
+			e["cells"] = cs
+			e["dur"] = 6.0
 		"chat_rayon":
 			var runs := _shelf_runs()
 			if runs.is_empty():
@@ -144,8 +148,8 @@ func start(id: String) -> bool:
 			e["dur"] = 3.4
 		"danse":
 			var cands: Array = []
-			for cl in w.clients:
-				if cl.state == "actif" and cl.get("stage", "") == "file":
+			for cl in w.clients:  # quelqu'un qui attend son tour, arrêté
+				if cl.state == "actif" and cl.get("stage", "") == "file" and (cl.get("path", []) as Array).is_empty():
 					cands.append(cl)
 			if cands.is_empty():
 				return false
@@ -154,6 +158,10 @@ func start(id: String) -> bool:
 	for st in e.stops:
 		e.dur = float(e.dur) + float(st[1])
 	cur = e
+	if DOG_EVENTS.has(id):  # on attend que les pigeons soient revenus de la corniche
+		for k in 2:
+			var pt: Array = _pigeon_times(k)
+			cur.dur = maxf(float(cur.dur), minf(float(pt[1]) + 1.3, float(cur.dur) + 12.0))
 	recent.append(id)
 	if recent.size() > 6:
 		recent.pop_front()
@@ -182,34 +190,119 @@ func yawn_of(k: Vector2i) -> float:
 func walker_xs() -> Array:
 	if cur.is_empty() or DEFS[cur.id][1] != "rue" or cur.id == "baudruche" or cur.id == "chat_vitrine":
 		return []
-	var xs: Array = [_pos(v.ev_t - float(cur.t0))[0]]
+	var tr: float = v.ev_t - float(cur.t0)
+	var xs: Array = [_pos(tr)[0]]
+	if DOG_EVENTS.has(cur.id):
+		xs.append(_dog_x(tr))
 	return xs
 
 
-## Ce qui arrive aux pigeons : {} rien de spécial ; {"fly": f} ils s'envolent (f de 0 à 1, puis ils
-## reviennent) ; {"x": x} ils viennent picorer les miettes.
+## Ce qui arrive aux pigeons : {} rien de spécial ; {"off": décalage en cases, "flying", "face",
+## "perched"} ils se sont envolés sur la corniche (un chien) ; {"x", "face", "hop"} ils vont picorer les
+## miettes de la dame, en sautillant.
 func pigeon_fx(k: int, x: float) -> Dictionary:
 	if cur.is_empty():
 		return {}
 	var tr: float = v.ev_t - float(cur.t0)
-	if cur.id == "chien_pigeons":
-		var dx: float = _pos(tr)[0]
-		var d := float(cur.dir) * (x - dx)
-		# le chien arrive : envol quand il est à 1,5 case ; retour une fois l'événement presque fini
-		var t_hit := (absf(x - float(cur.x0)) - 1.5) / float(cur.speed)
-		var f := clampf((tr - t_hit) / 1.6, 0.0, 1.0)
-		var back := clampf((float(cur.dur) - tr) / 1.5, 0.0, 1.0)
-		if d < -3.0 and f <= 0.0:
+	var dir := float(cur.dir)
+	if DOG_EVENTS.has(cur.id):
+		var pt: Array = _pigeon_times(k)
+		if tr < float(pt[0]):
 			return {}
-		return {"fly": minf(f, back), "dir": float(cur.dir)}
+		var perch := _perch(k)
+		var fo := clampf((tr - float(pt[0])) / 0.9, 0.0, 1.0)
+		var fb := clampf((tr - float(pt[1])) / 1.0, 0.0, 1.0)
+		if fb >= 1.0:
+			return {}
+		if fb > 0.0:  # il redescend
+			return {"off": _flight(perch, Vector2.ZERO, fb), "flying": true, "face": dir}
+		if fo < 1.0:  # il s'envole (à l'opposé du chien qui arrive)
+			return {"off": _flight(Vector2.ZERO, perch, fo), "flying": true, "face": -dir}
+		return {"off": perch, "flying": false, "perched": true, "face": dir if k == 0 else -dir}
 	if cur.id == "pigeons_dame":
 		var st: Array = cur.stops[0]
 		var t_arr: float = float(st[0]) / float(cur.speed)
-		var g := clampf((tr - t_arr - 0.8) / 2.0, 0.0, 1.0) * clampf((t_arr + float(st[1]) + 3.0 - tr) / 2.0, 0.0, 1.0)
+		var t_go: float = t_arr + float(st[1])
+		var dest := _crumbs_x() + dir * (-0.35 + 0.7 * k)
+		var g_in := clampf((tr - t_arr - 1.0) / 1.6, 0.0, 1.0)
+		var g_out := clampf((tr - t_go - 1.0) / 1.8, 0.0, 1.0)
+		var g := g_in * (1.0 - g_out)
 		if g <= 0.0:
 			return {}
-		return {"x": lerpf(x, float(cur.xc) + 0.35 + 0.5 * k, g)}
+		var to_crumbs := signf(dest - x) if dest != x else 1.0
+		var moving := (g_in > 0.0 and g_in < 1.0) or (g_out > 0.0 and g_out < 1.0)
+		var face := to_crumbs if g_out <= 0.0 else -to_crumbs
+		if not moving:  # ils picorent, tournés vers la dame ou vers les miettes
+			face = -dir if k == 0 else dir
+		return {"x": lerpf(x, dest, g), "face": face, "hop": moving}
 	return {}
+
+
+## Où se pose le pigeon k quand un chien arrive : sur la tête d'un réverbère, derrière le chien
+## (décalage en cases depuis sa place au sol).
+func _perch(k: int) -> Vector2:
+	var x: float = v.pigeon_home(k)
+	var dir := float(cur.dir)
+	var door := -999
+	for c in v.world.cells:
+		if v.world.cells[c] == "entree":
+			door = c.x
+	var lamps: Array = []
+	for j in 2:
+		var lc := _lamp_near(v.pigeon_home(j) - dir * 1.0)
+		if absf(lc - 0.5 - float(door)) <= 1.0:  # (pas de réverbère devant la porte)
+			lc -= dir * 5.0
+		lamps.append(lc)
+	var h0 := 1.10 - 0.06 * k  # hauteur de son sol au-dessus de la base du réverbère, moins 0,15
+	if k == 1 and absf(float(lamps[1]) - float(lamps[0])) < 0.1:  # même réverbère : l'un sur la lanterne, l'autre en haut du poteau
+		return Vector2(float(lamps[1]) + 0.02 - x, -(h0 - 0.15 + 0.03))
+	return Vector2(float(lamps[k]) + 0.25 - x, -(h0 - 0.15))
+
+
+## Vol d'un pigeon (en cases, décalage depuis sa place au sol) de a à b, en arc.
+func _flight(a: Vector2, b: Vector2, f: float) -> Vector2:
+	var e := f * f * (3.0 - 2.0 * f)
+	return a.lerp(b, e) + Vector2(0, -sin(f * PI) * 0.7)
+
+
+## Où est le chien (en cases) à l'instant tr.
+func _dog_x(tr: float) -> float:
+	var x: float = _pos(tr)[0]
+	match cur.id:
+		"chien_laisse":
+			return x + 0.85 * float(cur.dir)
+		"facteur_chien":
+			return x - (0.95 + 0.25 * sin(tr * 2.3)) * float(cur.dir)
+	return x
+
+
+## [envol, retour] du pigeon k : il s'envole quand le chien arrive à 1,5 case, il revient quand le
+## chien est loin (calculé une fois par événement).
+func _pigeon_times(k: int) -> Array:
+	if not cur.has("_pt"):
+		cur["_pt"] = {}
+	if cur._pt.has(k):
+		return cur._pt[k]
+	var x: float = v.pigeon_home(k)
+	var dir := float(cur.dir)
+	var t_hit := -1.0
+	var t_ret := -1.0
+	var t := 0.0
+	var tmax := float(cur.dur) + 8.0
+	while t < tmax:
+		var d := dir * (_dog_x(t) - x)  # < 0 : le chien n'est pas encore arrivé
+		if t_hit < 0.0 and d > -1.5:
+			t_hit = t
+		elif t_hit >= 0.0 and t > t_hit + 3.8 and absf(d) > 3.5:
+			t_ret = t
+			break
+		t += 0.05
+	if t_hit < 0.0:
+		t_hit = 1e9
+	if t_ret < 0.0:
+		t_ret = t_hit + 3.0
+	cur._pt[k] = [t_hit, t_ret]
+	return cur._pt[k]
 
 
 # ---------------------------------------------------------------- dessin
@@ -226,27 +319,28 @@ func draw(lay: Dictionary, pass_name: String) -> void:
 			if id == "chat_vitrine":
 				_ev_cat_window(lay, tr)
 			elif id == "pigeons_dame":
-				_crumbs(lay, tr)
+				_crumbs(lay, tr, false)  # (le pain par terre)
 		"rue_fond", "rue":
 			if DEFS[id][1] == "rue" and id != "baudruche" and id != "chat_vitrine":
 				var lane := float(LANE.get(id, 0.16))
 				if (lane < 0.28) == (pass_name == "rue_fond"):
 					_draw_street(lay, tr)
+			if id == "pigeons_dame":
+				_extra_pigeons(lay, tr, pass_name)
 		"magasin":
 			if id == "chat_rayon":
 				_ev_cat_shelf(lay, tr)
+			elif id == "frigo":
+				_ev_fridge(lay, tr)
 		"dessus":
 			match id:
 				"baudruche":
 					_ev_balloon(lay, tr)
-				"neon":
-					_ev_neon(lay, tr)
-				"annonce":
-					_ev_announce(lay, tr)
 				"danse":
 					_ev_dance_notes(lay, tr)
 				"pigeons_dame":
-					_extra_pigeons(lay, tr)
+					_extra_pigeons(lay, tr, "dessus")
+					_crumbs(lay, tr, true)  # (le pain en l'air)
 		"robots":
 			if id == "mouche":
 				_ev_fly(lay, tr)
@@ -371,92 +465,134 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			_cycle(lay, x, lane, face, tr, _tenue(r), look, Color("#e85d4a"), "")
 		"facteur":
 			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
+		"facteur_chien":  # le facteur pédale vite : un chien le poursuit en aboyant
+			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
+			var dpx := _feet(lay, _dog_x(tr), lane - 0.03)
+			var col := _dog(dpx, u, face, tr * 1.2, "court", [Color("#d9b27a") * L, Color("#fff4e0") * L, Color("#8a5a2b") * L], 0.8)
+			if fposmod(tr, 0.75) < 0.35:  # « ouaf ! »
+				var m := col + Vector2(face * u * 0.24, -u * 0.06)
+				for k in 3:
+					var a := (-0.5 + 0.5 * k) * 0.8
+					var d := Vector2(face * cos(a), sin(a))
+					v.draw_line(m + d * u * 0.07, m + d * u * 0.15, OUTL, maxf(1.0, u * 0.018))
 		"livreur_velo":
 			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 7, "ac": 0}), look, Color("#3a3f4b"), "cube")
 		"tandem":
 			_cycle(lay, x, lane, face, tr, _tenue(r), look, Color("#3fb6b0"), "tandem", _tenue(r))
 		"chien":
-			_dog(_feet(lay, x, lane), u, face, tr, "court", Color("#c98b4e") * L, 1.0)
+			_dog(_feet(lay, x, lane), u, face, tr, "court", [Color("#c98b4e") * L, Color("#f6e7cc") * L, Color("#8a5a2b") * L], 1.0)
 		"chien_pigeons":
-			_dog(_feet(lay, x, lane), u, face, tr, "court", Color("#f2f0ea") * L, 0.95)
+			_dog(_feet(lay, x, lane), u, face, tr, "court", [Color("#f2f0ea") * L, Color("#ffffff") * L, Color("#b5824e") * L], 0.95)
 		"chien_laisse":
 			var stopped := not moving
-			var dog_x := x + 0.85 * face
-			var dp := _feet(lay, dog_x, lane + 0.04)
-			var hp := _human(lay, x, lane, face, moving, _tenue(r), look, {"_tt": tt, "_rot": -0.10 * face if moving else 0.0, "_hand": Vector2(0.16, -0.40)})
-			_dog(dp, u, face, tr, "renifle" if stopped else "tire", Color("#3a2a1d") * L, 0.85)
-			var hand := hp + Vector2(face * u * 0.24, -u * 0.40)
-			v.draw_line(hand, dp + Vector2(face * u * 0.14, -u * 0.28), Color("#d63c32"), maxf(1.0, u * 0.015))
+			var rot := -0.10 * face if moving else 0.0
+			var hp := _human(lay, x, lane, face, moving, _tenue(r), look, {"_tt": tt, "_rot": rot, "_hand": Vector2(0.18, -0.40)})
+			var col := _dog(_feet(lay, x + 0.85 * face, lane + 0.04), u, face, tr, "renifle" if stopped else "tire",
+				[Color("#3a2a1d") * L, Color("#c98b4e") * L, Color("#1f150d") * L], 0.85)
+			var hand := hp + Vector2(face * u * 0.18, -u * 0.40).rotated(rot)
+			var sag := u * (0.10 if stopped else 0.015)  # la laisse pend quand il renifle, tendue quand il tire
+			var pts := PackedVector2Array()
+			for k in 9:
+				var f := float(k) / 8.0
+				pts.append(hand.lerp(col, f) + Vector2(0, sin(f * PI) * sag))
+			v.draw_polyline(pts, Color("#d63c32"), maxf(1.0, u * 0.016), true)
 		"ballon_pied":
 			_human(lay, x, lane, face, true, _tenue(r, {"bs": 1}), look, {"_tt": tt})
 			var kick := absf(sin(tt * PI))
 			var bx := x + face * (0.24 + 0.22 * kick)
 			_ball(_feet(lay, bx, lane + 0.02), u, tr * float(cur.speed) / 0.09 * face, 0.075, -absf(sin(tt * PI * 2.0)) * 0.05)
-		"ballon_enfant":
-			var bx := x + face * 1.1
-			_ball(_feet(lay, bx, lane + 0.02), u, tr * float(cur.speed) / 0.09 * face, 0.09, -absf(sin(tr * 5.0)) * 0.08, Color("#e85d4a"))
-			_human(lay, x, lane, face, true, _tenue(r, {"bs": 1}), look, {"_tt": tr * 2.4, "_scale": 0.68, "_hand": Vector2(0.10, -0.58)})
+		"ballon_enfant":  # un enfant qui court derrière son ballon et le relance du pied quand il le rattrape
+			var tau := fposmod(tr, 1.6)
+			var d := 0.25 + 1.2 * (1.0 - exp(-tau / 0.6)) - 0.70 * tau  # (le ballon part vite, ralentit, il le rattrape)
+			var hop := -sin(tau / 0.35 * PI) * 0.06 if tau < 0.35 else 0.0
+			var kid := _tenue(r, {"bs": 1, "ac": 0 if r.randf() < 0.6 else 3})
+			_human(lay, x, lane, face, true, kid, look, {"_tt": tr * 2.0, "_scale": 0.72, "_hand": Vector2(0.08 + 0.10 * sin(tr * 4.0 * PI), -0.40)})
+			var bx := x + face * d
+			_ball(_feet(lay, bx, lane + 0.02), u, bx / 0.08, 0.08, hop, Color("#e85d4a"))
 		"trottinette":
 			_scooter(lay, x, lane, face, tr, _tenue(r), look)
 		"skate":
 			_skate(lay, x, lane, face, tr, _tenue(r, {"ac": 3}), look)
 		"rollers":
-			var ph := sin(tr * 3.0)
-			_human(lay, x, lane, face, true, _tenue(r, {"bs": 1}), look, {"_tt": tr * 0.9, "_rot": 0.10 * face, "_hand": Vector2(-0.12 + 0.2 * ph, -0.34)})
-			var fp := _feet(lay, x, lane)
-			_tf(fp, u, face, 0.0)
-			for sx: float in [-0.06, 0.06]:
-				v.draw_line(Vector2(sx - 0.06, 0.02), Vector2(sx + 0.07, 0.02), Color("#3a3f4b"), 0.02)
-				for wx: float in [-0.04, 0.04]:
-					v.draw_circle(Vector2(sx + wx, 0.035), 0.018, Color("#f2b134"))
-			_reset()
+			_rollers(lay, x, lane, face, tr, _tenue(r, {"bs": 0}), look)
 		"poussette":
 			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.20, -0.42)})
 			_pram(hp + Vector2(face * u * 0.52, 0), u, face, tr, L)
-		"epaules":
+		"epaules":  # un enfant sur les épaules : assis derrière la tête, une jambe passe par-dessus l'épaule
 			var tn := _tenue(r)
 			var kid := _tenue(r, {"bs": 1, "ac": 0})
+			var ks := 0.66
 			var hp := _feet(lay, x, lane)
-			# l'enfant (derrière la tête de l'adulte), l'adulte, puis les jambes de l'enfant devant
 			var bob := -absf(sin(tt * PI)) * 0.025
-			_human(lay, x - 0.02 * face, lane - 0.80 + bob, face, false, kid, look + 7, {"_scale": 0.6, "_legs": false, "_noshadow": true, "_hand": Vector2(0.16, -0.20)})
-			_human(lay, x, lane, face, true, tn, look, {"_tt": tt})
-			_tf(hp + Vector2(0, -u * 0.80) + Vector2(0, bob * u), u, face)
-			var pants: Color = v.T_BOTTOM_COLS[int(kid.bc)] * L
-			for k in 2:
-				var hx := 0.02 + 0.03 * k
-				_cap(Vector2(hx, -0.32), Vector2(hx + 0.10, -0.16), 0.05, pants, 0.008)
-				_ell(Vector2(hx + 0.12, -0.15), 0.035, 0.022, Color("#2b2f3a"), 0.006)
+			var hip := Vector2(-0.21, -0.66 + bob)  # (repère de l'adulte)
+			var kf := hip + Vector2(0, 0.24 * ks)
+			var kpants: Color = v.T_BOTTOM_COLS[int(kid.bc)] * L
+			var kskin: Color = v.T_SKINS[int(kid.sk)] * L
+			_tf(hp, u, face)  # la jambe du fond, qui pend dans le dos
+			_cap(hip + Vector2(0.02, 0.0), hip + Vector2(0.04, 0.17), 0.05, kskin * 0.8, 0.01)
+			_ell(hip + Vector2(0.06, 0.19), 0.042, 0.025, Color("#2b2f3a"), 0.006)
 			_reset()
-		"baguette":
-			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.04, -0.36)})
+			_human(lay, x + face * kf.x, lane + kf.y + 0.36 * (1.0 - ks), face, false, kid, look + 7,
+				{"_scale": ks, "_legs": false, "_noshadow": true, "_hand": Vector2(0.24, -0.68)})
+			_human(lay, x, lane, face, true, tn, look, {"_tt": tt, "_hand": Vector2(0.13, -0.47)})
+			_tf(hp, u, face)  # la jambe de devant : par-dessus l'épaule, le mollet qui pend devant la poitrine
+			_cap(hip + Vector2(0.03, 0.03), Vector2(0.11, -0.575 + bob), 0.068, kpants, 0.01)
+			_cap(Vector2(0.11, -0.575 + bob), Vector2(0.13, -0.43 + bob), 0.052, kskin, 0.01)
+			_ell(Vector2(0.15, -0.41 + bob), 0.042, 0.025, Color("#2b2f3a"), 0.006)
+			v.draw_circle(Vector2(0.13, -0.47), 0.032, v.T_SKINS[int(tn.sk)] * L)  # la main de l'adulte tient la jambe
+			v.draw_arc(Vector2(0.13, -0.47), 0.032, 0, TAU, 10, OUTL, 0.006, true)
+			_reset()
+		"baguette":  # la baguette coincée sous le bras
+			var tn := _tenue(r)
+			var hand := Vector2(0.07, -0.33)
+			var hp := _human(lay, x, lane, face, true, tn, look, {"_tt": tt, "_hand": hand})
 			var b := -absf(sin(tt * PI)) * u * 0.025
 			_tf(hp + Vector2(0, b), u, face)
-			var a := Vector2(-0.24, -0.30)
-			var c := Vector2(0.30, -0.50)
+			var a := Vector2(-0.28, -0.34)
+			var c := Vector2(0.31, -0.47)
 			_cap(a, c, 0.06, Color("#e0a04a") * L, 0.008)
 			for k in 4:
 				var q := a.lerp(c, 0.2 + 0.18 * k)
 				v.draw_line(q + Vector2(-0.015, -0.02), q + Vector2(0.02, 0.012), Color("#b9742e") * L, 0.01)
-			v.draw_circle(Vector2(0.04, -0.36), 0.03, v.T_SKINS[3] * L)
+			var shirt: Color = v.T_TOP_COLS[int(tn.tc)] * L
+			v.draw_line(Vector2(0.0, -0.47), hand + Vector2(0, -0.02), shirt.darkened(0.14), 0.058)  # le bras, par-dessus
+			v.draw_circle(Vector2(0.0, -0.47), 0.029, shirt.darkened(0.14))
+			v.draw_circle(hand, 0.03, v.T_SKINS[int(tn.sk)] * L)
 			_reset()
-		"balayeur":
-			var sweep := sin(tr * 4.0) if not moving else sin(tr * 2.0) * 0.4
-			var hp := _human(lay, x, lane, face, moving, _tenue(r, {"tc": 5, "ac": 3, "ts": 0, "bc": 4}), look,
-				{"_tt": tt, "_hand": Vector2(0.14 + 0.06 * sweep, -0.38)})
-			_tf(hp, u, face)
+		"balayeur":  # il balaie à l'arrêt ; entre deux coups de balai, il marche le balai levé
+			var sweeping := not moving
+			var ts := float(pm[2]) if pm.size() > 2 else 0.0
+			var sweep := sin(ts * 4.0) if sweeping else 0.0
+			var top := Vector2(0.14 + 0.06 * sweep, -0.40) if sweeping else Vector2(0.16, -0.44)
+			var cad := tr * 1.1
+			var hp := _human(lay, x, lane, face, moving, _tenue(r, {"tc": 5, "ac": 3, "ts": 0, "bc": 4}), look, {"_tt": cad, "_hand": top})
+			var b := -absf(sin(cad * PI)) * u * 0.025 if moving else 0.0
+			_tf(hp + Vector2(0, b), u, face)
 			v.draw_line(Vector2(-0.14, -0.33), Vector2(0.14, -0.33), Color("#e6ff3a") * L, 0.03)
-			var top := Vector2(0.14 + 0.06 * sweep, -0.38)
-			var foot := Vector2(0.40 + 0.10 * sweep, -0.02)
+			var foot := Vector2(0.40 + 0.12 * sweep, -0.02) if sweeping else Vector2(0.37, -0.22)
 			v.draw_line(top + (top - foot).normalized() * 0.10, foot, Color("#8a6d4b") * L, 0.022)
 			var n := (foot - top).normalized()
 			var perp := Vector2(-n.y, n.x)
 			v.draw_colored_polygon(PackedVector2Array([foot - perp * 0.07, foot + perp * 0.07, foot + perp * 0.10 + n * 0.06, foot - perp * 0.10 + n * 0.06]), Color("#5cb85c") * L)
+			if sweeping:  # un peu de poussière
+				for k in 4:
+					var f := fposmod(ts * 1.3 + k * 0.25, 1.0)
+					v.draw_circle(foot + Vector2(0.06 + 0.12 * f, -0.02 - 0.10 * f + 0.03 * sin(k * 2.0)), 0.025 + 0.02 * f, Color(0.72, 0.66, 0.56, 0.45 * (1.0 - f)))
 			_reset()
-		"pigeons_dame":
-			var throw := (not moving) and fposmod(float(pm[2]) if pm.size() > 2 else 0.0, 1.4) < 0.5
-			_human(lay, x, lane, face, moving, _tenue(r, {"hs": 2, "hc": 6, "bs": 2, "ac": 5}), look,
-				{"_tt": tt * 0.8, "_hand": Vector2(0.20, -0.46) if throw else Vector2(0.10, -0.34)})
+		"pigeons_dame":  # elle s'arrête et lance des morceaux de pain (voir _bread)
+			var ts := float(pm[2]) if pm.size() > 2 else -1.0
+			var throw := (not moving) and ts > 0.55 and fposmod(ts - 0.55, 1.4) < 0.4
+			var dame := _tenue(r, {"hs": 2, "hc": 6, "bs": 2, "ac": 5})
+			var hp := _human(lay, x, lane, face, moving, dame, look,
+				{"_tt": tr * 1.0, "_hand": Vector2(0.24, -0.52) if throw else Vector2(0.12, -0.35)})
+			if not throw:  # le sac de pain, à la main
+				var b := -absf(sin(tr * PI)) * u * 0.025 if moving else 0.0
+				_tf(hp + Vector2(0, b), u, face)
+				v.draw_rect(Rect2(0.07, -0.34, 0.11, 0.13), Color("#e8d3a8") * L)
+				v.draw_rect(Rect2(0.07, -0.34, 0.11, 0.13), OUTL, false, 0.008)
+				v.draw_rect(Rect2(0.09, -0.37, 0.06, 0.04), Color("#e0a04a") * L)
+				v.draw_circle(Vector2(0.12, -0.35), 0.03, v.T_SKINS[int(dame.sk)] * L)
+				_reset()
 		"ecoliers":
 			var maitresse := _tenue(r, {"bs": 2})
 			for k in range(6, -1, -1):
@@ -471,38 +607,47 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 				var big := k == 0
 				var xk := x - face * (0.0 if big else 0.30 + 0.26 * k)
 				_duck(_feet(lay, xk, lane + 0.02 * (k % 2)), u, face, tr * 6.0 + k, big, L)
-		"caddie_fou":
-			var wob := sin(tr * 7.0) * 0.06
-			_runaway_cart(_feet(lay, x, lane), u, face, tr, wob, L)
 		"cartons":
 			var sway := sin(tr * 2.3) * 0.05 + sin(tr * 0.9) * 0.04
 			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.20, -0.40), "_rot": -0.05 * face})
 			_boxes(hp, u, face, sway, L, r)
 		"monocycle":
 			_unicycle(lay, x, lane, face, tr, _tenue(r, {"ac": 0, "bs": 0}), look)
-		"jongleur":  # en marchant, il jongle un peu ; à l'arrêt, il se tourne vers nous et lance plus haut
+		"jongleur":  # en marchant, il lance une balle d'une main ; arrêté, il se tourne vers nous et jongle
+			var tn := _tenue(r, {"ts": 1, "tc": 0})
 			if moving:
-				var hp := _human(lay, x, lane, face, true, _tenue(r, {"ts": 1, "tc": 0}), look, {"_tt": tt, "_hand": Vector2(0.18, -0.46)})
-				_juggle(hp, u, face, tr, L, false)
+				var hp := _human(lay, x, lane, face, true, tn, look, {"_tt": tt, "_hand": Vector2(0.18, -0.44)})
+				_tf(hp, u, face)
+				var f := fposmod(tr * 1.3, 1.0)
+				_jball(Vector2(0.19, -0.49 - 0.42 * 4.0 * f * (1.0 - f)), 0.055, JCOLS[0] * L)
+				_reset()
 			else:
-				var hp := _human(lay, x, lane, 1.0, false, _tenue(r, {"ts": 1, "tc": 0}), look, {"_vert": 1, "_jug": tr})
-				_juggle(hp, u, 1.0, tr, L, true)
-		"banane":
-			_banana(_feet(lay, x, lane), u, face, tr, L)
+				var hp := _feet(lay, x, lane)
+				_hat(hp + Vector2(u * 0.36, u * 0.05), u, L)
+				var jc := _cascade(float(pm[2]))
+				_human(lay, x, lane, 1.0, false, tn, look, {"_vert": 1, "_jug": jc[1]})
+				_tf(hp, u, 1.0)
+				for k in 3:
+					_jball(jc[0][k], 0.065, JCOLS[k] * L)
+				_reset()
 		"fanfare":
+			var band := _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0})
 			for k in range(3, -1, -1):
 				var xk := x - face * 0.75 * k
-				var mp := _human(lay, xk, lane + 0.03 * (k % 2), face, true, _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0}), look + k,
-					{"_tt": tt + k * 0.25, "_hand": Vector2(0.22, -0.52) if k != 3 else Vector2(0.16, -0.40)})
-				_band_gear(mp, u, face, tr, k, L)
+				var lk := lane + 0.03 * (k % 2)
+				var ttk := tt + k * 0.25
+				var mp := _feet(lay, xk, lk) + Vector2(0, -absf(sin(ttk * PI)) * u * 0.025)
+				_band_gear(mp, u, face, tr, k, L, true)
+				var hand := Vector2(0.24, -0.60) if k == 0 else Vector2(0.20, -0.58) if k == 1 else Vector2(0.21, -0.50) if k == 2 else Vector2(0.16, -0.40)
+				_human(lay, xk, lk, face, true, _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0}), look + k, {"_tt": ttk, "_hand": hand})
+				_band_gear(mp, u, face, tr, k, L, false)
 		"robot_livreur":
 			_delivery_bot(_feet(lay, x, lane), u, face, tr, L)
-		"canard_geant":
-			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.22, -0.48)})
-			_big_duck(hp + Vector2(0, -absf(sin(tt * PI)) * u * 0.025), u, face, L)
-		"python":
-			var hp := _human(lay, x, lane, face, true, _tenue(r, {"ac": 2}), look, {"_tt": tt, "_hand": Vector2(0.22, -0.44)})
-			_terrarium(hp + Vector2(0, -absf(sin(tt * PI)) * u * 0.025), u, face, tr, L)
+		"python":  # un grand python sur les épaules
+			var hp := _feet(lay, x, lane) + Vector2(0, -absf(sin(tt * PI)) * u * 0.025)
+			_snake(hp, u, face, tr, L, true)
+			_human(lay, x, lane, face, true, _tenue(r, {"ac": 2}), look, {"_tt": tt, "_hand": Vector2(0.21, -0.35)})
+			_snake(hp, u, face, tr, L, false)
 
 
 ## Quelqu'un à vélo (variante : « facteur » avec sa sacoche, « cube » livreur avec son sac, « tandem »).
@@ -539,7 +684,7 @@ func _cycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: 
 		_human(lay, x + face * float(rd[0]), lane - 0.28, face, false, rd[1], int(rd[2]), {"_legs": false, "_noshadow": true, "_rot": rot, "_hand": hand})
 		if kind == "cube":
 			_tf(p, u, face, 0.0)
-			var back := _from_person(Vector2(-0.22, -0.62), o, rot, face)
+			var back := _from_person(Vector2(-0.27, -0.37), o, rot, face)
 			v.draw_set_transform(p + Vector2(face * back.x, back.y) * u, rot, Vector2(face * u, u))
 			v.draw_rect(Rect2(-0.13, -0.16, 0.26, 0.30), Color("#3fb6b0") * L)
 			v.draw_rect(Rect2(-0.13, -0.16, 0.26, 0.30), OUTL, false, 0.012)
@@ -609,38 +754,77 @@ func _bike_frame(face: float, wb: float, rw: float, ang: float, col: Color, ride
 		v.draw_rect(Rect2(wb - 0.13, -0.69, 0.09, 0.06), Color("#f4f6fa") * L)
 
 
-func _dog(p: Vector2, u: float, face: float, tr: float, gait: String, col: Color, sc: float) -> void:
-	_shadow(p, u, 0.24 * sc)
+## Un chien, dans le style des gens (rond et doux) : gros corps arrondi, pattes épaisses, grosse tête,
+## oreille tombante, museau clair. cols : [pelage, museau et ventre, oreille]. Allures : « court »
+## (galop), « tire » (il marche vite en tirant sur sa laisse), « renifle » (arrêté, le nez au sol).
+## Renvoie la position du collier (pixels), pour y accrocher une laisse.
+func _dog(p: Vector2, u: float, face: float, tr: float, gait: String, cols: Array, sc: float) -> Vector2:
+	var col: Color = cols[0]
+	var col2: Color = cols[1]
+	var ear: Color = cols[2]
+	_shadow(p, u, 0.28 * sc)
 	var s := u * sc
-	var bob := 0.0
-	var ph := tr * (14.0 if gait == "court" else 7.0)
-	if gait == "court":
-		bob = -absf(sin(ph)) * 0.04
-	_tf(p + Vector2(0, bob * s), s, face)
-	var dark := col.darkened(0.25)
-	# pattes (deux paires, en opposition)
-	var legs := [[-0.16, 0.0], [-0.10, PI], [0.12, PI * 0.5], [0.18, PI * 1.5]]
-	for lg in legs:
-		var swing := 0.0 if gait == "renifle" else sin(ph + float(lg[1])) * (0.09 if gait == "court" else 0.05)
-		var top := Vector2(float(lg[0]), -0.20)
-		v.draw_line(top, Vector2(float(lg[0]) + swing, -0.02), dark if int(lg[1] * 10) % 2 == 0 else col, 0.045)
-		v.draw_circle(Vector2(float(lg[0]) + swing, -0.02), 0.024, dark)
-	# queue qui remue
-	var wag := sin(tr * 12.0) * 0.35
-	var tail := PackedVector2Array([Vector2(-0.22, -0.26), Vector2(-0.30, -0.36 + wag * 0.05), Vector2(-0.34, -0.46 + wag * 0.08)])
-	v.draw_polyline(tail, col, 0.04, true)
-	_ell(Vector2(0.0, -0.25), 0.24, 0.10, col)
-	var down := 0.10 if gait == "renifle" else 0.0
-	var hc := Vector2(0.24, -0.36 + down)
-	_ell(hc + Vector2(0.09, 0.03), 0.07, 0.05, col)  # museau
-	_ell(hc, 0.09, 0.085, col)
-	v.draw_circle(hc + Vector2(0.155, 0.02), 0.022, OUTL)  # truffe
-	v.draw_circle(hc + Vector2(0.03, -0.02), 0.014, OUTL)
-	_ell(hc + Vector2(-0.05, -0.02), 0.035, 0.07, dark, 0.01, 0.4 + (0.3 if gait == "court" else 0.0))  # oreille
-	v.draw_line(hc + Vector2(-0.06, 0.07), hc + Vector2(0.02, 0.08), Color("#d63c32"), 0.025)  # collier
-	if gait == "court":
-		_ell(hc + Vector2(0.12, 0.08), 0.02, 0.03, Color("#f08a9a"), 0.006)  # langue
+	var run := gait == "court"
+	var still := gait == "renifle"
+	var ph := tr * (12.0 if run else 8.5)
+	var bob := 0.0 if still else -absf(sin(ph)) * (0.035 if run else 0.012)
+	var pitch := sin(ph) * 0.06 if run else 0.0
+	var org := p + Vector2(0, bob * s)
+	_tf(org, s, face, pitch * face)
+	var amp := 0.0 if still else (0.10 if run else 0.065)
+	var far := col.darkened(0.18)
+	# pattes du fond (au galop, celles de devant ensemble et celles de derrière ensemble)
+	for lg in [[0.13, 0.5 if run else PI], [-0.12, PI + 0.5 if run else 0.0]]:
+		_dog_leg(float(lg[0]), ph + float(lg[1]), amp, far, col2.darkened(0.12))
+	# la queue qui remue
+	var wag := sin(tr * (15.0 if run else 10.0)) * 0.28
+	var t0 := Vector2(-0.20, -0.29)
+	var t1 := t0 + Vector2(-0.07, -0.08).rotated(wag)
+	var t2 := t1 + Vector2(-0.02, -0.10).rotated(wag * 1.6)
+	for pass_k in 2:
+		var w := 0.012 if pass_k == 0 else 0.0
+		_cap(t0, t1, 0.055 + 2.0 * w, OUTL if pass_k == 0 else col, 0.0)
+		_cap(t1, t2, 0.042 + 2.0 * w, OUTL if pass_k == 0 else col, 0.0)
+	# cou, corps, ventre
+	var head_dn := Vector2(0.05, 0.15) if still else Vector2.ZERO
+	var nb := Vector2(0.13, -0.30)
+	var nh := Vector2(0.21, -0.39) + head_dn * 0.8
+	_cap(nb, nh, 0.15, col, 0.012)
+	_cap(Vector2(-0.12, -0.26), Vector2(0.11, -0.275), 0.21, col, 0.012)
+	_ell(Vector2(0.0, -0.195), 0.11, 0.032, col2, 0.0)
+	# pattes de devant (le côté qu'on voit)
+	for lg in [[0.17, 0.0], [-0.08, PI]]:
+		_dog_leg(float(lg[0]), ph + float(lg[1]), amp, col, col2)
+	# la tête
+	var hc := Vector2(0.25, -0.43) + head_dn
+	_ell(hc, 0.12, 0.112, col, 0.013)
+	_ell(hc + Vector2(0.105, 0.04), 0.08, 0.058, col2, 0.012)  # museau
+	_ell(hc + Vector2(0.178, 0.018), 0.03, 0.024, OUTL, 0.0)  # truffe
+	v.draw_circle(hc + Vector2(0.17, 0.01), 0.008, Color(1, 1, 1, 0.6))
+	v.draw_arc(hc + Vector2(0.12, 0.075), 0.03, PI * 0.2, PI * 0.8, 6, OUTL, 0.01, true)
+	v.draw_circle(hc + Vector2(0.045, -0.025), 0.022, OUTL)  # œil
+	v.draw_circle(hc + Vector2(0.052, -0.033), 0.008, Color(1, 1, 1, 0.9))
+	if run:
+		_ell(hc + Vector2(0.115, 0.11), 0.022, 0.035, Color("#f08a9a"), 0.008)  # langue
+	var ea := 0.3 + (sin(ph) * 0.35 if run else 0.0)
+	_ell(hc + Vector2(-0.05, 0.015), 0.048, 0.088, ear, 0.012, ea)  # oreille tombante
+	# collier
+	var cc := nb.lerp(nh, 0.62)
+	var nd := (nh - nb).normalized()
+	var pp := Vector2(-nd.y, nd.x)
+	_cap(cc - pp * 0.07, cc + pp * 0.07, 0.035, Color("#d63c32"), 0.0)
+	v.draw_circle(cc + pp * 0.075 + Vector2(0, 0.02), 0.022, Color("#f2c230"))
 	_reset()
+	return org + Vector2(face * s * cc.x, s * cc.y).rotated(pitch * face)
+
+
+func _dog_leg(x: float, ph: float, amp: float, col: Color, paw: Color) -> void:
+	var sw := sin(ph) * amp
+	var lift := maxf(0.0, cos(ph)) * amp * 0.45
+	var hip := Vector2(x, -0.19)
+	var foot := Vector2(x + sw, -0.035 - lift)
+	_cap(hip, foot, 0.075, col, 0.012)
+	_ell(foot + Vector2(0.018, 0.006), 0.046, 0.028, paw, 0.01)
 
 
 func _ball(p: Vector2, u: float, ang: float, rad: float, hop: float, col := Color.WHITE) -> void:
@@ -684,6 +868,172 @@ func _skate(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: 
 	for wx: float in [-0.16, 0.16]:
 		v.draw_circle(Vector2(wx, -0.03), 0.028, Color("#f2f0ea"))
 	_reset()
+
+
+## Quelqu'un en rollers : penché en avant, une jambe pousse en arrière pendant que l'autre glisse
+## sous lui (puis elle revient, levée) ; les bras se balancent.
+func _rollers(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int) -> void:
+	var u: float = lay.cell
+	var L := _light()
+	var p := _feet(lay, x, lane)
+	var rot := 0.16 * face
+	var ph := tr * TAU / 1.25
+	var pants: Color = v.T_BOTTOM_COLS[int(tn.bc)] * L
+	_shadow(p, u, 0.24)
+	_tf(p, u, face)
+	for i in [1, 0]:  # la jambe du fond d'abord
+		var phi := fposmod(ph + PI * i, TAU)
+		var g: Vector2  # le point au sol (sous les roues)
+		if phi < PI:  # elle pousse : du dessous du corps vers l'arrière, au sol
+			g = Vector2(lerpf(0.07, -0.15, (1.0 - cos(phi)) / 2.0), 0.0)
+		else:  # elle revient, levée
+			var f := (phi - PI) / PI
+			g = Vector2(lerpf(-0.15, 0.07, (1.0 - cos(f * PI)) / 2.0), -sin(f * PI) * 0.05)
+		var hip := _from_person(Vector2(0.01 - 0.03 * i, -0.24), Vector2.ZERO, rot, face)
+		var ankle := g + Vector2(0, -0.075)
+		_ik_leg(hip, ankle, 0.105, pants.darkened(0.25) if i == 1 else pants)
+		var boot := Color("#f4f6fa") * L * (0.85 if i == 1 else 1.0)
+		_cap(ankle + Vector2(-0.04, 0.012), ankle + Vector2(0.06, 0.02), 0.07, boot, 0.01)
+		v.draw_line(g + Vector2(-0.06, -0.022), g + Vector2(0.08, -0.022), Color("#3a3f4b"), 0.014)
+		for wx: float in [-0.045, -0.005, 0.035, 0.07]:
+			v.draw_circle(g + Vector2(wx, -0.012), 0.017, Color("#e85d4a") * L)
+	_reset()
+	var arm := Vector2(0.04 + 0.16 * cos(ph), -0.36 + 0.05 * sin(ph))
+	_human(lay, x, lane, face, false, tn, look, {"_legs": false, "_noshadow": true, "_rot": rot, "_hand": arm})
+
+
+## Une jambe en deux morceaux (cuisse, mollet), le genou vers l'avant.
+func _ik_leg(hip: Vector2, foot: Vector2, seg: float, col: Color) -> void:
+	var d := foot - hip
+	var dist := minf(d.length(), seg * 1.98)
+	var half := dist / 2.0
+	var hgt := sqrt(maxf(0.0, seg * seg - half * half))
+	var n := Vector2(-d.y, d.x).normalized()
+	if n.x < 0.0:
+		n = -n
+	var knee := hip + d.normalized() * half + n * hgt
+	var end := hip + d.normalized() * dist
+	_cap(hip, knee, 0.075, col, 0.008)
+	_cap(knee, end, 0.068, col, 0.008)
+
+
+const JCOLS := [Color("#e85d4a"), Color("#f2b134"), Color("#4a90d9")]
+
+
+## Jonglage à trois balles en cascade, vu de face : [positions des 3 balles, positions des 2 mains]
+## à l'instant t (repère des pieds). Chaque balle vole 2 temps d'une main à l'autre (lancée de
+## l'intérieur, rattrapée à l'extérieur) et reste 1 temps dans la main.
+func _cascade(t: float) -> Array:
+	var T := 0.30
+	var balls: Array = []
+	var y0 := -0.47
+	var H := 0.88
+	for k in 3:
+		var tau := fposmod(t - 2.0 * k * T, 6.0 * T) / T
+		var q: Vector2
+		if tau < 2.0:
+			var f := tau / 2.0
+			q = Vector2(lerpf(-0.28, 0.40, f), y0 - H * 4.0 * f * (1.0 - f))
+		elif tau < 3.0:
+			var f := tau - 2.0
+			q = Vector2(lerpf(0.40, 0.28, f), y0 + 0.06 * sin(f * PI))
+		elif tau < 5.0:
+			var f := (tau - 3.0) / 2.0
+			q = Vector2(lerpf(0.28, -0.40, f), y0 - H * 4.0 * f * (1.0 - f))
+		else:
+			var f := tau - 5.0
+			q = Vector2(lerpf(-0.40, -0.28, f), y0 + 0.06 * sin(f * PI))
+		balls.append(q)
+	var hands: Array = []
+	var pp := fposmod(t, 2.0 * T) / T
+	# main gauche : elle tient une balle pendant les temps impairs ; la droite pendant les pairs
+	for side in 2:
+		var sg := -1.0 if side == 0 else 1.0
+		var holding := (pp >= 1.0) if side == 0 else (pp < 1.0)
+		var f := pp - 1.0 if pp >= 1.0 else pp
+		if holding:  # de l'extérieur (rattrapée) vers l'intérieur (lancée), en creusant
+			hands.append(Vector2(sg * lerpf(0.40, 0.28, f), y0 + 0.06 * sin(f * PI)))
+		else:  # main vide : elle retourne vers l'extérieur
+			hands.append(Vector2(sg * lerpf(0.28, 0.40, f), y0 - 0.04 * sin(f * PI)))
+	return [balls, hands]
+
+
+func _jball(c: Vector2, rr: float, col: Color) -> void:
+	v.draw_circle(c, rr + 0.012, OUTL)
+	v.draw_circle(c, rr, col)
+	v.draw_circle(c + Vector2(-0.35, -0.35) * rr, rr * 0.35, Color(1, 1, 1, 0.55))
+
+
+## Le chapeau retourné du jongleur, par terre, avec quelques pièces.
+func _hat(p: Vector2, u: float, L: Color) -> void:
+	_tf(p, u, 1.0)
+	_ell(Vector2(0, -0.02), 0.13, 0.04, Color("#2b2f3a") * L, 0.01)
+	_ell(Vector2(0, -0.035), 0.085, 0.026, Color("#12151c"), 0.0)
+	v.draw_circle(Vector2(-0.02, -0.04), 0.016, Color("#f2c230"))
+	v.draw_circle(Vector2(0.03, -0.036), 0.013, Color("#d9dde5"))
+	_reset()
+
+
+## Le python sur les épaules (repère des pieds de celui qui le porte) : back : la queue qui pend dans
+## le dos (dessinée avant lui) ; sinon le corps qui passe devant, et la tête qui regarde devant.
+func _snake(p: Vector2, u: float, face: float, tr: float, L: Color, back: bool) -> void:
+	_tf(p, u, face)
+	var col := Color("#7aae3e") * L
+	var spot := Color("#3f6f24") * L
+	var pts: PackedVector2Array
+	if back:
+		pts = _smooth(PackedVector2Array([Vector2(-0.14, -0.58), Vector2(-0.21, -0.48), Vector2(-0.22, -0.36), Vector2(-0.19, -0.25), Vector2(-0.21, -0.14)]))
+	else:
+		var sw := sin(tr * 2.2) * 0.02
+		var hd := Vector2(0.37 + 0.02 * sin(tr * 1.7), -0.60 + 0.03 * sin(tr * 2.3))
+		pts = _smooth(PackedVector2Array([Vector2(-0.02, -0.585), Vector2(0.08, -0.565), Vector2(0.17, -0.50), Vector2(0.21, -0.40),
+			Vector2(0.24, -0.34) + Vector2(0, sw), Vector2(0.30, -0.40), Vector2(0.33, -0.52), hd]))
+	var n := pts.size()
+	for pass_k in 2:  # contour, puis le corps (plus fin vers la queue)
+		for i in n - 1:
+			var w := 0.07
+			if back:
+				w = lerpf(0.07, 0.025, float(i) / float(n - 1))
+			if pass_k == 0:
+				v.draw_line(pts[i], pts[i + 1], OUTL, w + 0.024)
+				v.draw_circle(pts[i], (w + 0.024) / 2.0, OUTL)
+			else:
+				v.draw_line(pts[i], pts[i + 1], col, w)
+				v.draw_circle(pts[i], w / 2.0, col)
+	for i in range(1, n - 1, 3):  # les taches du dessus
+		v.draw_circle(pts[i] + Vector2(0, -0.008), 0.014, spot)
+	if not back:
+		var hd: Vector2 = pts[n - 1]
+		var dirv := (pts[n - 1] - pts[n - 3]).normalized()
+		var hc := hd + dirv * 0.03
+		_ell(hc, 0.07, 0.048, col, 0.012, dirv.angle())
+		v.draw_circle(hc + dirv.rotated(-0.9) * 0.035, 0.012, OUTL)  # œil
+		v.draw_circle(hc + dirv.rotated(-0.9) * 0.035 + Vector2(0.003, -0.003), 0.004, Color(1, 1, 1, 0.9))
+		if fposmod(tr, 1.5) < 0.3:  # la langue fourchue
+			var t0 := hc + dirv * 0.07
+			var t1 := t0 + dirv * 0.05
+			v.draw_line(t0, t1, Color("#d63c32"), 0.009)
+			v.draw_line(t1, t1 + dirv.rotated(0.5) * 0.025, Color("#d63c32"), 0.008)
+			v.draw_line(t1, t1 + dirv.rotated(-0.5) * 0.025, Color("#d63c32"), 0.008)
+	_reset()
+
+
+## Courbe lisse (Catmull-Rom) passant par les points donnés.
+func _smooth(q: PackedVector2Array, per := 4) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := q.size()
+	for i in n - 1:
+		var p0 := q[maxi(i - 1, 0)]
+		var p1 := q[i]
+		var p2 := q[i + 1]
+		var p3 := q[mini(i + 2, n - 1)]
+		for j in per:
+			var t := float(j) / float(per)
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	out.append(q[n - 1])
+	return out
 
 
 func _pram(p: Vector2, u: float, face: float, tr: float, L: Color) -> void:
@@ -736,25 +1086,6 @@ func _duck(p: Vector2, u: float, face: float, ph: float, big: bool, L: Color) ->
 	_reset()
 
 
-func _runaway_cart(p: Vector2, u: float, face: float, tr: float, wob: float, L: Color) -> void:
-	_shadow(p, u, 0.36)
-	_tf(p + Vector2(0, -absf(sin(tr * 9.0)) * u * 0.02), u, face, wob)
-	var basket := PackedVector2Array([Vector2(-0.30, -0.62), Vector2(0.30, -0.62), Vector2(0.24, -0.26), Vector2(-0.22, -0.26)])
-	v.draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.45))
-	for k in range(1, 6):
-		v.draw_line(Vector2(-0.30 + k * 0.10, -0.62), Vector2(-0.22 + k * 0.077, -0.26), Color("#8d98a8"), 0.008)
-	basket.append(basket[0])
-	v.draw_polyline(basket, Color("#6d7888"), 0.018, true)
-	v.draw_line(Vector2(-0.18, -0.26), Vector2(-0.18, -0.06), Color("#6d7888"), 0.018)
-	v.draw_line(Vector2(0.20, -0.26), Vector2(0.20, -0.06), Color("#6d7888"), 0.018)
-	v.draw_line(Vector2(-0.18, -0.08), Vector2(0.20, -0.08), Color("#6d7888"), 0.014)
-	v.draw_line(Vector2(-0.30, -0.62), Vector2(-0.40, -0.70), Color("#6d7888"), 0.02)
-	_cap(Vector2(-0.44, -0.72), Vector2(-0.36, -0.68), 0.04, Color("#d63c32") * L, 0.0)
-	for wx: float in [-0.18, 0.20]:
-		v.draw_circle(Vector2(wx, -0.04), 0.04, Color("#333333"))
-	_reset()
-
-
 func _boxes(hp: Vector2, u: float, face: float, sway: float, L: Color, r: RandomNumberGenerator) -> void:
 	var base := hp + Vector2(face * u * 0.30, -u * 0.30)
 	_tf(base, u, face, sway * face)
@@ -796,83 +1127,45 @@ func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, t
 	_reset()
 
 
-## Trois balles : en marchant, petites paraboles devant lui ; à l'arrêt (de face), une cascade
-## d'une main à l'autre, au-dessus de sa tête.
-func _juggle(hp: Vector2, u: float, face: float, tr: float, L: Color, show: bool) -> void:
-	_tf(hp, u, face)
-	var cols := [Color("#e85d4a"), Color("#f2b134"), Color("#4a90d9")]
-	var rate := 0.9 if show else 1.2
-	for k in 3:
-		var ph := tr * rate + k / 3.0
-		var f := fposmod(ph, 1.0)
-		var right := int(floor(ph)) % 2 == 0
-		var pos: Vector2
-		var rr := 0.065 if show else 0.05
-		if show:
-			var xa := -0.21 if right else 0.21
-			pos = Vector2(lerpf(xa, -xa, f), -0.44 - sin(f * PI) * 0.95)
-		else:
-			var xa := 0.02 if right else 0.26
-			pos = Vector2(lerpf(xa, 0.28 - xa, f), -0.50 - sin(f * PI) * 0.70)
-		v.draw_circle(pos, rr + 0.012, OUTL)
-		v.draw_circle(pos, rr, cols[k] * L)
-		v.draw_circle(pos + Vector2(-0.35, -0.35) * rr, rr * 0.35, Color(1, 1, 1, 0.55))
-	_reset()
-
-
-func _banana(p: Vector2, u: float, face: float, tr: float, L: Color) -> void:
-	var ph := tr * float(cur.speed) * 0.75 * PI * 2.0
-	_shadow(p, u, 0.26)
-	_tf(p + Vector2(0, -absf(sin(ph / 2.0)) * u * 0.03), u, face)
-	for sx: float in [-1.0, 1.0]:  # jambes
-		var sw := sin(ph) * 0.05 * sx
-		_cap(Vector2(sx * 0.07, -0.26), Vector2(sx * 0.07 + sw, -0.03), 0.06, Color("#2b2f3a"), 0.0)
-	# le costume : une banane courbe
-	var pts: Array = []
-	for k in 11:
-		var a := -PI * 0.5 + (k / 10.0 - 0.5) * 1.6
-		pts.append(Vector2(0.55 * cos(a) - 0.38, -0.80 + 0.55 * sin(a) * 1.0))
-	var outline := PackedVector2Array()
-	for k in 11:
-		outline.append(Vector2(-0.16 + 0.32 * k / 10.0 + sin(k / 10.0 * PI) * 0.04, -1.36 + 0.02 * sin(k * 0.6)))
-	var body := PackedVector2Array([Vector2(-0.20, -0.25), Vector2(-0.24, -0.70), Vector2(-0.18, -1.15), Vector2(-0.06, -1.40),
-		Vector2(0.04, -1.42), Vector2(0.10, -1.30), Vector2(0.18, -1.0), Vector2(0.22, -0.60), Vector2(0.18, -0.26)])
-	v.draw_colored_polygon(body, Color("#f6d84a") * L)
-	body.append(body[0])
-	v.draw_polyline(body, OUTL, 0.014, true)
-	v.draw_line(Vector2(-0.06, -1.40), Vector2(-0.04, -1.50), Color("#6b4a26"), 0.04)  # la queue de la banane
-	v.draw_polyline(PackedVector2Array([Vector2(-0.10, -1.2), Vector2(-0.12, -0.8), Vector2(-0.10, -0.4)]), Color("#e3b93a") * L, 0.02, true)
-	# visage
-	v.draw_circle(Vector2(0.02, -0.98), 0.03, OUTL)
-	v.draw_circle(Vector2(0.12, -0.98), 0.025, OUTL)
-	v.draw_arc(Vector2(0.07, -0.90), 0.05, PI * 0.15, PI * 0.85, 8, OUTL, 0.014, true)
-	# bras qui fait coucou
-	var wave := sin(tr * 6.0) * 0.4
-	var sh := Vector2(0.16, -0.70)
-	var hd := sh + Vector2(0.10, -0.22).rotated(wave)
-	_cap(sh, hd, 0.055, Color("#f6d84a") * L)
-	v.draw_circle(hd, 0.04, Color.WHITE)
-	v.draw_arc(hd, 0.04, 0, TAU, 12, OUTL, 0.01, true)
-	_reset()
-
-
-func _band_gear(mp: Vector2, u: float, face: float, tr: float, k: int, L: Color) -> void:
+## L'équipement des musiciens (repère des pieds mp) : back : ce qui passe derrière eux (le tube du
+## soubassophone dans le dos) ; sinon, devant : shako, trompette, clarinette, soubassophone, tambour.
+func _band_gear(mp: Vector2, u: float, face: float, tr: float, k: int, L: Color, back: bool) -> void:
 	_tf(mp, u, face)
-	# shako
-	v.draw_rect(Rect2(-0.12, -1.10, 0.24, 0.20), Color("#2c3e66") * L)
-	v.draw_rect(Rect2(-0.12, -1.10, 0.24, 0.20), OUTL, false, 0.01)
-	v.draw_rect(Rect2(-0.13, -0.92, 0.26, 0.03), Color("#f2c230"))
-	v.draw_circle(Vector2(0.0, -1.12), 0.03, Color("#f4f6fa"))
 	var gold := Color("#e8b84a") * L
+	if back:
+		if k == 2:  # le tube du soubassophone : du pavillon, derrière la tête, puis dans le dos jusqu'à la taille
+			_tube(_smooth(PackedVector2Array([Vector2(-0.02, -1.04), Vector2(-0.14, -0.94), Vector2(-0.20, -0.72), Vector2(-0.22, -0.50), Vector2(-0.19, -0.30)])), 0.06, gold)
+		_reset()
+		return
+	if k != 2:  # shako
+		v.draw_rect(Rect2(-0.12, -1.10, 0.24, 0.20), Color("#2c3e66") * L)
+		v.draw_rect(Rect2(-0.12, -1.10, 0.24, 0.20), OUTL, false, 0.01)
+		v.draw_rect(Rect2(-0.13, -0.92, 0.26, 0.03), Color("#f2c230"))
+		v.draw_circle(Vector2(0.0, -1.12), 0.03, Color("#f4f6fa"))
 	match k:
-		0:  # trompette
-			v.draw_line(Vector2(0.14, -0.66), Vector2(0.40, -0.62), gold, 0.03)
-			v.draw_colored_polygon(PackedVector2Array([Vector2(0.38, -0.62), Vector2(0.48, -0.70), Vector2(0.48, -0.54)]), gold)
+		0:  # trompette, à la bouche
+			_tube(PackedVector2Array([Vector2(0.16, -0.66), Vector2(0.40, -0.64)]), 0.028, gold)
+			for j in 3:
+				v.draw_rect(Rect2(0.22 + 0.035 * j, -0.71, 0.022, 0.05), gold.darkened(0.15))
+			v.draw_colored_polygon(PackedVector2Array([Vector2(0.38, -0.645), Vector2(0.49, -0.72), Vector2(0.49, -0.56)]), gold)
+			_ell(Vector2(0.49, -0.64), 0.018, 0.08, gold.darkened(0.25), 0.008)
 		1:  # clarinette
-			v.draw_line(Vector2(0.12, -0.64), Vector2(0.30, -0.32), Color("#2b2f3a"), 0.03)
-		2:  # tuba
-			v.draw_arc(Vector2(0.10, -0.46), 0.14, -PI * 0.5, PI * 0.9, 16, gold, 0.06, true)
-			v.draw_colored_polygon(PackedVector2Array([Vector2(0.10, -0.60), Vector2(0.02, -0.84), Vector2(0.26, -0.84)]), gold)
+			v.draw_line(Vector2(0.14, -0.66), Vector2(0.30, -0.32), Color("#2b2f3a"), 0.032)
+			_ell(Vector2(0.31, -0.30), 0.035, 0.022, Color("#2b2f3a"), 0.0, 1.1)
+		2:  # soubassophone : la boucle autour de la taille, les pistons, et le grand pavillon au-dessus de la tête
+			_tube(_smooth(PackedVector2Array([Vector2(-0.19, -0.30), Vector2(-0.05, -0.24), Vector2(0.14, -0.27), Vector2(0.22, -0.38), Vector2(0.21, -0.50)])), 0.06, gold)
+			v.draw_rect(Rect2(0.17, -0.56, 0.09, 0.07), gold.darkened(0.12))
+			v.draw_rect(Rect2(0.17, -0.56, 0.09, 0.07), OUTL, false, 0.008)
+			_tube(PackedVector2Array([Vector2(0.20, -0.56), Vector2(0.18, -0.66)]), 0.02, gold)
+			var bell := PackedVector2Array([Vector2(-0.04, -1.07), Vector2(-0.04, -1.01), Vector2(0.12, -0.97), Vector2(0.30, -0.90),
+				Vector2(0.30, -1.30), Vector2(0.12, -1.18)])
+			v.draw_colored_polygon(bell, gold)
+			var bl := bell.duplicate()
+			bl.append(bell[0])
+			v.draw_polyline(bl, OUTL, 0.012, true)
+			_ell(Vector2(0.30, -1.10), 0.045, 0.20, gold.darkened(0.30), 0.012)
+			_ell(Vector2(0.305, -1.10), 0.025, 0.15, Color("#5a4418") * L, 0.0)
+			v.draw_line(Vector2(0.0, -1.06), Vector2(0.24, -1.20), Color(1, 1, 1, 0.35), 0.015)
 		3:  # tambour
 			var hit := absf(sin(tr * 8.0))
 			_ell(Vector2(0.18, -0.36), 0.12, 0.05, Color("#f4f6fa") * L, 0.01)
@@ -882,8 +1175,23 @@ func _band_gear(mp: Vector2, u: float, face: float, tr: float, k: int, L: Color)
 	# des notes qui s'envolent
 	if k == 0 or k == 2:
 		var f := fposmod(tr * 0.7 + k * 0.3, 1.0)
-		_note(Vector2(0.40 + f * 0.2, -0.80 - f * 0.6), 0.06, Color(OUTL, 1.0 - f))
+		var o := Vector2(0.40, -0.80) if k == 0 else Vector2(0.36, -1.25)
+		_note(o + Vector2(f * 0.2, -f * 0.6), 0.06, Color(OUTL, 1.0 - f))
 	_reset()
+
+
+## Un tube de cuivre (contour, cuivre, petit reflet).
+func _tube(pts: PackedVector2Array, w: float, col: Color) -> void:
+	v.draw_polyline(pts, OUTL, w + 0.024, true)
+	for q in [pts[0], pts[pts.size() - 1]]:
+		v.draw_circle(q, (w + 0.024) / 2.0, OUTL)
+	v.draw_polyline(pts, col, w, true)
+	for q in [pts[0], pts[pts.size() - 1]]:
+		v.draw_circle(q, w / 2.0, col)
+	var hl := PackedVector2Array()
+	for q in pts:
+		hl.append(q + Vector2(0, -w * 0.25))
+	v.draw_polyline(hl, Color(1, 1, 1, 0.30), w * 0.25, true)
 
 
 func _note(c: Vector2, sz: float, col: Color) -> void:  # une croche ♪, dans le repère courant
@@ -915,39 +1223,6 @@ func _delivery_bot(p: Vector2, u: float, face: float, tr: float, L: Color) -> vo
 	_reset()
 
 
-func _big_duck(hp: Vector2, u: float, face: float, L: Color) -> void:
-	_tf(hp, u, face)
-	var y := Color("#f6d84a") * L
-	_ell(Vector2(0.30, -0.50), 0.24, 0.16, y, 0.014)
-	_ell(Vector2(0.44, -0.76), 0.12, 0.11, y, 0.014)
-	v.draw_colored_polygon(PackedVector2Array([Vector2(0.54, -0.76), Vector2(0.66, -0.72), Vector2(0.54, -0.68)]), Color("#f07c3e"))
-	v.draw_circle(Vector2(0.48, -0.80), 0.018, OUTL)
-	v.draw_colored_polygon(PackedVector2Array([Vector2(0.08, -0.56), Vector2(0.02, -0.66), Vector2(0.14, -0.58)]), y)
-	_reset()
-
-
-func _terrarium(hp: Vector2, u: float, face: float, tr: float, L: Color) -> void:
-	_tf(hp, u, face)
-	var r := Rect2(0.06, -0.66, 0.46, 0.30)
-	v.draw_rect(r, Color(0.75, 0.88, 0.80, 0.6))
-	v.draw_rect(Rect2(r.position.x, r.end.y - 0.06, r.size.x, 0.06), Color("#c9a46a") * L)
-	for k in 3:
-		_ell(Vector2(0.12 + 0.15 * k, -0.42), 0.05, 0.03, Color("#4f9a55") * L, 0.0, -0.5)
-	# le serpent, enroulé, qui sort un peu la tête
-	var pts := PackedVector2Array()
-	for k in 18:
-		var a := k * 0.7
-		pts.append(Vector2(0.28, -0.46) + Vector2(cos(a), sin(a) * 0.35) * (0.10 - k * 0.003))
-	v.draw_polyline(pts, Color("#7fae3e") * L, 0.035, true)
-	var head := Vector2(0.40 + 0.02 * sin(tr * 2.0), -0.54)
-	_ell(head, 0.035, 0.025, Color("#7fae3e") * L, 0.008)
-	if fposmod(tr, 1.6) < 0.25:
-		v.draw_line(head + Vector2(0.03, 0), head + Vector2(0.07, 0.01), Color("#d63c32"), 0.008)
-	v.draw_rect(r, OUTL, false, 0.012)
-	v.draw_line(r.position + Vector2(0.04, 0.04), Vector2(r.position.x + 0.14, r.end.y - 0.08), Color(1, 1, 1, 0.5), 0.012)
-	_reset()
-
-
 # ---------------------------------------------------------------- contre la façade, au-dessus
 
 ## Le chat longe la façade, s'assoit devant une vitrine un moment (il se lèche la patte), repart.
@@ -960,10 +1235,10 @@ func _ev_cat_window(lay: Dictionary, tr: float) -> void:
 	_cat(p, u * 1.05, face, tr, "assis" if not pm[1] else "marche", _light())
 
 
-func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color) -> void:
+func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, fur := Color("#5a5f6b")) -> void:
 	_shadow(p, u, 0.2)
 	_tf(p, u, face)
-	var col := Color("#5a5f6b") * L
+	var col := fur * L
 	var ph := tr * 9.0
 	if pose == "marche":
 		for lg in [[-0.14, 0.0], [-0.08, PI], [0.10, PI * 0.5], [0.16, PI * 1.5]]:
@@ -972,13 +1247,22 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color) 
 		v.draw_polyline(PackedVector2Array([Vector2(-0.20, -0.22), Vector2(-0.30, -0.34), Vector2(-0.28, -0.48)]), col, 0.035, true)
 		_ell(Vector2(0.0, -0.20), 0.20, 0.07, col)
 		_cat_head(Vector2(0.22, -0.30), col, false, tr)
-	else:  # assis, la queue enroulée ; il se lèche la patte de temps en temps
+	else:  # assis : arrière-train rond, poitrail, pattes avant droites, la queue enroulée devant les pattes
 		var lick := fposmod(tr, 3.0) < 1.2
-		_ell(Vector2(0.0, -0.20), 0.12, 0.20, col)
-		v.draw_arc(Vector2(0.04, -0.04), 0.14, PI * 0.0, PI * 0.9, 10, col, 0.04, true)
-		var hc := Vector2(0.04, -0.46) + (Vector2(0.02, 0.06) if lick else Vector2.ZERO)
-		if lick:
-			_cap(Vector2(0.06, -0.24), Vector2(0.10, -0.40), 0.05, col, 0.008)
+		_ell(Vector2(-0.07, -0.11), 0.12, 0.11, col)  # arrière-train
+		_ell(Vector2(0.03, -0.25), 0.08, 0.15, col, 0.012, -0.22)  # poitrail
+		_cap(Vector2(0.09, -0.20), Vector2(0.10, -0.02), 0.042, col.darkened(0.12), 0.01)  # patte du fond
+		if not lick:
+			_cap(Vector2(0.05, -0.20), Vector2(0.055, -0.02), 0.045, col, 0.01)
+		# la queue : elle part du bas de l'arrière-train et s'enroule devant les pattes
+		var tail := _smooth(PackedVector2Array([Vector2(-0.17, -0.06), Vector2(-0.10, -0.005), Vector2(0.02, 0.0), Vector2(0.12, -0.015), Vector2(0.16, -0.06)]))
+		v.draw_polyline(tail, OUTL, 0.065, true)
+		v.draw_circle(tail[tail.size() - 1], 0.0325, OUTL)
+		v.draw_polyline(tail, col, 0.042, true)
+		v.draw_circle(tail[tail.size() - 1], 0.021, col)
+		var hc := Vector2(0.05, -0.43) + (Vector2(0.02, 0.05) if lick else Vector2.ZERO)
+		if lick:  # la patte levée jusqu'à la bouche
+			_cap(Vector2(0.06, -0.22), Vector2(0.11, -0.38), 0.045, col, 0.01)
 		_cat_head(hc, col, lick, tr)
 	_reset()
 
@@ -998,42 +1282,101 @@ func _cat_head(hc: Vector2, col: Color, eyes_shut: bool, tr: float) -> void:
 	v.draw_circle(hc + Vector2(0, 0.03), 0.01, Color("#f08a9a"))
 
 
-## Les miettes que la dame lance aux pigeons.
-func _crumbs(lay: Dictionary, tr: float) -> void:
+## Où tombe le pain de la dame (en cases) : un peu devant elle.
+func _crumbs_x() -> float:
+	return float(cur.xc) + 0.2 * float(cur.dir)
+
+
+## Les morceaux de pain lancés : [instant du lancer, x au sol, voie, instant où il est mangé].
+func _bread() -> Array:
+	if cur.has("_bread"):
+		return cur._bread
+	var out: Array = []
 	var st: Array = cur.stops[0]
 	var t_arr: float = float(st[0]) / float(cur.speed)
-	if tr < t_arr + 0.4 or tr > t_arr + float(st[1]) + 4.0:
-		return
-	var u: float = lay.cell
-	var n := mini(12, int((tr - t_arr) * 2.0))
 	var r := RandomNumberGenerator.new()
 	r.seed = int(cur.seed) + 5
-	for k in n:
-		var cx: float = float(cur.xc) + r.randf_range(-0.2, 1.4)
-		var p := _feet(lay, cx, r.randf_range(0.2, 0.5))
-		v.draw_circle(p, maxf(1.0, u * 0.012), Color("#e3c08a"))
+	var t := t_arr + 0.55
+	while t < t_arr + float(st[1]) - 0.8:
+		for i in 3:
+			out.append([t + 0.06 * i, _crumbs_x() + float(cur.dir) * r.randf_range(-0.8, 0.9), r.randf_range(0.20, 0.56), t + r.randf_range(2.5, 7.0)])
+		t += 1.4
+	cur["_bread"] = out
+	return out
 
 
-## Trois pigeons de plus qui arrivent en volant pour les miettes, puis repartent.
-func _extra_pigeons(lay: Dictionary, tr: float) -> void:
+## Le pain : par terre (air = faux) ou en l'air, de la main de la dame jusqu'au sol (air = vrai).
+func _crumbs(lay: Dictionary, tr: float, air: bool) -> void:
+	var u: float = lay.cell
+	var st: Array = cur.stops[0]
+	var xs: float = float(cur.x0) + float(cur.dir) * float(st[0])
+	var hand := _feet(lay, xs, float(LANE.get("pigeons_dame", 0.16))) + Vector2(float(cur.dir) * u * 0.26, -u * 0.54)
+	for bd in _bread():
+		var t0: float = bd[0]
+		if tr < t0 or tr > float(bd[3]):
+			continue
+		var g := _feet(lay, float(bd[1]), float(bd[2]))
+		if tr < t0 + 0.45:
+			if air:
+				var f := (tr - t0) / 0.45
+				_bread_piece(hand.lerp(g, f) + Vector2(0, -sin(f * PI) * u * 0.35), u, t0 * 7.0 + f * 5.0)
+		elif not air:
+			_bread_piece(g, u, t0 * 7.0)
+
+
+func _bread_piece(p: Vector2, u: float, rot: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 6:
+		var a := TAU * k / 6.0 + rot
+		pts.append(p + Vector2(cos(a), sin(a) * 0.7) * u * (0.045 + 0.015 * float(k % 2)))
+	v.draw_colored_polygon(pts, Color("#ecc98c"))
+	pts.append(pts[0])
+	v.draw_polyline(pts, Color("#9c6a2c"), maxf(1.0, u * 0.008), true)
+
+
+## Les pigeons qui arrivent du ciel pour le pain : ils se posent, picorent, sautillent d'un morceau à
+## l'autre, puis repartent après la dame. pass_name : « rue_fond », « rue » (ceux qui sont au sol, selon
+## qu'ils sont derrière ou devant les passants) ou « dessus » (en vol).
+func _extra_pigeons(lay: Dictionary, tr: float, pass_name: String) -> void:
 	var st: Array = cur.stops[0]
 	var t_arr: float = float(st[0]) / float(cur.speed)
-	var t_end: float = t_arr + float(st[1]) + 3.0
+	var t_go: float = t_arr + float(st[1])
 	var u: float = lay.cell
-	for k in 3:
-		var land := t_arr + 1.0 + 0.6 * k
-		var leave := t_end + 0.4 * k
-		if tr < land - 1.2 or tr > leave + 1.4:
+	var dir := float(cur.dir)
+	var L := _light()
+	var r := RandomNumberGenerator.new()
+	r.seed = int(cur.seed) + 11
+	var cx := _crumbs_x()
+	for k in 9:
+		var land := t_arr + 1.1 + 0.55 * k + r.randf_range(0.0, 0.3)
+		var leave := t_go + 0.5 + 0.30 * k + r.randf_range(0.0, 0.3)
+		var gx := cx + dir * r.randf_range(-1.0, 1.1)
+		var lane := r.randf_range(0.18, 0.58)
+		var side := -1.0 if r.randf() < 0.5 else 1.0
+		var ph0 := r.randf_range(0.0, 10.0)
+		if tr < land - 1.3 or tr > leave + 1.6:
 			continue
-		var gx: float = float(cur.xc) + 0.1 + 0.42 * k
-		var ground := _feet(lay, gx, 0.42 - 0.08 * k)
-		var fly := 0.0
-		if tr < land:
-			fly = (land - tr) / 1.2
-		elif tr > leave:
-			fly = (tr - leave) / 1.4
-		var p := ground + Vector2((1.0 if k % 2 == 0 else -1.0) * fly * u * 2.0, -fly * fly * u * 3.0)
-		v._pigeon_at(p, u, 1.0 if k % 2 == 0 else -1.0, fly > 0.0, tr * 4.0 + k, _light())
+		# petits sauts d'un morceau de pain à l'autre
+		var seg := floorf((tr + ph0) / 1.7)
+		var fp := fposmod(tr + ph0, 1.7) / 1.7
+		var o_now := 0.18 * sin(seg * 1.9 + k)
+		var o_prev := 0.18 * sin((seg - 1.0) * 1.9 + k)
+		var hopping := fp < 0.16 and tr > land + 0.4 and tr < leave
+		var ox := lerpf(o_prev, o_now, fp / 0.16) if hopping else o_now
+		var face := signf(o_now - o_prev) if absf(o_now - o_prev) > 0.01 else side
+		var ground := _feet(lay, gx + ox, lane)
+		if tr < land:  # il arrive en volant
+			if pass_name == "dessus":
+				var f := 1.0 - (land - tr) / 1.3
+				var e := f * (2.0 - f)
+				v._pigeon_at(ground + Vector2(side * u * 2.6, -u * 3.0).lerp(Vector2.ZERO, e) + Vector2(0, -sin(f * PI) * u * 0.4), u, -side, true, tr * 4.0 + k, L)
+		elif tr > leave:  # il repart
+			if pass_name == "dessus":
+				var f := (tr - leave) / 1.6
+				v._pigeon_at(ground + Vector2(-side * u * 3.0 * f, -u * 3.4 * f * f), u, -side, true, tr * 4.0 + k, L)
+		elif (pass_name == "rue") == (lane >= 0.28) and pass_name != "dessus":
+			var hop := -absf(sin(fp / 0.16 * PI)) * u * 0.05 if hopping else 0.0
+			v._pigeon_at(ground + Vector2(0, hop), u, face, false, tr * 1.3 + ph0, L, not hopping)
 
 
 ## Un ballon de baudruche qui s'envole du trottoir et disparaît au-dessus de la façade.
@@ -1058,42 +1401,21 @@ func _ev_balloon(lay: Dictionary, tr: float) -> void:
 
 # ---------------------------------------------------------------- dans le magasin
 
-## Un néon qui grésille : la lumière d'un coin du magasin baisse et clignote quelques secondes.
-func _ev_neon(lay: Dictionary, tr: float) -> void:
+## Un frigo dont la lumière clignote : ses portes s'assombrissent par moments, quelques secondes.
+func _ev_fridge(lay: Dictionary, tr: float) -> void:
 	var u: float = lay.cell
-	var c: Vector2 = cur.c
-	var ctr := Vector2(lay.x0 + (lay.ox + c.x) * u, lay.y0 + (lay.oy + c.y) * u)
-	var on := sin(tr * 31.0) + sin(tr * 17.3) * 0.7 > 0.4 or tr > float(cur.dur) - 0.6
-	var dim := 0.0 if on else 0.32
-	if tr < 0.4:
-		dim *= tr / 0.4
-	var gt: Texture2D = v._glow()
-	v.draw_texture_rect(gt, Rect2(ctr - Vector2(u * 2.4, u * 1.6), Vector2(u * 4.8, u * 3.2)), false, Color(0.05, 0.06, 0.12, dim))
-	if on and fposmod(tr, 0.9) < 0.08:  # petit éclair
-		v.draw_texture_rect(gt, Rect2(ctr - Vector2(u * 1.6, u * 1.0), Vector2(u * 3.2, u * 2.0)), false, Color(1, 1, 0.9, 0.18))
-
-
-## Une annonce au micro, dans une bulle en haut du magasin (avec un petit haut-parleur).
-func _ev_announce(lay: Dictionary, tr: float) -> void:
-	var u: float = lay.cell
-	var a := clampf(minf(tr, float(cur.dur) - tr) / 0.4, 0.0, 1.0)
-	var sr: Rect2 = _interior_rect()
-	var top := Vector2(lay.x0 + (lay.ox + sr.get_center().x) * u, lay.y0 + (lay.oy + sr.position.y) * u + u * 0.35)
-	var fs := int(clampf(u * 0.24, 11, 18))
-	var font: Font = v._font(false)
-	var txt: String = cur.text
-	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var r := Rect2(top - Vector2(tw / 2.0 + 44, 4), Vector2(tw + 60, fs + 16))
-	v._box(r, Color(1, 1, 1, 0.95 * a), 8.0, false)
-	v.draw_rect(r, Color(OUTL, a), false, 1.2)
-	# haut-parleur et ondes
-	var sp := r.position + Vector2(18, r.size.y / 2.0)
-	v.draw_colored_polygon(PackedVector2Array([sp + Vector2(-8, -4), sp + Vector2(-3, -4), sp + Vector2(4, -10), sp + Vector2(4, 10), sp + Vector2(-3, 4), sp + Vector2(-8, 4)]), Color(OUTL, a))
-	for k in 2:
-		var on := fposmod(tr * 2.0, 1.0) > 0.3 * k
-		if on:
-			v.draw_arc(sp + Vector2(6, 0), 6.0 + 5.0 * k, -0.8, 0.8, 8, Color(OUTL, a), 1.5, true)
-	v.draw_string(font, r.position + Vector2(38, fs + 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Color("#23262e"), a))
+	var on := sin(tr * 23.0) + sin(tr * 13.1) * 0.8 + sin(tr * 5.3) * 0.6 > 0.7 or tr < 0.4 or tr > float(cur.dur) - 0.6
+	var flash := on and fposmod(tr * 1.7, 1.0) < 0.06
+	for c: Vector2i in cur.cells:
+		var x0: float = lay.x0 + (lay.ox + c.x) * u
+		var y0: float = lay.y0 + (lay.oy + c.y) * u
+		var fy := y0 + u * 0.05
+		var door := Rect2(x0 + 3, fy + u * 0.16, u - 6, u * 0.65)
+		if not on:
+			v.draw_rect(door, Color(0.05, 0.07, 0.13, 0.55))
+			v.draw_rect(Rect2(door.position.x, door.end.y, door.size.x, u * 0.35), Color(0.05, 0.07, 0.13, 0.12))
+		elif flash:
+			v.draw_rect(door, Color(1, 1, 1, 0.22))
 
 
 ## Le chat du magasin, endormi en boule sur le haut d'un rayon (il arrive, dort, repart).
@@ -1115,7 +1437,7 @@ func _ev_cat_shelf(lay: Dictionary, tr: float) -> void:
 		x = spot
 	var p := Vector2(lay.x0 + (lay.ox + x) * u, lay.y0 + (lay.oy + float(st.y)) * u + u * 0.07)
 	if pose == "marche":
-		_cat(p, u * 0.55, 1.0, tr, "marche", Color.WHITE)
+		_cat(p, u * 0.55, 1.0, tr, "marche", Color.WHITE, Color("#e3a25a"))
 		return
 	_tf(p, u * 0.55, 1.0)
 	var col := Color("#e3a25a")
@@ -1228,12 +1550,9 @@ func focus(lay: Dictionary) -> Vector2:
 		"chat_vitrine":
 			var y0: float = lay.y0 + (lay.rows + v.FACADE_H) * u
 			return Vector2(lay.x0 + (lay.ox + float(_pos(tr)[0]) + 0.5) * u, y0 + u * 0.1)
-		"neon":
-			var c: Vector2 = cur.c
-			return Vector2(lay.x0 + (lay.ox + c.x) * u, lay.y0 + (lay.oy + c.y) * u)
-		"annonce":
-			var sr := _interior_rect()
-			return Vector2(lay.x0 + (lay.ox + sr.get_center().x) * u, lay.y0 + (lay.oy + sr.position.y) * u + u * 1.2)
+		"frigo":
+			var c: Vector2i = cur.cells[0]
+			return Vector2(lay.x0 + (lay.ox + c.x + 1.0) * u, lay.y0 + (lay.oy + c.y + 1.6) * u)
 		"chat_rayon":
 			var run: Array = cur.run
 			var st: Vector2i = run[0]
