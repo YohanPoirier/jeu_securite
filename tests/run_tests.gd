@@ -22,6 +22,7 @@ func _init() -> void:
 	test_caisses()
 	test_fin_journee()
 	test_tenues()
+	test_deplacer()
 	test_pas_de_bousculade()
 	test_hs()
 	test_reflexion()
@@ -186,7 +187,7 @@ func play(level: Dictionary, compiled: Dictionary, seed_value: int) -> World:
 func test_produit() -> void:
 	# scène 5 : frotter toutes les cases prend trop de temps (le magasin ouvre) : on perd
 	var lv := load_level("tuto_5")
-	var c := compile_all(lv, {"robo": "nettoyer()\nfor i in range(9):\n    avancer()\n    nettoyer()\n"})
+	var c := compile_all(lv, {"robo": "nettoyer()\nfor i in range(9):\n    deplacer(est)\n    nettoyer()\n"})
 	var lost := 0
 	for s in range(1, 21):
 		if play(lv, c, s).status == "defaite":
@@ -199,12 +200,34 @@ func test_produit() -> void:
 	ok(not w.robots[0].hs, "taches/case propre : pas de panne")
 	# scène 7 : un seul passage ne suffit pas pour les taches tenaces
 	var l7 := load_level("tuto_7")
-	var c7 := compile_all(l7, {"robo": "for i in range(9):\n    avancer()\n    if sol() == \"sale\":\n        nettoyer()\n"})
+	var c7 := compile_all(l7, {"robo": "for i in range(9):\n    deplacer(est)\n    if sol() == \"sale\":\n        nettoyer()\n"})
 	lost = 0
 	for s in range(1, 41):
 		if play(l7, c7, s).status == "defaite":
 			lost += 1
 	ok(lost >= 35, "taches tenaces/un seul passage : perd presque toujours", "(%d/40)" % lost)
+
+
+func test_deplacer() -> void:
+	# le robot laveur se déplace dans une direction absolue, sans orientation
+	var lv := load_level("tuto_2")
+	var w := World.new(lv, compile_all(lv, {"robo": "deplacer(est)\ndeplacer(ouest)\ndeplacer(est)\nnettoyer()\n"}), 1)
+	var g := 0
+	while w.status == "en_cours" and g < 100:
+		w.tick()
+		g += 1
+	ok(w.status == "victoire", "deplacer/est, ouest, est puis nettoyer", w.status)
+	var w2 := World.new(lv, compile_all(lv, {"robo": "deplacer(nord)\n"}), 1)
+	w2.tick()
+	w2.tick()
+	ok(w2.robots[0].hs, "deplacer/vers un rayon : le robot se cogne")
+	var bad := Interp.compile("deplacer(\"haut\")\n", lv.syntaxe, lv.api, lv.builtins)
+	var w3 := World.new(lv, {"robo": bad.code}, 1)
+	w3.tick()
+	w3.tick()
+	ok(w3.robots[0].hs, "deplacer/direction inconnue : ValueError")
+	var t3 := load_level("tuto_3")
+	ok(Interp.chars_used(t3.solutions.robo) <= int(t3.memoire), "deplacer/tuto 3 : la solution tient dans la mémoire", str(Interp.chars_used(t3.solutions.robo)))
 
 
 func test_pas_de_bousculade() -> void:

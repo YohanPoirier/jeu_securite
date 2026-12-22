@@ -66,11 +66,10 @@
  ],
  "passants": 16,
  "api": [
-  "avancer",
+  "deplacer",
   "nettoyer",
   "sol",
-  "regarder",
-  "tourner"
+  "regarder"
  ],
  "syntaxe": [
   "boucle_while",
@@ -80,9 +79,9 @@
  "builtins": [
   "range"
  ],
- "code_initial": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n",
+ "code_initial": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
  "solutions": {
-  "robo1": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n",
-  "robo2": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(ouest)\n    avancer()\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        avancer()\n    tourner(est)\n    avancer()\n"
+  "robo1": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
+  "robo2": "# Programme déjà écrit : lance simplement la journée.\nwhile True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n"
  }
 }

@@ -2,7 +2,7 @@
  "id": "tuto_4",
  "etiquette": "Tuto 4/8",
  "titre": "La boucle for",
- "enonce": "Une allée encore plus longue, et un robot qui n'a presque plus de mémoire : impossible de tout écrire ligne par ligne.\n\nPython sait répéter un bloc d'instructions :\n\nfor i in range(3):\n    avancer()\n\nrépète 3 fois les lignes décalées vers la droite.",
+ "enonce": "Une allée encore plus longue, et un robot qui n'a presque plus de mémoire : impossible de tout écrire ligne par ligne.\n\nPython sait répéter un bloc d'instructions :\n\nfor i in range(3):\n    deplacer(est)\n\nrépète 3 fois les lignes décalées vers la droite.",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -90,7 +90,7 @@
   ]
  },
  "api": [
-  "avancer",
+  "deplacer",
   "nettoyer"
  ],
  "syntaxe": [
@@ -104,7 +104,7 @@
  "memoire": 70,
  "code_initial": "",
  "solutions": {
-  "robo": "for i in range(14):\n    avancer()\n    nettoyer()\n"
+  "robo": "for i in range(14):\n    deplacer(est)\n    nettoyer()\n"
  },
  "heures": [
   6.5,

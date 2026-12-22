@@ -20,7 +20,7 @@ const VM = preload("res://scripts/vm.gd")
 const PyOps = preload("res://scripts/pyops.gd")
 
 const API_ARITY := {
-	"avancer": 0, "tourner": 1, "attendre": 1,
+	"avancer": 0, "tourner": 1, "deplacer": 1, "attendre": 1,
 	"regarder": 1, "assommer": 0,
 	"nettoyer": 0, "sol": 0,
 }
@@ -28,6 +28,7 @@ const API_ARITY := {
 const API_DOC := {
 	"avancer": "avancer() : avance d'une case dans la direction où tu regardes (1 tick)",
 	"tourner": "tourner(direction) : te tourne vers nord, sud, est ou ouest (1 tick)",
+	"deplacer": "deplacer(direction) : se déplace d'une case vers nord, sud, est ou ouest (1 tick)",
 	"attendre": "attendre(n) : ne fait rien pendant n ticks",
 	"regarder": "regarder(direction) : décrit la case voisine vers nord, sud, est ou ouest : \"mur\", \"client\" ou \"rien\" (instantané)",
 	"assommer": "assommer() : assomme le voleur qui est sur la case devant toi (1 tick). Attention : s'il n'y a personne, ton robot tombe en panne !",
@@ -703,6 +704,20 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				return PyOps.err(("avancer() : il y a un obstacle devant toi, le robot s'est cogné ! Vérifie avec regarder(direction) avant d'avancer." if store else "avancer() : il y a un mur devant toi, le robot s'est cogné ! Vérifie avec regarder() avant d'avancer."))
 			rb.pos = to.x
 			rb.ry = to.y
+			return {"value": null, "cost": 1}
+		"deplacer":  # le robot laveur n'a pas d'orientation : il se déplace dans une direction absolue
+			if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):
+				return PyOps.err("ValueError : deplacer(direction) attend nord, sud, est ou ouest.")
+			var dv: Vector2i = DIRS[args[0]]
+			var dest := Vector2i(rb.pos + dv.x, rb.ry + dv.y)
+			if not walkable(dest.x, dest.y):
+				var hint := (" Vérifie avec regarder(%s) avant de te déplacer." % args[0]) if Array(level.get("api", [])).has("regarder") else " Compte bien les cases sur le plan."
+				return PyOps.err("deplacer(%s) : il y a un obstacle de ce côté, le robot s'est cogné !%s" % [args[0], hint])
+			rb.dir = dv
+			if dv.x != 0:
+				rb.facing = dv.x  # pour le dessin : le robot garde sa dernière orientation gauche/droite
+			rb.pos = dest.x
+			rb.ry = dest.y
 			return {"value": null, "cost": 1}
 		"tourner":
 			if typeof(args[0]) != TYPE_STRING or not DIRS.has(args[0]):

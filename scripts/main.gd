@@ -688,7 +688,7 @@ func _refresh_toolbox() -> void:
 	for f in lv.get("api", []):
 		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
-		var args: String = {"tourner": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ""
+		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1"}.get(f, "1") if World.API_ARITY[f] == 1 else ""
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
 	for it in items:
 		var row := HBoxContainer.new()
@@ -909,7 +909,7 @@ func _complete(e: CodeEdit) -> void:
 		cands[f] = [f + ("()" if int(World.API_ARITY.get(f, 1)) == 0 else "("), CodeEdit.KIND_FUNCTION]
 	for b in lv.get("builtins", []):
 		cands[b] = [b + "(", CodeEdit.KIND_FUNCTION]
-	if api.has("tourner"):
+	if api.has("tourner") or api.has("deplacer") or api.has("regarder"):
 		for d in ["nord", "sud", "est", "ouest"]:
 			cands[d] = [d, CodeEdit.KIND_CONSTANT]
 	var kws: Array = []
@@ -1169,18 +1169,21 @@ func _help_text(tab: String) -> String:
 			t += "[b]Sorties[/b]\nLa fenêtre de droite affiche les print et les erreurs, toujours avec le nom du robot concerné.\n\n"
 			t += "[b]Menu[/b]\nRecommencer le niveau, ouvrir cette aide, retourner au menu principal."
 		"python":
-			t += "[b]Un programme[/b]\nUn programme est une suite d'instructions, une par ligne, exécutées dans l'ordre. Appeler une fonction s'écrit avec des parenthèses :\n[code]avancer()[/code]\nUn # commence un commentaire, ignoré par l'ordinateur. L'indentation (4 espaces) compte : elle indique ce qui appartient à un bloc.\n\n"
+			var store_api := api.has("deplacer")
+			var mv := "deplacer(est)" if api.has("deplacer") or not api.has("avancer") else "avancer()"
+			t += "[b]Un programme[/b]\nUn programme est une suite d'instructions, une par ligne, exécutées dans l'ordre. Appeler une fonction s'écrit avec des parenthèses :\n[code]%s[/code]" % mv + "\nUn # commence un commentaire, ignoré par l'ordinateur. L'indentation (4 espaces) compte : elle indique ce qui appartient à un bloc.\n\n"
 			if "boucle_while" in syn:
-				t += "[b]Répéter : while[/b]\n[code]while True:\n    avancer()[/code]\nTrue signifie « vrai, toujours » : le bloc indenté se répète sans fin.\n\n"
+				t += "[b]Répéter : while[/b]\n[code]while True:\n    %s[/code]" % mv + "\nTrue signifie « vrai, toujours » : le bloc indenté se répète sans fin.\n\n"
 			if "conditions" in syn:
-				var cond := "regarder() == \"mur\""
-				t += "[b]Décider : if / elif / else[/b]\n[code]if %s:\n    avancer()\nelse:\n    tourner(ouest)[/code]\nOn compare avec ==, !=, <, <=, >, >= et on combine avec and, or, not. elif signifie « sinon si ».\n\n" % cond
+				var cond := "regarder(est) == \"mur\"" if store_api else "regarder() == \"mur\""
+				var alt := "deplacer(ouest)" if store_api else "tourner(ouest)"
+				t += "[b]Décider : if / elif / else[/b]\n[code]if %s:\n    %s\nelse:\n    %s[/code]\nOn compare avec ==, !=, <, <=, >, >= et on combine avec and, or, not. elif signifie « sinon si ».\n\n" % [cond, alt if store_api else mv, mv if store_api else alt]
 			if "variables" in syn:
-				t += "[b]Variables[/b]\n[code]n = 3\nwhile n > 0:\n    avancer()\n    n = n - 1[/code]\nUne variable garde une valeur ; on peut la modifier.\n\n"
+				t += "[b]Variables[/b]\n[code]n = 3\nwhile n > 0:\n    %s\n    n = n - 1[/code]" % mv + "\nUne variable garde une valeur ; on peut la modifier.\n\n"
 			if "arithmetique" in syn:
 				t += "[b]Calculs[/b]\n[code]+  -  *  //  %[/code]\n// est la division entière (7 // 2 vaut 3) et % le reste (7 % 2 vaut 1).\n\n"
 			if "boucle_for" in syn:
-				t += "[b]Répéter n fois : for[/b]\n[code]for i in range(3):\n    avancer()[/code]\n\n"
+				t += "[b]Répéter n fois : for[/b]\n[code]for i in range(3):\n    %s[/code]" % mv + "\n\n"
 			t += "[color=gray]D'autres notions se débloquent au fil des niveaux.[/color]"
 		"robot":
 			t += "[b]Fonctions du robot (ce niveau)[/b]\n"

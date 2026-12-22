@@ -259,11 +259,11 @@
  ],
  "passants": 6,
  "api": [
-  "avancer",
+  "deplacer",
   "nettoyer",
   "sol",
   "regarder",
-  "tourner"
+  "attendre"
  ],
  "syntaxe": [
   "boucle_while",
@@ -273,8 +273,8 @@
  "builtins": [
   "range"
  ],
- "code_initial": "# Le robot ne fait rien : regarde les clients se croiser.\nwhile True:\n    tourner(est)\n",
+ "code_initial": "# Le robot ne fait rien : regarde les clients se croiser.\nwhile True:\n    attendre(1)\n",
  "solutions": {
-  "robo": "# Le robot ne fait rien : regarde les clients se croiser.\nwhile True:\n    tourner(est)\n"
+  "robo": "# Le robot ne fait rien : regarde les clients se croiser.\nwhile True:\n    attendre(1)\n"
  }
 }

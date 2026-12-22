@@ -127,7 +127,7 @@ func _init() -> void:
 	# print : n'ouvre pas les sorties, seule la pastille compte
 	main._select_level(L1)
 	main._close_modal()
-	main.editors["robo"].text = "while True:\n    print(1)\n    avancer()\n"
+	main.editors["robo"].text = "while True:\n    print(1)\n    deplacer(est)\n"
 	main._on_run()
 	for i in 5:
 		main._process(0.2)

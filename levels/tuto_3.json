@@ -2,7 +2,7 @@
  "id": "tuto_3",
  "etiquette": "Tuto 3/8",
  "titre": "Toute une allée",
- "enonce": "Hier soir, un client a fait tomber son panier : six cases de l'allée sont sales, juste devant le robot. Il faut avancer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
+ "enonce": "Hier soir, un client a fait tomber son panier : six cases de l'allée sont sales, juste à l'est du robot. Il faut se déplacer et nettoyer à chaque case.\n\nAttention : la mémoire du robot est limitée (regarde le compteur sous l'éditeur).",
  "theme": "magasin",
  "reflexion": 200,
  "panne_defaite": true,
@@ -58,17 +58,17 @@
   ]
  },
  "api": [
-  "avancer",
+  "deplacer",
   "nettoyer"
  ],
  "syntaxe": [],
  "builtins": [],
  "duree": 30,
  "objectif": "propre",
- "memoire": 130,
+ "memoire": 160,
  "code_initial": "",
  "solutions": {
-  "robo": "avancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\navancer()\nnettoyer()\n"
+  "robo": "deplacer(est)\nnettoyer()\ndeplacer(est)\nnettoyer()\ndeplacer(est)\nnettoyer()\ndeplacer(est)\nnettoyer()\ndeplacer(est)\nnettoyer()\ndeplacer(est)\nnettoyer()\n"
  },
  "heures": [
   6.5,
