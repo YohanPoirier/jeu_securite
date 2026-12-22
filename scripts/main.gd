@@ -96,7 +96,6 @@ var console: RichTextLabel
 
 
 func _ready() -> void:
-	get_window().title = "Py Market"  # (le nom du projet reste « Garde Robot » : il fixe le dossier des sauvegardes)
 	_load_levels()
 	_load_progress()
 	_build_ui()

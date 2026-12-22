@@ -1,11 +1,26 @@
-# Garde Robot — prototype
+# Py Market — prototype
 
-Jeu de programmation en Python (sous-ensemble) : tu programmes un robot garde sur un rail pour arrêter des intrus.
-Les fonctionnalités du langage se débloquent niveau par niveau.
+Jeu de programmation en Python (sous-ensemble) : dans un supermarché que le patron, Otto, automatise peu à peu, tu
+programmes les robots (le premier : le robot nettoyeur). Les fonctionnalités du langage se débloquent niveau par niveau.
+
+## Récupérer le projet
+Le dépôt est public. Dans un terminal (Git Bash, par exemple), depuis le dossier où ranger le projet :
+
+    cd ~/Documents
+    git clone https://github.com/YohanPoirier/jeu_securite.git
+
+(`git clone` crée le dossier `jeu_securite`.) Pour les mises à jour : `git pull` dans ce dossier.
+Sans git : sur GitHub, bouton *Code* → *Download ZIP*.
 
 ## Ouvrir et jouer
-1. Godot 4.x → *Importer* → choisir `project.godot` → *Ouvrir*.
-2. F5 (ou ▶ en haut à droite) pour lancer.
+1. Installer **Godot 4.7.2** (version standard, pas .NET).
+2. Godot → *Importer* → choisir `project.godot` → *Importer et modifier*.
+3. F5 (ou ▶ en haut à droite) pour lancer.
+
+## Faire un exécutable Windows
+1. *Éditeur → Gérer les modèles d'exportation…* → *Télécharger et installer* (une seule fois).
+2. *Projet → Exporter…* → préréglage **Windows** (déjà configuré) → *Exporter le projet*, décocher *Exporter avec
+   débogage* : un seul fichier, `build/windows/PyMarket.exe`.
 
 ## Publier en ligne (web)
 1. *Éditeur → Gérer les modèles d'exportation…* → *Télécharger et installer* (une seule fois).
