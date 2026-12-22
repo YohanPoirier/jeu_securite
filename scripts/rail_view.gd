@@ -1450,22 +1450,55 @@ func _draw_pigeon(lay: Dictionary, y0: float, k: int, light: Color) -> void:
 		var fl: bool = fx.flying
 		_pigeon_at(po, cell, float(fx.face), fl, ev_t * 4.0 + k, light, false, not fl and not fx.get("perched", false))
 		return
+	# où il voudrait être : écarté des gens qui passent tout près (ou près des miettes de la dame)
 	var push := 0.0
 	for wx in walkers:
 		var d: float = hx - float(wx)
 		if absf(d) < 1.2:
 			push += signf(d if d != 0.0 else 1.0) * (1.2 - absf(d)) * 0.9
-	if fx.has("dest"):  # (curiosité) ils vont picorer les miettes, en sautillant (depuis là où ils sont)
-		var pm := Vector2(lay.x0 + (lay.ox + lerpf(hx + push, float(fx.dest), float(fx.g))) * cell, gy)
-		var hopping: bool = fx.get("hop", false)
-		var hp2 := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if hopping else 0.0
-		_pigeon_at(pm - Vector2(0, hp2), cell, float(fx.face), false, deco_t + k * 2.0 / 3.0, light, not hopping)
-		return
-	var x := hx + push
-	var p := Vector2(lay.x0 + (lay.ox + x) * cell, gy)
-	var face := 1.0 if (k == 0) == (push >= 0.0) else -1.0
-	var hop := absf(sin(deco_t * 9.0 + k)) * cell * 0.04 if absf(push) > 0.05 else 0.0
-	_pigeon_at(p - Vector2(0, hop), cell, face, false, deco_t + k * 2.0 / 3.0, light, absf(push) <= 0.05)
+	var target := hx + push
+	if fx.has("dest"):  # (curiosité) ils vont picorer les miettes
+		target = lerpf(hx + push, float(fx.dest), float(fx.g))
+	# il y va par petits sauts (il ne glisse jamais)
+	var w := _pigeon_hops(k, target)
+	var face: float = w[2]
+	if fx.has("dest") and float(w[1]) < 0.0:
+		face = float(fx.face)
+	var hf: float = w[1]
+	var hop := sin(hf * PI) * cell * 0.06 if hf >= 0.0 else 0.0
+	var p := Vector2(lay.x0 + (lay.ox + float(w[0])) * cell, gy)
+	_pigeon_at(p - Vector2(0, hop), cell, face, false, deco_t + k * 2.0 / 3.0, light, hf < 0.0)
+
+
+var _pg := {}  # (pigeons) k -> {x, t, hop: [début, de, à], face}
+const PG_HOP_T := 0.16  # durée d'un saut (s)
+const PG_HOP_MAX := 0.30  # longueur d'un saut (cases)
+
+
+## Le pigeon k suit target par sauts de puce : [x, avancement du saut en cours (0 à 1, -1 s'il est
+## posé), sens]. (État gardé d'une image à l'autre ; s'il n'a pas été dessiné depuis un moment, il est
+## remis directement à sa place.)
+func _pigeon_hops(k: int, target: float) -> Array:
+	var now := deco_t
+	var st: Dictionary = _pg.get(k, {})
+	if st.is_empty() or now < float(st.t) or now - float(st.t) > 1.0:
+		st = {"x": target, "t": now, "hop": [], "face": 1.0 if k == 0 else -1.0}
+		_pg[k] = st
+	st.t = now
+	var hp: Array = st.hop
+	if not hp.is_empty():
+		var f := (now - float(hp[0])) / PG_HOP_T
+		if f < 1.0:
+			return [lerpf(float(hp[1]), float(hp[2]), f), f, st.face]
+		st.x = float(hp[2])
+		st.hop = []
+	var d := target - float(st.x)
+	if absf(d) > 0.12:
+		var step := clampf(d, -PG_HOP_MAX, PG_HOP_MAX)
+		st.hop = [now, float(st.x), float(st.x) + step]
+		st.face = signf(step)
+		return [float(st.x), 0.0, st.face]
+	return [float(st.x), -1.0, st.face]
 
 
 ## Un pigeon (pieds en p) : posé (il picore si peck), ou en vol, les ailes qui battent.

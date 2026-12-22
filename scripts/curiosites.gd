@@ -29,7 +29,8 @@ const SPEED := {"velo": 3.2, "tandem": 2.8, "chien": 4.2, "ballon_pied": 1.5, "t
 	"fanfare": 0.8, "robot_livreur": 0.7}
 const LANE := {"velo": 0.38, "tandem": 0.38, "chien": 0.34, "trottinette": 0.36, "skate": 0.36, "rollers": 0.34,
 	"facteur": 0.38, "facteur_chien": 0.38, "livreur_velo": 0.30, "chien_pigeons": 0.34, "chat_vitrine": -0.72}
-## Ceux qui ont un chien : les pigeons s'envolent sur la corniche quand il arrive.
+## Ceux qui ont un chien : les pigeons s'envolent quand il arrive (et devant tout ce qui va vite, voir
+## _scary).
 const DOG_EVENTS := ["chien", "chien_pigeons", "chien_laisse", "facteur_chien"]
 
 var v  # la vue (rail_view.gd)
@@ -158,7 +159,7 @@ func start(id: String) -> bool:
 	for st in e.stops:
 		e.dur = float(e.dur) + float(st[1])
 	cur = e
-	if DOG_EVENTS.has(id):  # on attend que les pigeons soient revenus de la corniche
+	if _scary(id):  # on attend que les pigeons soient revenus de leur réverbère
 		for k in 2:
 			var pt: Array = _pigeon_times(k)
 			cur.dur = maxf(float(cur.dur), minf(float(pt[1]) + 1.3, float(cur.dur) + 12.0))
@@ -197,6 +198,12 @@ func walker_xs() -> Array:
 	return xs
 
 
+## Les pigeons s'envolent devant les chiens et devant tout ce qui va vite (vélos, trottinette,
+## rollers, enfant qui court…) : à pied, ils s'écartent par petits sauts.
+func _scary(id: String) -> bool:
+	return DOG_EVENTS.has(id) or float(SPEED.get(id, 0.0)) >= 1.8
+
+
 ## Ce qui arrive aux pigeons : {} rien de spécial ; {"off": décalage en cases, "flying", "face",
 ## "perched"} ils se sont envolés sur la corniche (un chien) ; {"x", "face", "hop"} ils vont picorer les
 ## miettes de la dame, en sautillant ({"dest", "g"} : ils vont de leur place (là où les passants les
@@ -206,7 +213,7 @@ func pigeon_fx(k: int, x: float) -> Dictionary:
 		return {}
 	var tr: float = v.ev_t - float(cur.t0)
 	var dir := float(cur.dir)
-	if DOG_EVENTS.has(cur.id):
+	if _scary(cur.id):
 		var pt: Array = _pigeon_times(k)
 		if tr < float(pt[0]):
 			return {}
