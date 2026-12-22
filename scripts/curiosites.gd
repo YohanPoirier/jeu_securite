@@ -175,26 +175,26 @@ func start(id: String) -> bool:
 func dance_of(cl: Dictionary) -> float:
 	if cur.is_empty() or cur.id != "danse" or not is_same(cur.cl, cl):
 		return 0.0
-	var tr: float = v.ev_t - float(cur.t0)
-	return clampf(minf(tr, float(cur.dur) - tr) / 0.5, 0.0, 1.0)
+	var tk: float = v.ev_t - float(cur.t0)
+	return clampf(minf(tk, float(cur.dur) - tk) / 0.5, 0.0, 1.0)
 
 
 ## Le caissier de la caisse k bâille-t-il ? 0 à 1 (bras levés, bouche ouverte).
 func yawn_of(k: Vector2i) -> float:
 	if cur.is_empty() or cur.id != "baille" or cur.k != k:
 		return 0.0
-	var tr: float = v.ev_t - float(cur.t0)
-	return clampf(minf(tr, float(cur.dur) - tr) / 0.7, 0.0, 1.0)
+	var tk: float = v.ev_t - float(cur.t0)
+	return clampf(minf(tk, float(cur.dur) - tk) / 0.7, 0.0, 1.0)
 
 
 ## Position (en cases) de ceux qui passent sur le trottoir : les pigeons s'écartent d'eux.
 func walker_xs() -> Array:
 	if cur.is_empty() or DEFS[cur.id][1] != "rue" or cur.id == "baudruche" or cur.id == "chat_vitrine":
 		return []
-	var tr: float = v.ev_t - float(cur.t0)
-	var xs: Array = [_pos(tr)[0]]
+	var tk: float = v.ev_t - float(cur.t0)
+	var xs: Array = [_pos(tk)[0]]
 	if DOG_EVENTS.has(cur.id):
-		xs.append(_dog_x(tr))
+		xs.append(_dog_x(tk))
 	return xs
 
 
@@ -211,15 +211,15 @@ func _scary(id: String) -> bool:
 func pigeon_fx(k: int, x: float) -> Dictionary:
 	if cur.is_empty():
 		return {}
-	var tr: float = v.ev_t - float(cur.t0)
+	var tk: float = v.ev_t - float(cur.t0)
 	var dir := float(cur.dir)
 	if _scary(cur.id):
 		var pt: Array = _pigeon_times(k)
-		if tr < float(pt[0]):
+		if tk < float(pt[0]):
 			return {}
 		var perch := _perch(k)
-		var fo := clampf((tr - float(pt[0])) / 0.9, 0.0, 1.0)
-		var fb := clampf((tr - float(pt[1])) / 1.0, 0.0, 1.0)
+		var fo := clampf((tk - float(pt[0])) / 0.9, 0.0, 1.0)
+		var fb := clampf((tk - float(pt[1])) / 1.0, 0.0, 1.0)
 		if fb >= 1.0:
 			return {}
 		if fb > 0.0:  # il redescend
@@ -232,8 +232,8 @@ func pigeon_fx(k: int, x: float) -> Dictionary:
 		var t_arr: float = float(st[0]) / float(cur.speed)
 		var t_go: float = t_arr + float(st[1])
 		var dest := _crumbs_x() + dir * (-0.35 + 0.7 * k)
-		var g_in := clampf((tr - t_arr - 1.0) / 1.6, 0.0, 1.0)
-		var g_out := clampf((tr - t_go - 1.0) / 1.8, 0.0, 1.0)
+		var g_in := clampf((tk - t_arr - 1.0) / 1.6, 0.0, 1.0)
+		var g_out := clampf((tk - t_go - 1.0) / 1.8, 0.0, 1.0)
 		var g := g_in * (1.0 - g_out)
 		if g <= 0.0:
 			return {}
@@ -273,14 +273,14 @@ func _flight(a: Vector2, b: Vector2, f: float) -> Vector2:
 	return a.lerp(b, e) + Vector2(0, -sin(f * PI) * 0.7)
 
 
-## Où est le chien (en cases) à l'instant tr.
-func _dog_x(tr: float) -> float:
-	var x: float = _pos(tr)[0]
+## Où est le chien (en cases) à l'instant tk.
+func _dog_x(tk: float) -> float:
+	var x: float = _pos(tk)[0]
 	match cur.id:
 		"chien_laisse":
 			return x + 0.85 * float(cur.dir)
 		"facteur_chien":
-			return x - (0.95 + 0.25 * sin(tr * 2.3)) * float(cur.dir)
+			return x - (0.95 + 0.25 * sin(tk * 2.3)) * float(cur.dir)
 	return x
 
 
@@ -318,47 +318,47 @@ func _pigeon_times(k: int) -> Array:
 func draw(lay: Dictionary, pass_name: String) -> void:
 	if cur.is_empty():
 		return
-	var tr: float = v.ev_t - float(cur.t0)
-	if tr < 0.0 or tr > float(cur.dur):
+	var tk: float = v.ev_t - float(cur.t0)
+	if tk < 0.0 or tk > float(cur.dur):
 		return
 	var id: String = cur.id
 	match pass_name:
 		"facade":
 			if id == "chat_vitrine":
-				_ev_cat_window(lay, tr)
+				_ev_cat_window(lay, tk)
 			elif id == "pigeons_dame":
-				_crumbs(lay, tr, false)  # (le pain par terre)
+				_crumbs(lay, tk, false)  # (le pain par terre)
 		"rue_fond", "rue":
 			if DEFS[id][1] == "rue" and id != "baudruche" and id != "chat_vitrine":
 				var lane := float(LANE.get(id, 0.16))
 				if (lane < 0.28) == (pass_name == "rue_fond"):
-					_draw_street(lay, tr)
+					_draw_street(lay, tk)
 			if id == "pigeons_dame":
-				_extra_pigeons(lay, tr, pass_name)
+				_extra_pigeons(lay, tk, pass_name)
 		"magasin":
 			if id == "chat_rayon":
-				_ev_cat_shelf(lay, tr)
+				_ev_cat_shelf(lay, tk)
 			elif id == "frigo":
-				_ev_fridge(lay, tr)
+				_ev_fridge(lay, tk)
 		"dessus":
 			match id:
 				"baudruche":
-					_ev_balloon(lay, tr)
+					_ev_balloon(lay, tk)
 				"danse":
-					_ev_dance_notes(lay, tr)
+					_ev_dance_notes(lay, tk)
 				"pigeons_dame":
-					_extra_pigeons(lay, tr, "dessus")
-					_crumbs(lay, tr, true)  # (le pain en l'air)
+					_extra_pigeons(lay, tk, "dessus")
+					_crumbs(lay, tk, true)  # (le pain en l'air)
 		"robots":
 			if id == "mouche":
-				_ev_fly(lay, tr)
+				_ev_fly(lay, tk)
 
 
-## [abscisse en cases, en mouvement ?] de l'acteur principal à l'instant tr.
-func _pos(tr: float) -> Array:
+## [abscisse en cases, en mouvement ?] de l'acteur principal à l'instant tk.
+func _pos(tk: float) -> Array:
 	var sp := float(cur.speed)
 	var last := 0.0
-	var time := tr
+	var time := tk
 	for st in cur.stops:
 		var seg := (float(st[0]) - last) / sp
 		if time <= seg:
@@ -464,47 +464,47 @@ func _to_person(p: Vector2, o: Vector2, rot: float, face: float) -> Vector2:
 
 # ---------------------------------------------------------------- sur le trottoir
 
-func _draw_street(lay: Dictionary, tr: float) -> void:
+func _draw_street(lay: Dictionary, tk: float) -> void:
 	var id: String = cur.id
 	var face := float(cur.dir)
 	var u: float = lay.cell
 	var r := RandomNumberGenerator.new()
 	r.seed = int(cur.seed)
-	var pm := _pos(tr)
+	var pm := _pos(tk)
 	var x: float = pm[0]
 	var moving: bool = pm[1]
 	var lane := float(LANE.get(id, 0.16))
 	var L := _light()
-	var tt := tr * float(cur.speed) * 0.75  # cadence des pas
+	var tt := tk * float(cur.speed) * 0.75  # cadence des pas
 	var look := r.randi_range(0, 99)
 	match id:
 		"velo":
-			_cycle(lay, x, lane, face, tr, _tenue(r), look, Color("#e85d4a"), "")
+			_cycle(lay, x, lane, face, tk, _tenue(r), look, Color("#e85d4a"), "")
 		"facteur":
-			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
+			_cycle(lay, x, lane, face, tk, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
 		"facteur_chien":  # le facteur pédale vite : un chien le poursuit en aboyant
-			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
-			var dpx := _feet(lay, _dog_x(tr), lane - 0.03)
-			var col := _dog(dpx, u, face, tr * 1.2, "court", [Color("#d9b27a") * L, Color("#fff4e0") * L, Color("#8a5a2b") * L], 0.8)
-			if fposmod(tr, 0.75) < 0.35:  # « ouaf ! »
+			_cycle(lay, x, lane, face, tk, _tenue(r, {"tc": 4, "ac": 3, "ts": 0}), look, Color("#f2c230"), "facteur")
+			var dpx := _feet(lay, _dog_x(tk), lane - 0.03)
+			var col := _dog(dpx, u, face, tk * 1.2, "court", [Color("#d9b27a") * L, Color("#fff4e0") * L, Color("#8a5a2b") * L], 0.8)
+			if fposmod(tk, 0.75) < 0.35:  # « ouaf ! »
 				var m := col + Vector2(face * u * 0.24, -u * 0.06)
 				for k in 3:
 					var a := (-0.5 + 0.5 * k) * 0.8
 					var d := Vector2(face * cos(a), sin(a))
 					v.draw_line(m + d * u * 0.07, m + d * u * 0.15, OUTL, maxf(1.0, u * 0.018))
 		"livreur_velo":
-			_cycle(lay, x, lane, face, tr, _tenue(r, {"tc": 7, "ac": 0}), look, Color("#3a3f4b"), "cube")
+			_cycle(lay, x, lane, face, tk, _tenue(r, {"tc": 7, "ac": 0}), look, Color("#3a3f4b"), "cube")
 		"tandem":
-			_cycle(lay, x, lane, face, tr, _tenue(r), look, Color("#3fb6b0"), "tandem", _tenue(r))
+			_cycle(lay, x, lane, face, tk, _tenue(r), look, Color("#3fb6b0"), "tandem", _tenue(r))
 		"chien":
-			_dog(_feet(lay, x, lane), u, face, tr, "court", [Color("#c98b4e") * L, Color("#f6e7cc") * L, Color("#8a5a2b") * L], 1.0)
+			_dog(_feet(lay, x, lane), u, face, tk, "court", [Color("#c98b4e") * L, Color("#f6e7cc") * L, Color("#8a5a2b") * L], 1.0)
 		"chien_pigeons":
-			_dog(_feet(lay, x, lane), u, face, tr, "court", [Color("#f2f0ea") * L, Color("#ffffff") * L, Color("#b5824e") * L], 0.95)
+			_dog(_feet(lay, x, lane), u, face, tk, "court", [Color("#f2f0ea") * L, Color("#ffffff") * L, Color("#b5824e") * L], 0.95)
 		"chien_laisse":
 			var stopped := not moving
 			var rot := -0.10 * face if moving else 0.0
 			var hp := _human(lay, x, lane, face, moving, _tenue(r), look, {"_tt": tt, "_rot": rot, "_hand": Vector2(0.18, -0.40)})
-			var col := _dog(_feet(lay, x + 0.85 * face, lane + 0.04), u, face, tr, "renifle" if stopped else "tire",
+			var col := _dog(_feet(lay, x + 0.85 * face, lane + 0.04), u, face, tk, "renifle" if stopped else "tire",
 				[Color("#3a2a1d") * L, Color("#c98b4e") * L, Color("#1f150d") * L], 0.85)
 			var hand := hp + Vector2(face * u * 0.18, -u * 0.40).rotated(rot)
 			var sag := u * (0.10 if stopped else 0.015)  # la laisse pend quand il renifle, tendue quand il tire
@@ -517,24 +517,24 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			_human(lay, x, lane, face, true, _tenue(r, {"bs": 1}), look, {"_tt": tt})
 			var kick := absf(sin(tt * PI))
 			var bx := x + face * (0.24 + 0.22 * kick)
-			_ball(_feet(lay, bx, lane + 0.02), u, tr * float(cur.speed) / 0.09 * face, 0.075, -absf(sin(tt * PI * 2.0)) * 0.05)
+			_ball(_feet(lay, bx, lane + 0.02), u, tk * float(cur.speed) / 0.09 * face, 0.075, -absf(sin(tt * PI * 2.0)) * 0.05)
 		"ballon_enfant":  # un enfant qui court derrière son ballon et le relance du pied quand il le rattrape
-			var tau := fposmod(tr, 1.6)
+			var tau := fposmod(tk, 1.6)
 			var d := 0.25 + 1.2 * (1.0 - exp(-tau / 0.6)) - 0.70 * tau  # (le ballon part vite, ralentit, il le rattrape)
 			var hop := -sin(tau / 0.35 * PI) * 0.06 if tau < 0.35 else 0.0
 			var kid := _kid(_tenue(r, {"bs": 1, "ac": 0 if r.randf() < 0.6 else 3}))
-			_human(lay, x, lane, face, true, kid, look, {"_tt": tr * 2.0, "_scale": 0.72, "_hand": Vector2(0.08 + 0.10 * sin(tr * 4.0 * PI), -0.40)})
+			_human(lay, x, lane, face, true, kid, look, {"_tt": tk * 2.0, "_scale": 0.72, "_hand": Vector2(0.08 + 0.10 * sin(tk * 4.0 * PI), -0.40)})
 			var bx := x + face * d
 			_ball(_feet(lay, bx, lane + 0.01, 0.72), u, bx / 0.08, 0.08, hop, Color("#e85d4a"))
 		"trottinette":
-			_scooter(lay, x, lane, face, tr, _tenue(r), look)
+			_scooter(lay, x, lane, face, tk, _tenue(r), look)
 		"skate":
-			_skate(lay, x, lane, face, tr, _tenue(r, {"ac": 3}), look)
+			_skate(lay, x, lane, face, tk, _tenue(r, {"ac": 3}), look)
 		"rollers":
-			_rollers(lay, x, lane, face, tr, _tenue(r, {"bs": 0}), look)
+			_rollers(lay, x, lane, face, tk, _tenue(r, {"bs": 0}), look)
 		"poussette":
 			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.20, -0.42)})
-			_pram(hp + Vector2(face * u * 0.52, 0), u, face, tr, L)
+			_pram(hp + Vector2(face * u * 0.52, 0), u, face, tk, L)
 		"baguette":  # la baguette coincée sous le bras
 			var tn := _tenue(r)
 			var hand := Vector2(0.07, -0.33)
@@ -557,7 +557,7 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			var ts := float(pm[2]) if pm.size() > 2 else 0.0
 			var sweep := sin(ts * 4.0) if sweeping else 0.0
 			var top := Vector2(0.14 + 0.06 * sweep, -0.40) if sweeping else Vector2(0.16, -0.44)
-			var cad := tr * 1.1
+			var cad := tk * 1.1
 			var hp := _human(lay, x, lane, face, moving, _tenue(r, {"tc": 5, "ac": 3, "ts": 0, "bc": 4}), look, {"_tt": cad, "_hand": top})
 			var b := -absf(sin(cad * PI)) * u * 0.025 if moving else 0.0
 			_tf(hp + Vector2(0, b), u, face)
@@ -577,9 +577,9 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			var throw := (not moving) and ts > 0.55 and fposmod(ts - 0.55, 1.4) < 0.4
 			var dame := _tenue(r, {"hs": 2, "hc": 6, "bs": 2, "ac": 5})
 			var hp := _human(lay, x, lane, face, moving, dame, look,
-				{"_tt": tr * 1.0, "_hand": Vector2(0.24, -0.52) if throw else Vector2(0.12, -0.35)})
+				{"_tt": tk * 1.0, "_hand": Vector2(0.24, -0.52) if throw else Vector2(0.12, -0.35)})
 			if not throw:  # le sac de pain, à la main
-				var b := -absf(sin(tr * PI)) * u * 0.025 if moving else 0.0
+				var b := -absf(sin(tk * PI)) * u * 0.025 if moving else 0.0
 				_tf(hp + Vector2(0, b), u, face)
 				v.draw_rect(Rect2(0.07, -0.34, 0.11, 0.13), Color("#e8d3a8") * L)
 				v.draw_rect(Rect2(0.07, -0.34, 0.11, 0.13), OUTL, false, 0.008)
@@ -599,19 +599,19 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 			for k in 6:
 				var big := k == 0
 				var xk := x - face * (0.0 if big else 0.30 + 0.26 * k)
-				_duck(_feet(lay, xk, lane + 0.02 * (k % 2)), u, face, tr * 6.0 + k, big, L)
+				_duck(_feet(lay, xk, lane + 0.02 * (k % 2)), u, face, tk * 6.0 + k, big, L)
 		"cartons":
-			var sway := sin(tr * 2.3) * 0.05 + sin(tr * 0.9) * 0.04
+			var sway := sin(tk * 2.3) * 0.05 + sin(tk * 0.9) * 0.04
 			var hp := _human(lay, x, lane, face, true, _tenue(r), look, {"_tt": tt, "_hand": Vector2(0.20, -0.40), "_rot": -0.05 * face})
 			_boxes(hp, u, face, sway, L, r)
 		"monocycle":
-			_unicycle(lay, x, lane, face, tr, _tenue(r, {"ac": 0, "bs": 0}), look)
+			_unicycle(lay, x, lane, face, tk, _tenue(r, {"ac": 0, "bs": 0}), look)
 		"jongleur":  # en marchant, il lance une balle d'une main ; arrêté, il se tourne vers nous et jongle
 			var tn := _tenue(r, {"ts": 1, "tc": 0})
 			if moving:
 				var hp := _human(lay, x, lane, face, true, tn, look, {"_tt": tt, "_hand": Vector2(0.18, -0.44)})
 				_tf(hp, u, face)
-				var f := fposmod(tr * 1.3, 1.0)
+				var f := fposmod(tk * 1.3, 1.0)
 				_jball(Vector2(0.19, -0.49 - 0.42 * 4.0 * f * (1.0 - f)), 0.055, JCOLS[0] * L)
 				_reset()
 			else:
@@ -623,30 +623,30 @@ func _draw_street(lay: Dictionary, tr: float) -> void:
 					_jball(jc[0][k], 0.065, JCOLS[k] * L)
 				_reset()
 		"fanfare":
-			var band := _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0})
+			var _band := _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0})
 			for k in range(3, -1, -1):
 				var xk := x - face * 0.75 * k
 				var lk := lane + 0.03 * (k % 2)
 				var ttk := tt + k * 0.25
 				var mp := _feet(lay, xk, lk) + Vector2(0, -absf(sin(ttk * PI)) * u * 0.025)
-				_band_gear(mp, u, face, tr, k, L, true)
+				_band_gear(mp, u, face, tk, k, L, true)
 				var hand := Vector2(0.24, -0.60) if k == 0 else Vector2(0.20, -0.58) if k == 1 else Vector2(0.21, -0.50) if k == 2 else Vector2(0.16, -0.40)
 				_human(lay, xk, lk, face, true, _tenue(r, {"tc": 0, "ts": 2, "bc": 0, "bs": 0, "ac": 0}), look + k, {"_tt": ttk, "_hand": hand})
-				_band_gear(mp, u, face, tr, k, L, false)
+				_band_gear(mp, u, face, tk, k, L, false)
 		"robot_livreur":
-			_delivery_bot(_feet(lay, x, lane), u, face, tr, L)
+			_delivery_bot(_feet(lay, x, lane), u, face, tk, L)
 
 
 ## Quelqu'un à vélo (variante : « facteur » avec sa sacoche, « cube » livreur avec son sac, « tandem »).
-func _cycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int, col: Color, kind: String, tn2 := {}) -> void:
+func _cycle(lay: Dictionary, x: float, lane: float, face: float, tk: float, tn: Dictionary, look: int, col: Color, kind: String, tn2 := {}) -> void:
 	var u: float = lay.cell
 	var L := _light()
 	var p := _feet(lay, x, lane)
 	var long := kind == "tandem"
 	var wb := 0.54 if long else 0.30
 	var rw := 0.17
-	var ang := -tr * float(cur.speed) / rw  # les roues tournent
-	var crank := tr * float(cur.speed) / rw * 0.45
+	var ang := -tk * float(cur.speed) / rw  # les roues tournent
+	var crank := tk * float(cur.speed) / rw * 0.45
 	_shadow(p, u, 0.45 if long else 0.34)
 	var riders: Array = [[-0.12 if not long else -0.32, tn, look]]
 	if long:
@@ -704,7 +704,7 @@ func _pedal_leg(hip: Vector2, bb: Vector2, ang: float, pants: Color) -> void:
 	_ell(foot + Vector2(0.02, 0.0), 0.045, 0.025, Color("#2b2f3a"), 0.0)
 
 
-func _bike_frame(face: float, wb: float, rw: float, ang: float, col: Color, riders: Array, kind: String, L: Color) -> void:
+func _bike_frame(_face: float, wb: float, rw: float, ang: float, col: Color, riders: Array, kind: String, L: Color) -> void:
 	for c: Vector2 in [Vector2(-wb, -rw), Vector2(wb, -rw)]:
 		v.draw_arc(c, rw, 0, TAU, 28, Color("#2b2f3a"), 0.035, true)
 		v.draw_arc(c, rw - 0.025, 0, TAU, 28, Color("#9aa2b0") * L, 0.008, true)
@@ -745,7 +745,7 @@ func _bike_frame(face: float, wb: float, rw: float, ang: float, col: Color, ride
 ## oreille tombante, museau clair. cols : [pelage, museau et ventre, oreille]. Allures : « court »
 ## (galop), « tire » (il marche vite en tirant sur sa laisse), « renifle » (arrêté, le nez au sol).
 ## Renvoie la position du collier (pixels), pour y accrocher une laisse.
-func _dog(p: Vector2, u: float, face: float, tr: float, gait: String, cols: Array, sc: float) -> Vector2:
+func _dog(p: Vector2, u: float, face: float, tk: float, gait: String, cols: Array, sc: float) -> Vector2:
 	var col: Color = cols[0]
 	var col2: Color = cols[1]
 	var ear: Color = cols[2]
@@ -753,7 +753,7 @@ func _dog(p: Vector2, u: float, face: float, tr: float, gait: String, cols: Arra
 	var s := u * sc
 	var run := gait == "court"
 	var still := gait == "renifle"
-	var ph := tr * (12.0 if run else 8.5)
+	var ph := tk * (12.0 if run else 8.5)
 	var bob := 0.0 if still else -absf(sin(ph)) * (0.035 if run else 0.012)
 	var pitch := sin(ph) * 0.06 if run else 0.0
 	var org := p + Vector2(0, bob * s)
@@ -764,7 +764,7 @@ func _dog(p: Vector2, u: float, face: float, tr: float, gait: String, cols: Arra
 	for lg in [[0.13, 0.5 if run else PI], [-0.12, PI + 0.5 if run else 0.0]]:
 		_dog_leg(float(lg[0]), ph + float(lg[1]), amp, far, col2.darkened(0.12))
 	# la queue qui remue
-	var wag := sin(tr * (15.0 if run else 10.0)) * 0.28
+	var wag := sin(tk * (15.0 if run else 10.0)) * 0.28
 	var t0 := Vector2(-0.20, -0.29)
 	var t1 := t0 + Vector2(-0.07, -0.08).rotated(wag)
 	var t2 := t1 + Vector2(-0.02, -0.10).rotated(wag * 1.6)
@@ -826,7 +826,7 @@ func _ball(p: Vector2, u: float, ang: float, rad: float, hop: float, col := Colo
 	_reset()
 
 
-func _scooter(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int) -> void:
+func _scooter(lay: Dictionary, x: float, lane: float, face: float, _tk: float, tn: Dictionary, look: int) -> void:
 	var u: float = lay.cell
 	var L := _light()
 	var p := _feet(lay, x, lane)
@@ -842,7 +842,7 @@ func _scooter(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn
 	_reset()
 
 
-func _skate(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int) -> void:
+func _skate(lay: Dictionary, x: float, lane: float, face: float, _tk: float, tn: Dictionary, look: int) -> void:
 	var u: float = lay.cell
 	var p := _feet(lay, x, lane)
 	_shadow(p, u, 0.3)
@@ -859,12 +859,12 @@ func _skate(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: 
 
 ## Quelqu'un en rollers : penché en avant, une jambe pousse en arrière pendant que l'autre glisse
 ## sous lui (puis elle revient, levée) ; les bras se balancent.
-func _rollers(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int) -> void:
+func _rollers(lay: Dictionary, x: float, lane: float, face: float, tk: float, tn: Dictionary, look: int) -> void:
 	var u: float = lay.cell
 	var L := _light()
 	var p := _feet(lay, x, lane)
 	var rot := 0.16 * face
-	var ph := tr * TAU / 1.25
+	var ph := tk * TAU / 1.25
 	var pants: Color = v.T_BOTTOM_COLS[int(tn.bc)] * L
 	_shadow(p, u, 0.24)
 	_tf(p, u, face)
@@ -969,7 +969,7 @@ func _smooth(q: PackedVector2Array, per := 4) -> PackedVector2Array:
 	return out
 
 
-func _pram(p: Vector2, u: float, face: float, tr: float, L: Color) -> void:
+func _pram(p: Vector2, u: float, face: float, _tk: float, L: Color) -> void:
 	_shadow(p + Vector2(face * u * 0.02, 0), u, 0.3)
 	_tf(p, u, face)
 	for wx: float in [-0.14, 0.16]:
@@ -1019,7 +1019,7 @@ func _duck(p: Vector2, u: float, face: float, ph: float, big: bool, L: Color) ->
 	_reset()
 
 
-func _boxes(hp: Vector2, u: float, face: float, sway: float, L: Color, r: RandomNumberGenerator) -> void:
+func _boxes(hp: Vector2, u: float, face: float, sway: float, L: Color, _r: RandomNumberGenerator) -> void:
 	var base := hp + Vector2(face * u * 0.30, -u * 0.30)
 	_tf(base, u, face, sway * face)
 	var y := 0.0
@@ -1035,14 +1035,14 @@ func _boxes(hp: Vector2, u: float, face: float, sway: float, L: Color, r: Random
 	_reset()
 
 
-func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, tn: Dictionary, look: int) -> void:
+func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tk: float, tn: Dictionary, look: int) -> void:
 	var u: float = lay.cell
 	var L := _light()
 	var p := _feet(lay, x, lane)
-	var wob := sin(tr * 3.1) * 0.10 + sin(tr * 7.3) * 0.03
+	var wob := sin(tk * 3.1) * 0.10 + sin(tk * 7.3) * 0.03
 	_shadow(p, u, 0.2)
 	var rw := 0.2
-	var ang := -tr * float(cur.speed) / rw
+	var ang := -tk * float(cur.speed) / rw
 	_tf(p, u, face, wob * face)
 	var pants: Color = v.T_BOTTOM_COLS[int(tn.bc)] * L
 	_pedal_leg(Vector2(0, -0.66), Vector2(0, -rw), -ang + PI, pants.darkened(0.25))
@@ -1053,7 +1053,6 @@ func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, t
 	v.draw_line(Vector2(0, -rw), Vector2(0, -0.66), Color("#e85d4a") * L, 0.03)
 	_cap(Vector2(-0.06, -0.67), Vector2(0.06, -0.67), 0.04, Color("#2b2f3a"), 0.0)
 	_reset()
-	var o := Vector2(0, -0.44)
 	_human(lay, x, lane - 0.44, face, false, tn, look, {"_legs": false, "_noshadow": true, "_rot": wob * face, "_hand": Vector2(0.26, -0.48)})
 	_tf(p, u, face, wob * face)
 	_pedal_leg(Vector2(0, -0.66), Vector2(0, -rw), -ang, pants)
@@ -1062,7 +1061,7 @@ func _unicycle(lay: Dictionary, x: float, lane: float, face: float, tr: float, t
 
 ## L'équipement des musiciens (repère des pieds mp) : back : ce qui passe derrière eux (le tube du
 ## soubassophone dans le dos) ; sinon, devant : shako, trompette, clarinette, soubassophone, tambour.
-func _band_gear(mp: Vector2, u: float, face: float, tr: float, k: int, L: Color, back: bool) -> void:
+func _band_gear(mp: Vector2, u: float, face: float, tk: float, k: int, L: Color, back: bool) -> void:
 	_tf(mp, u, face)
 	var gold := Color("#e8b84a") * L
 	if back:
@@ -1100,14 +1099,14 @@ func _band_gear(mp: Vector2, u: float, face: float, tr: float, k: int, L: Color,
 			_ell(Vector2(0.305, -1.10), 0.025, 0.15, Color("#5a4418") * L, 0.0)
 			v.draw_line(Vector2(0.0, -1.06), Vector2(0.24, -1.20), Color(1, 1, 1, 0.35), 0.015)
 		3:  # tambour
-			var hit := absf(sin(tr * 8.0))
+			var hit := absf(sin(tk * 8.0))
 			_ell(Vector2(0.18, -0.36), 0.12, 0.05, Color("#f4f6fa") * L, 0.01)
 			v.draw_rect(Rect2(0.06, -0.36, 0.24, 0.14), Color("#e85d4a") * L)
 			v.draw_rect(Rect2(0.06, -0.36, 0.24, 0.14), OUTL, false, 0.01)
 			v.draw_line(Vector2(0.14, -0.40), Vector2(0.20, -0.44 - 0.10 * hit), Color("#8a6d4b"), 0.015)
 	# des notes qui s'envolent
 	if k == 0 or k == 2:
-		var f := fposmod(tr * 0.7 + k * 0.3, 1.0)
+		var f := fposmod(tk * 0.7 + k * 0.3, 1.0)
 		var o := Vector2(0.40, -0.80) if k == 0 else Vector2(0.36, -1.25)
 		_note(o + Vector2(f * 0.2, -f * 0.6), 0.06, Color(OUTL, 1.0 - f))
 	_reset()
@@ -1133,9 +1132,9 @@ func _note(c: Vector2, sz: float, col: Color) -> void:  # une croche ♪, dans l
 	v.draw_line(c + Vector2(sz * 0.5, -sz * 1.8), c + Vector2(sz * 1.1, -sz * 1.4), col, sz * 0.2)
 
 
-func _delivery_bot(p: Vector2, u: float, face: float, tr: float, L: Color) -> void:
+func _delivery_bot(p: Vector2, u: float, face: float, tk: float, L: Color) -> void:
 	_shadow(p, u, 0.3)
-	_tf(p + Vector2(0, -absf(sin(tr * 10.0)) * u * 0.008), u, face)
+	_tf(p + Vector2(0, -absf(sin(tk * 10.0)) * u * 0.008), u, face)
 	for k in 3:
 		var wx := -0.18 + 0.18 * k
 		v.draw_circle(Vector2(wx, -0.05), 0.05, Color("#2b2f3a"))
@@ -1151,7 +1150,7 @@ func _delivery_bot(p: Vector2, u: float, face: float, tr: float, L: Color) -> vo
 	v.draw_circle(scr.get_center() + Vector2(0.03, 0), 0.015, Color("#6fe8ff"))
 	v.draw_line(Vector2(-0.20, -0.40), Vector2(-0.24, -0.86), Color("#6d7482"), 0.01)  # antenne et fanion
 	v.draw_colored_polygon(PackedVector2Array([Vector2(-0.24, -0.86), Vector2(-0.10, -0.82), Vector2(-0.23, -0.77)]), Color("#f07c3e"))
-	if fposmod(tr, 1.0) < 0.5:
+	if fposmod(tk, 1.0) < 0.5:
 		v.draw_circle(Vector2(0.0, -0.43), 0.025, Color("#7dd3fc"))
 	_reset()
 
@@ -1159,28 +1158,28 @@ func _delivery_bot(p: Vector2, u: float, face: float, tr: float, L: Color) -> vo
 # ---------------------------------------------------------------- contre la façade, au-dessus
 
 ## Le chat longe la façade, s'assoit devant une vitrine un moment (il se lèche la patte), repart.
-func _ev_cat_window(lay: Dictionary, tr: float) -> void:
+func _ev_cat_window(lay: Dictionary, tk: float) -> void:
 	var u: float = lay.cell
-	var pm := _pos(tr)
+	var pm := _pos(tk)
 	var face := float(cur.dir)
 	var y0: float = lay.y0 + (lay.rows + v.FACADE_H) * u
 	var p := Vector2(lay.x0 + (lay.ox + float(pm[0]) + 0.5) * u, y0 + u * 0.14)
-	_cat(p, u * 1.05, face, tr, "assis" if not pm[1] else "marche", _light())
+	_cat(p, u * 1.05, face, tk, "assis" if not pm[1] else "marche", _light())
 
 
 ## Un chat, dans le même style que le chien : corps arrondi, pattes épaisses, grosse tête ; « marche »
 ## (de profil) ou « assis » (la tête tournée vers nous ; il se lèche la patte de temps en temps).
-func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, fur := Color("#6b7080")) -> void:
+func _cat(p: Vector2, u: float, face: float, tk: float, pose: String, L: Color, fur := Color("#6b7080")) -> void:
 	_shadow(p, u, 0.2)
 	_tf(p, u, face)
 	var col := fur * L
 	var far := col.darkened(0.18)
 	var bib := Color("#f4f1ea") * L  # le plastron et le museau blancs
-	var ph := tr * 9.0
+	var ph := tk * 9.0
 	if pose == "marche":
 		for lg in [[0.11, PI], [-0.10, 0.0]]:  # pattes du fond
 			_cat_leg(float(lg[0]), ph + float(lg[1]), far)
-		var sway := sin(tr * 3.0) * 0.15
+		var sway := sin(tk * 3.0) * 0.15
 		var tail := _smooth(PackedVector2Array([Vector2(-0.15, -0.19), Vector2(-0.24, -0.24), Vector2(-0.27, -0.34).rotated(sway * 0.3), Vector2(-0.23, -0.44) + Vector2(sway * 0.05, 0)]))
 		_stroke(tail, 0.045, col)
 		_cap(Vector2(-0.12, -0.18), Vector2(0.10, -0.19), 0.15, col, 0.012)  # corps
@@ -1188,9 +1187,9 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, 
 		for lg in [[0.07, 0.0], [-0.14, PI]]:  # pattes de devant
 			_cat_leg(float(lg[0]), ph + float(lg[1]), col)
 		var hc := Vector2(0.17, -0.28) + Vector2(0, absf(sin(ph)) * -0.008)
-		_cat_head_side(hc, col, bib, tr)
+		_cat_head_side(hc, col, bib, tk)
 	else:  # assis, vu de face : les cuisses de chaque côté, les deux pattes avant côte à côte, la queue devant
-		var lick := fposmod(tr, 3.0) < 1.2
+		var lick := fposmod(tk, 3.0) < 1.2
 		for sx: float in [-1.0, 1.0]:
 			_ell(Vector2(sx * 0.085, -0.075), 0.07, 0.07, col, 0.012)  # cuisses
 		_ell(Vector2(0, -0.20), 0.10, 0.15, col, 0.012)  # corps
@@ -1205,9 +1204,9 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, 
 		var tail := _smooth(PackedVector2Array([Vector2(0.15, -0.07), Vector2(0.13, -0.01), Vector2(0.03, 0.004), Vector2(-0.07, -0.002), Vector2(-0.11, -0.03)]))
 		_stroke(tail, 0.045, col)
 		var hc := Vector2(0, -0.39) + (Vector2(0.0, 0.035) if lick else Vector2.ZERO)
-		_cat_head(hc, col, bib, lick, tr)
+		_cat_head(hc, col, bib, lick, tk)
 		if lick:  # la patte levée devant le visage, contre la bouche (elle monte et descend un peu)
-			var up := sin(tr * 9.0) * 0.012
+			var up := sin(tk * 9.0) * 0.012
 			_cap(Vector2(0.045, -0.17), Vector2(0.035, -0.30 + up), 0.05, col, 0.01)
 			_ell(Vector2(0.03, -0.32 + up), 0.036, 0.03, bib, 0.009)
 			v.draw_line(Vector2(0.012, -0.335 + up), Vector2(0.014, -0.312 + up), Color(OUTL, 0.5), 0.005)
@@ -1232,7 +1231,7 @@ func _stroke(pts: PackedVector2Array, w: float, col: Color) -> void:
 
 
 ## Tête de chat de profil (il marche).
-func _cat_head_side(hc: Vector2, col: Color, bib: Color, tr: float) -> void:
+func _cat_head_side(hc: Vector2, col: Color, bib: Color, tk: float) -> void:
 	for e in [[Vector2(-0.055, -0.05), Vector2(-0.045, -0.15), Vector2(0.0, -0.075)], [Vector2(0.0, -0.075), Vector2(0.03, -0.155), Vector2(0.06, -0.06)]]:
 		var tri := PackedVector2Array([hc + (e[0] as Vector2), hc + (e[1] as Vector2), hc + (e[2] as Vector2)])
 		v.draw_colored_polygon(tri, col)
@@ -1241,7 +1240,7 @@ func _cat_head_side(hc: Vector2, col: Color, bib: Color, tr: float) -> void:
 	_ell(hc, 0.085, 0.078, col, 0.012)
 	_ell(hc + Vector2(0.055, 0.03), 0.04, 0.03, bib, 0.0)  # museau
 	v.draw_circle(hc + Vector2(0.088, 0.012), 0.012, Color("#f08a9a"))
-	if fposmod(tr, 4.0) < 0.15:
+	if fposmod(tk, 4.0) < 0.15:
 		v.draw_line(hc + Vector2(0.02, -0.01), hc + Vector2(0.055, -0.01), OUTL, 0.01)
 	else:
 		_ell(hc + Vector2(0.038, -0.012), 0.018, 0.022, Color("#d8e26a"), 0.006)
@@ -1251,7 +1250,7 @@ func _cat_head_side(hc: Vector2, col: Color, bib: Color, tr: float) -> void:
 
 
 ## Tête de chat de face (il est assis et nous regarde).
-func _cat_head(hc: Vector2, col: Color, bib: Color, eyes_shut: bool, tr: float) -> void:
+func _cat_head(hc: Vector2, col: Color, bib: Color, eyes_shut: bool, tk: float) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var tri := PackedVector2Array([hc + Vector2(sx * 0.085, -0.03), hc + Vector2(sx * 0.075, -0.15), hc + Vector2(sx * 0.015, -0.075)])
 		v.draw_colored_polygon(tri, col)
@@ -1260,7 +1259,7 @@ func _cat_head(hc: Vector2, col: Color, bib: Color, eyes_shut: bool, tr: float) 
 		v.draw_colored_polygon(PackedVector2Array([hc + Vector2(sx * 0.07, -0.05), hc + Vector2(sx * 0.068, -0.12), hc + Vector2(sx * 0.035, -0.07)]), Color("#f0a3ad"))
 	_ell(hc, 0.095, 0.085, col, 0.012)
 	_ell(hc + Vector2(0, 0.04), 0.05, 0.035, bib, 0.0)  # museau
-	if eyes_shut or fposmod(tr, 4.0) < 0.15:
+	if eyes_shut or fposmod(tk, 4.0) < 0.15:
 		v.draw_arc(hc + Vector2(-0.035, -0.01), 0.018, PI * 0.1, PI * 0.9, 6, OUTL, 0.01, true)
 		v.draw_arc(hc + Vector2(0.035, -0.01), 0.018, PI * 0.1, PI * 0.9, 6, OUTL, 0.01, true)
 	else:
@@ -1297,19 +1296,19 @@ func _bread() -> Array:
 
 
 ## Le pain : par terre (air = faux) ou en l'air, de la main de la dame jusqu'au sol (air = vrai).
-func _crumbs(lay: Dictionary, tr: float, air: bool) -> void:
+func _crumbs(lay: Dictionary, tk: float, air: bool) -> void:
 	var u: float = lay.cell
 	var st: Array = cur.stops[0]
 	var xs: float = float(cur.x0) + float(cur.dir) * float(st[0])
 	var hand := _feet(lay, xs, float(LANE.get("pigeons_dame", 0.16))) + Vector2(float(cur.dir) * u * 0.26, -u * 0.54)
 	for bd in _bread():
 		var t0: float = bd[0]
-		if tr < t0 or tr > float(bd[3]):
+		if tk < t0 or tk > float(bd[3]):
 			continue
 		var g := _feet(lay, float(bd[1]), float(bd[2]))
-		if tr < t0 + 0.45:
+		if tk < t0 + 0.45:
 			if air:
-				var f := (tr - t0) / 0.45
+				var f := (tk - t0) / 0.45
 				_bread_piece(hand.lerp(g, f) + Vector2(0, -sin(f * PI) * u * 0.35), u, t0 * 7.0 + f * 5.0)
 		elif not air:
 			_bread_piece(g, u, t0 * 7.0)
@@ -1328,7 +1327,7 @@ func _bread_piece(p: Vector2, u: float, rot: float) -> void:
 ## Les pigeons qui arrivent du ciel pour le pain : ils se posent, picorent, sautillent d'un morceau à
 ## l'autre, puis repartent après la dame. pass_name : « rue_fond », « rue » (ceux qui sont au sol, selon
 ## qu'ils sont derrière ou devant les passants) ou « dessus » (en vol).
-func _extra_pigeons(lay: Dictionary, tr: float, pass_name: String) -> void:
+func _extra_pigeons(lay: Dictionary, tk: float, pass_name: String) -> void:
 	var st: Array = cur.stops[0]
 	var t_arr: float = float(st[0]) / float(cur.speed)
 	var t_go: float = t_arr + float(st[1])
@@ -1345,45 +1344,45 @@ func _extra_pigeons(lay: Dictionary, tr: float, pass_name: String) -> void:
 		var lane := r.randf_range(0.18, 0.58)
 		var side := -1.0 if r.randf() < 0.5 else 1.0
 		var ph0 := r.randf_range(0.0, 10.0)
-		if tr < land - 1.3 or tr > leave + 1.6:
+		if tk < land - 1.3 or tk > leave + 1.6:
 			continue
 		# petits sauts d'un morceau de pain à l'autre
-		var seg := floorf((tr + ph0) / 1.7)
-		var fp := fposmod(tr + ph0, 1.7) / 1.7
+		var seg := floorf((tk + ph0) / 1.7)
+		var fp := fposmod(tk + ph0, 1.7) / 1.7
 		var o_now := 0.18 * sin(seg * 1.9 + k)
 		var o_prev := 0.18 * sin((seg - 1.0) * 1.9 + k)
 		var eh := clampf(fp / 0.16, 0.0, 1.0)  # (toujours continu : il saute d'une place à l'autre)
 		var ox := lerpf(o_prev, o_now, eh * eh * (3.0 - 2.0 * eh))
-		var hopping := fp < 0.16 and tr > land + 0.2 and tr < leave
+		var hopping := fp < 0.16 and tk > land + 0.2 and tk < leave
 		var face := signf(o_now - o_prev) if absf(o_now - o_prev) > 0.01 else side
 		var ground := _feet(lay, gx + ox, lane)
-		if tr < land:  # il arrive en volant
+		if tk < land:  # il arrive en volant
 			if pass_name == "dessus":
-				var f := 1.0 - (land - tr) / 1.3
+				var f := 1.0 - (land - tk) / 1.3
 				var e := f * (2.0 - f)
-				v._pigeon_at(ground + Vector2(side * u * 2.6, -u * 3.0).lerp(Vector2.ZERO, e) + Vector2(0, -sin(f * PI) * u * 0.4), u, -side, true, tr * 4.0 + k, L)
-		elif tr > leave:  # il repart
+				v._pigeon_at(ground + Vector2(side * u * 2.6, -u * 3.0).lerp(Vector2.ZERO, e) + Vector2(0, -sin(f * PI) * u * 0.4), u, -side, true, tk * 4.0 + k, L)
+		elif tk > leave:  # il repart
 			if pass_name == "dessus":
-				var f := (tr - leave) / 1.6
-				v._pigeon_at(ground + Vector2(-side * u * 3.0 * f, -u * 3.4 * f * f), u, -side, true, tr * 4.0 + k, L)
+				var f := (tk - leave) / 1.6
+				v._pigeon_at(ground + Vector2(-side * u * 3.0 * f, -u * 3.4 * f * f), u, -side, true, tk * 4.0 + k, L)
 		elif (pass_name == "rue") == (lane >= 0.28) and pass_name != "dessus":
 			var hop := -absf(sin(fp / 0.16 * PI)) * u * 0.05 if hopping else 0.0
-			v._pigeon_at(ground + Vector2(0, hop), u, face, false, tr * 1.3 + ph0, L, not hopping)
+			v._pigeon_at(ground + Vector2(0, hop), u, face, false, tk * 1.3 + ph0, L, not hopping)
 
 
 ## Un ballon de baudruche qui s'envole du trottoir et disparaît au-dessus de la façade.
-func _ev_balloon(lay: Dictionary, tr: float) -> void:
+func _ev_balloon(lay: Dictionary, tk: float) -> void:
 	var u: float = lay.cell
-	var f := tr / float(cur.dur)
-	var base := _feet(lay, float(cur.x) + sin(tr * 1.3) * 0.4 + tr * 0.15, 0.2)
+	var f := tk / float(cur.dur)
+	var base := _feet(lay, float(cur.x) + sin(tk * 1.3) * 0.4 + tk * 0.15, 0.2)
 	var p := base + Vector2(0, -u * (0.9 + f * 3.2))
 	var y_top: float = lay.y0 + lay.rows * u
 	var a := clampf((p.y - (y_top - u * 0.4)) / (u * 0.8), 0.0, 1.0)
 	if a <= 0.0:
 		return
 	var col := Color("#e23b3b", a)
-	v.draw_line(p + Vector2(0, u * 0.17), p + Vector2(sin(tr * 3.0) * u * 0.05, u * 0.55), Color(OUTL, 0.5 * a), 1.0)
-	v.draw_set_transform(p, sin(tr * 1.7) * 0.15, Vector2(u, u))
+	v.draw_line(p + Vector2(0, u * 0.17), p + Vector2(sin(tk * 3.0) * u * 0.05, u * 0.55), Color(OUTL, 0.5 * a), 1.0)
+	v.draw_set_transform(p, sin(tk * 1.7) * 0.15, Vector2(u, u))
 	_ell(Vector2.ZERO, 0.13, 0.16, col, 0.0)
 	v.draw_arc(Vector2.ZERO, 0.145, 0, TAU, 16, Color(OUTL, a), 0.012, true)
 	v.draw_colored_polygon(PackedVector2Array([Vector2(-0.025, 0.16), Vector2(0.025, 0.16), Vector2(0, 0.19)]), col)
@@ -1394,10 +1393,10 @@ func _ev_balloon(lay: Dictionary, tr: float) -> void:
 # ---------------------------------------------------------------- dans le magasin
 
 ## Un frigo dont la lumière clignote : ses portes s'assombrissent par moments, quelques secondes.
-func _ev_fridge(lay: Dictionary, tr: float) -> void:
+func _ev_fridge(lay: Dictionary, tk: float) -> void:
 	var u: float = lay.cell
-	var on := sin(tr * 23.0) + sin(tr * 13.1) * 0.8 + sin(tr * 5.3) * 0.6 > 0.7 or tr < 0.4 or tr > float(cur.dur) - 0.6
-	var flash := on and fposmod(tr * 1.7, 1.0) < 0.06
+	var on := sin(tk * 23.0) + sin(tk * 13.1) * 0.8 + sin(tk * 5.3) * 0.6 > 0.7 or tk < 0.4 or tk > float(cur.dur) - 0.6
+	var flash := on and fposmod(tk * 1.7, 1.0) < 0.06
 	for c: Vector2i in cur.cells:
 		var x0: float = lay.x0 + (lay.ox + c.x) * u
 		var y0: float = lay.y0 + (lay.oy + c.y) * u
@@ -1410,7 +1409,7 @@ func _ev_fridge(lay: Dictionary, tr: float) -> void:
 
 
 ## Le chat du magasin, endormi en boule sur le haut d'un rayon (il arrive, dort, repart).
-func _ev_cat_shelf(lay: Dictionary, tr: float) -> void:
+func _ev_cat_shelf(lay: Dictionary, tk: float) -> void:
 	var u: float = lay.cell
 	var run: Array = cur.run
 	var st: Vector2i = run[0]
@@ -1418,21 +1417,21 @@ func _ev_cat_shelf(lay: Dictionary, tr: float) -> void:
 	var spot := float(st.x) + float(n) * 0.5
 	var x: float
 	var pose := "dort"
-	if tr < 2.5:
-		x = lerpf(float(st.x) - 0.3, spot, tr / 2.5)
+	if tk < 2.5:
+		x = lerpf(float(st.x) - 0.3, spot, tk / 2.5)
 		pose = "marche"
-	elif tr > float(cur.dur) - 2.5:
-		x = lerpf(spot, float(st.x + n) + 0.3, (tr - (float(cur.dur) - 2.5)) / 2.5)
+	elif tk > float(cur.dur) - 2.5:
+		x = lerpf(spot, float(st.x + n) + 0.3, (tk - (float(cur.dur) - 2.5)) / 2.5)
 		pose = "marche"
 	else:
 		x = spot
 	var p := Vector2(lay.x0 + (lay.ox + x) * u, lay.y0 + (lay.oy + float(st.y)) * u + u * 0.07)
 	if pose == "marche":
-		_cat(p, u * 0.55, 1.0, tr, "marche", Color.WHITE, Color("#e3a25a"))
+		_cat(p, u * 0.55, 1.0, tk, "marche", Color.WHITE, Color("#e3a25a"))
 		return
 	_tf(p, u * 0.55, 1.0)
 	var col := Color("#e3a25a")
-	var breathe := 1.0 + sin(tr * 2.0) * 0.03
+	var breathe := 1.0 + sin(tk * 2.0) * 0.03
 	_ell(Vector2(0, -0.10), 0.22 * breathe, 0.10 * breathe, col)
 	v.draw_arc(Vector2(0, -0.10), 0.16, PI * 0.2, PI * 1.0, 10, col.darkened(0.2), 0.03, true)
 	var hc := Vector2(0.15, -0.14)
@@ -1445,13 +1444,13 @@ func _ev_cat_shelf(lay: Dictionary, tr: float) -> void:
 	# Z z z
 	var font: Font = v._font(true)
 	for k in 3:
-		var f := fposmod(tr * 0.5 + k / 3.0, 1.0)
+		var f := fposmod(tk * 0.5 + k / 3.0, 1.0)
 		var zp := p + Vector2(u * (0.12 + 0.12 * f), -u * (0.18 + 0.35 * f))
 		v.draw_string(font, zp, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, int(maxf(8.0, u * (0.12 + 0.08 * f))), Color(OUTL, 1.0 - f))
 
 
 ## Une mouche qui tourne autour du robot (dessinée avec les robots).
-func _ev_fly(lay: Dictionary, tr: float) -> void:
+func _ev_fly(lay: Dictionary, tk: float) -> void:
 	var w = v.world
 	var i: int = cur.rb
 	if i >= w.robots.size():
@@ -1459,9 +1458,9 @@ func _ev_fly(lay: Dictionary, tr: float) -> void:
 	var u: float = lay.cell
 	var ci: CanvasItem = v._cv()
 	var c: Vector2 = v._robot_center(lay, w.robots[i])
-	var a := tr * 4.2
+	var a := tk * 4.2
 	var p := c + Vector2(cos(a) * u * 0.42, -u * 0.35 + sin(a * 1.7) * u * 0.18)
-	var buzz := sin(tr * 90.0)
+	var buzz := sin(tk * 90.0)
 	ci.draw_circle(p, maxf(1.6, u * 0.025), OUTL)
 	ci.draw_circle(p + Vector2(-u * 0.02, -u * 0.025 - buzz * u * 0.01), maxf(1.4, u * 0.022), Color(0.8, 0.9, 1.0, 0.7))
 	ci.draw_circle(p + Vector2(u * 0.02, -u * 0.025 + buzz * u * 0.01), maxf(1.4, u * 0.022), Color(0.8, 0.9, 1.0, 0.7))
@@ -1471,7 +1470,7 @@ func _ev_fly(lay: Dictionary, tr: float) -> void:
 
 
 ## Des notes de musique au-dessus du client qui danse en attendant son tour.
-func _ev_dance_notes(lay: Dictionary, tr: float) -> void:
+func _ev_dance_notes(lay: Dictionary, tk: float) -> void:
 	var cl: Dictionary = cur.cl
 	if cl.state != "actif":
 		return
@@ -1482,7 +1481,7 @@ func _ev_dance_notes(lay: Dictionary, tr: float) -> void:
 	var head := c + Vector2(0, u * (0.36 - 0.95))
 	v.draw_set_transform(head, 0.0, Vector2(u, u))
 	for k in 2:
-		var f := fposmod(tr * 0.8 + k * 0.5, 1.0)
+		var f := fposmod(tk * 0.8 + k * 0.5, 1.0)
 		_note(Vector2(0.15 + 0.15 * sin(f * 6.0 + k), -0.1 - f * 0.5), 0.07, Color(Color("#2f6fd1"), 1.0 - f))
 	_reset()
 
@@ -1533,14 +1532,14 @@ func focus(lay: Dictionary) -> Vector2:
 	if cur.is_empty():
 		return Vector2.ZERO
 	var u: float = lay.cell
-	var tr: float = v.ev_t - float(cur.t0)
+	var tk: float = v.ev_t - float(cur.t0)
 	var id: String = cur.id
 	match id:
 		"baudruche":
 			return _feet(lay, float(cur.x), 0.2) + Vector2(0, -u * 1.6)
 		"chat_vitrine":
 			var y0: float = lay.y0 + (lay.rows + v.FACADE_H) * u
-			return Vector2(lay.x0 + (lay.ox + float(_pos(tr)[0]) + 0.5) * u, y0 + u * 0.1)
+			return Vector2(lay.x0 + (lay.ox + float(_pos(tk)[0]) + 0.5) * u, y0 + u * 0.1)
 		"frigo":
 			var c: Vector2i = cur.cells[0]
 			return Vector2(lay.x0 + (lay.ox + c.x + 1.0) * u, lay.y0 + (lay.oy + c.y + 1.6) * u)
@@ -1556,4 +1555,4 @@ func focus(lay: Dictionary) -> Vector2:
 		"danse":
 			var vp: Vector2 = v._thief_visual(cur.cl)
 			return Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y) * u)
-	return _feet(lay, float(_pos(tr)[0]), float(LANE.get(id, 0.16))) + Vector2(0, -u * 0.85)
+	return _feet(lay, float(_pos(tk)[0]), float(LANE.get(id, 0.16))) + Vector2(0, -u * 0.85)
