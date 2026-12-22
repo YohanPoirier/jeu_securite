@@ -706,6 +706,8 @@ func _draw_hud() -> void:
 		if world.store:  # sol clair : étiquette sur fond sombre, au-dessus du robot
 			var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
+			if rb.get("caissier", false):  # derrière sa caisse : l'étiquette bien au-dessus de sa tête
+				lp = Vector2(c.x + cell * 0.24 - tw / 2.0 - 6, c.y - cell * 1.12 - 18.0)
 			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
 			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
 			if i == hover:
@@ -1960,72 +1962,169 @@ func _draw_store(lay: Dictionary) -> void:
 	_draw_vigie(lay)
 
 
-## Bip, le robot caissier : grand et maigre, des lunettes rondes, derrière le comptoir de sa caisse
-## (dessiné avant le comptoir, comme les caissiers). Il tourne la tête vers le tapis pendant le scan.
-func _draw_bip(lay: Dictionary, rc: Rect2, rb: Dictionary) -> void:
-	var cell: float = lay.cell
-	var u := cell * 0.92
-	var feet := Vector2(rc.position.x + cell * 0.74, rc.position.y + cell * 0.30 + u * 0.36)
-	var t := float(world.tick_n) + alpha
+## Bip, le robot caissier (dessin : scripts/bip_view.gd, quatre versions à comparer ; BIPSTYLE=0..3).
+## La pose : où sont ses mains, où il regarde, à quelle étape du passage en caisse on en est.
+const BipView = preload("res://scripts/bip_view.gd")
+var bip_style := -1
+
+
+func _bip_pose(lay: Dictionary, rb: Dictionary) -> Dictionary:
+	if bip_style < 0:
+		bip_style = int(OS.get_environment("BIPSTYLE")) if OS.has_environment("BIPSTYLE") else 0
+	var st := bip_style
+	var s: float = lay.cell
+	var lr := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+	var u := s * 0.92
+	var feet := Vector2(lr.position.x + s * 0.74, lr.position.y + s * 0.30 + u * 0.36)
+	var T := float(world.tick_n) + alpha
+	var rest_r: Vector2 = BipView.REST_R[st]
+	var rest_l: Vector2 = BipView.REST_L[st]
+	var idle := Vector2(0, sin(T * 1.7) * 0.006)
+	var P := {"feet": feet, "u": u, "style": st, "t": T, "bob": sin(T * 2.0) * 0.006, "hs": bool(rb.hs),
+		"rh": rest_r + idle, "lh": rest_l - idle, "rh_closed": false, "lh_closed": false,
+		"look": sin(T * 0.6) * 0.3, "look_y": 0.0, "blink": fposmod(T * 0.9 + float(rb.id.length()), 3.4) < 0.09,
+		"repris": "", "repris_since": 99.0, "prix": 0, "flags": 0.0, "flags_t": 9.0, "ding": -1.0, "drawer": 0.0,
+		"crank": -0.7, "key": -1, "beads": 0, "bead_f": 0.0, "ticket": 0.0, "lines": 0, "total_line": false,
+		"tear": -1.0, "torn_len": 0.0, "torn_lines": 0, "printing": 0.0, "neck": 1.0, "tilt": sin(T * 0.7) * 0.10, "lean": 0.0}
+	if rb.hs:
+		P.rh = rest_r + Vector2(0.02, 0.04)
+		P.lh = rest_l + Vector2(-0.02, 0.04)
+		P.neck = 0.05
+		P.tilt = 0.5
+		return P
 	var k := Vector2i(rb.pos, rb.ry)
-	var scanning := false
-	for cl in world.clients:
-		if cl.has("co") and cl.state == "actif" and cl.co.k == k:
-			var tt := _t_now() - float(cl.co.t0)
-			if tt > 0.3 and tt < world.checkout_scan_end(int(cl.co.n)) - 0.1:
-				scanning = true
-	var body := Color("#e9edf3") if not rb.hs else Color(0.55, 0.57, 0.6)
-	var dark := Color("#5b6476")
-	var accent := Color("#2f7fd6")
-	var bob := sin(t * 2.0) * u * 0.008
-	# pied et corps (fin et haut)
-	draw_rect(Rect2(feet + Vector2(-0.03, -0.30) * u, Vector2(0.06, 0.30) * u), Color("#9aa3b2"))
-	var bodyr := Rect2(feet + Vector2(-0.11, -0.70 + bob / u) * u, Vector2(0.22, 0.42) * u)
-	draw_rect(bodyr, body)
-	draw_rect(bodyr, dark, false, 1.2)
-	draw_rect(Rect2(bodyr.position + Vector2(0, bodyr.size.y * 0.30), Vector2(bodyr.size.x, u * 0.035)), accent)
-	draw_circle(bodyr.position + Vector2(bodyr.size.x * 0.5, bodyr.size.y * 0.62), u * 0.025, Color("#7fd18b") if not rb.hs else Color(0.4, 0.4, 0.4))
-	# bras fins : l'un tendu vers le tapis (à droite) pendant le scan
-	var sh1 := bodyr.position + Vector2(bodyr.size.x, u * 0.06)
-	var sh0 := bodyr.position + Vector2(0, u * 0.06)
-	var reach := (0.06 + 0.04 * sin(t * 9.0)) if scanning else 0.0
-	draw_line(sh1, sh1 + Vector2(0.16 + reach, 0.16) * u, dark, u * 0.035)
-	draw_line(sh0, sh0 + Vector2(-0.07, 0.20) * u, dark, u * 0.035)
-	# cou et tête
-	var neck := bodyr.position + Vector2(bodyr.size.x * 0.5, 0)
-	draw_line(neck, neck + Vector2(0, -0.06) * u, Color("#9aa3b2"), u * 0.04)
-	var turn := 0.04 if scanning else 0.0
-	var hc := neck + Vector2(turn, -0.17) * u
-	var hr := Rect2(hc - Vector2(0.16, 0.11) * u, Vector2(0.32, 0.22) * u)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = body
-	sb.set_corner_radius_all(int(u * 0.07))
-	sb.border_color = dark
-	sb.set_border_width_all(1)
-	draw_style_box(sb, hr)
-	draw_rect(Rect2(hc - Vector2(0.12, 0.07) * u, Vector2(0.24, 0.13) * u), Color("#1f2430"))
-	# lunettes rondes, avec les yeux derrière
-	for sx in [-1.0, 1.0]:
-		var ec := hc + Vector2(sx * 0.06 + turn * 0.6, -0.01) * u
-		draw_circle(ec, u * 0.022, Color("#7fe0ff") if not rb.hs else Color(0.35, 0.35, 0.38))
-		draw_arc(ec, u * 0.048, 0.0, TAU, 20, Color("#c9a24a"), u * 0.018)
-	draw_line(hc + Vector2(-0.012 + turn * 0.6, -0.015) * u, hc + Vector2(0.012 + turn * 0.6, -0.015) * u, Color("#c9a24a"), u * 0.015)
-	# antenne
-	draw_line(hr.position + Vector2(hr.size.x * 0.5, 0), hr.position + Vector2(hr.size.x * 0.5, -u * 0.07), dark, u * 0.02)
-	draw_circle(hr.position + Vector2(hr.size.x * 0.5, -u * 0.08), u * 0.022, Color("#ff5a5a") if fmod(t, 1.2) < 0.6 and not rb.hs else Color("#8a3030"))
+	var cl := {}
+	for c in world.clients:
+		if c.state == "actif" and c.has("co") and c.co.k == k:
+			cl = c
+	if not cl.is_empty():
+		var co: Dictionary = cl.co
+		var t := _t_now() - float(co.t0)
+		var n := int(co.n)
+		var ns: float = world.checkout_scan_end(n)
+		var td := -1.0
+		if co.has("dit"):
+			td = t - (float(co.dit) - float(co.t0))
+		var pay_end: float = world.CO_PRICE + world.CO_PAY
+		var leave: float = pay_end + world.CO_TAKE
+		if t >= 0.0 and (td < 0.0 or td < leave):
+			var x_of := func(j: int, tt: float) -> float: return (_co_item_x(lr, s, co, j, tt) - feet.x) / u
+			var lines := 0
+			var grow := 0.0
+			for j in n:
+				var sc: float = world.checkout_scan_time(j)
+				var a0 := sc - 0.32
+				var xi: float = x_of.call(j, t)
+				if t >= a0 and t < sc:  # il va chercher l'article et l'amène sur le scanner
+					var f := (t - a0) / 0.32
+					var tgt := Vector2(clampf(xi + 0.03, -0.05, BipView.REACH_R[st]), -0.235)
+					P.rh = rest_r.lerp(tgt, BipView.sm(f / 0.5))
+					P.rh_closed = f > 0.45
+					P.look = 0.9
+					P.look_y = 0.7
+				elif t >= sc and t < sc + 0.16:  # puis il le pousse vers la décharge
+					P.rh = Vector2(maxf(xi + 0.035, -0.10), -0.235)
+					P.rh_closed = true
+					P.look = -0.5
+					P.look_y = 0.7
+				elif t >= sc + 0.16 and t < sc + 0.45:
+					var p0 := Vector2(maxf(float(x_of.call(j, sc + 0.16)) + 0.035, -0.10), -0.235)
+					P.rh = p0.lerp(rest_r, BipView.sm((t - sc - 0.16) / 0.29))
+				if t >= sc:
+					lines += 1
+					grow += BipView.sm((t - sc) / 0.3)
+					if t < sc + 0.3:
+						P.printing = 1.0
+				# le comptable fait glisser une perle de son boulier à chaque article
+				if st == 1 and t >= sc + 0.02 and t < sc + 0.40:
+					var g := (t - sc - 0.02) / 0.38
+					var bead_y := -0.48 if j < 5 else -0.445
+					var from := Vector2(0.06, bead_y)
+					var to := Vector2(-0.03, bead_y)
+					if g < 0.3:
+						P.lh = rest_l.lerp(from, BipView.sm(g / 0.3))
+					elif g < 0.7:
+						P.lh = from.lerp(to, BipView.sm((g - 0.3) / 0.4))
+						P.bead_f = (g - 0.3) / 0.4
+						P.lh_closed = true
+					else:
+						P.lh = to.lerp(rest_l, BipView.sm((g - 0.7) / 0.3))
+						P.bead_f = 1.0
+					P.beads = j
+				elif st == 1 and t >= sc + 0.40:
+					P.beads = j + 1
+					P.bead_f = 0.0
+			P.lines = lines
+			P.ticket = 0.05 + 0.032 * grow
+			# le cou du périscope : il se baisse pour lire les articles, se redresse pour le client
+			if t < 0.5:
+				P.neck = lerpf(1.0, 0.12, BipView.sm(t / 0.5))
+			elif t < ns:
+				P.neck = 0.12
+			elif td < 0.0:
+				P.neck = lerpf(0.12, 0.45, BipView.sm((t - ns) / 0.5))
+			else:
+				P.neck = lerpf(0.45, 0.32, BipView.sm(td / 0.3))
+			if t < ns:
+				P.tilt = 0.32
+				P.lean = 0.6
+			elif td < 0.0:
+				P.tilt = 0.10 * sin(T * 2.5)  # il réfléchit
+				P.look = sin(T * 1.5) * 0.6
+				P.look_y = -0.6
+			if td >= 0.0:  # il annonce la somme (celle que le programme du joueur a calculée)
+				P.prix = int(co.prix)
+				P.flags = BipView.sm(td / 0.25) * (1.0 - BipView.sm((td - (leave - 0.35)) / 0.35))
+				P.flags_t = td
+				P.ding = td
+				P.look = -0.35
+				P.look_y = 1.0
+				P.tilt = -0.18
+				P.lean = -0.3
+				P.total_line = true
+				if td < 0.35:  # il tape la somme sur son clavier (caisse) / il déchire le ticket
+					P.lh = rest_l.lerp(Vector2(-0.075, -0.715) if st == 0 else Vector2(-0.02, -0.56), sin(PI * td / 0.35))
+					P.lh_closed = true
+					P.key = int(td * 30.0) % 18
+				if td < pay_end:  # la main tendue vers le client
+					P.rh = rest_r.lerp(Vector2(0.06, -0.21), BipView.sm(td / 0.3) * (1.0 - BipView.sm((td - pay_end + 0.3) / 0.3)))
+				P.drawer = BipView.sm((td - world.CO_PRICE * 0.6) / 0.3) * (1.0 - BipView.sm((td - leave + 0.2) / 0.3))
+				if td > world.CO_PRICE * 0.6 and td < pay_end:
+					P.crank = -0.7 + (td - world.CO_PRICE * 0.6) * 9.0
+				if td >= 0.2:  # le ticket est déchiré : il tombe vers le client
+					P.tear = (td - 0.2) / 1.3
+					P.torn_len = P.ticket
+					P.torn_lines = P.lines
+					P.ticket = 0.0
+				if td >= leave - 0.6:
+					P.neck = lerpf(0.32, 1.0, BipView.sm((td - leave + 0.6) / 0.6))
+	var since := T - float(rb.get("repris_t", -99))
+	if since >= 0.0 and since < 2.2:  # il lève la déco reprise au client
+		P.repris = String(rb.get("repris", ""))
+		P.repris_since = since
+		P.rh = Vector2(0.20, -0.88)
+		P.rh_closed = true
+		P.look = 0.6
+		P.look_y = -0.8
+	return P
 
 
-## Par-dessus tout : l'objet que Bip vient de reprendre à un client (une déco), avec une bulle.
+func _draw_bip(lay: Dictionary, _rc: Rect2, rb: Dictionary) -> void:
+	BipView.draw_back(self, _bip_pose(lay, rb))
+
+
+## Devant le comptoir et les articles : bras, mains, ticket, tiroir ; la bulle quand il reprend une déco.
 func _draw_bip_fg(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	var cell: float = lay.cell
 	var rc := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+	BipView.draw_front(_ci, _bip_pose(lay, rb))
 	var t := float(world.tick_n) + alpha
 	var since := t - float(rb.get("repris_t", -99))
-	if since >= 0.0 and since < 4.0:
-		var label := "%s : ce n'est pas à vendre !" % String(rb.get("repris", ""))
+	if since >= 0.0 and since < 2.2:
+		var label := "Pas à vendre !"
 		var font := ThemeDB.fallback_font
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var bp := Vector2(rc.position.x + cell * 0.74 - tw * 0.5 - 7, rc.position.y - cell * 0.75)
+		var bp := Vector2(rc.position.x + cell * 0.95, rc.position.y - cell * 0.95)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(1, 1, 1, 0.96)
 		sb.set_corner_radius_all(8)
@@ -3326,20 +3425,38 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 			if t < put:
 				continue
 			var sc: float = world.checkout_scan_time(j)
-			var x: float
-			if t < sc:  # sur le tapis, il avance vers le caissier
-				var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
-				x = lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
-			elif not taken:  # scanné : poussé au bout, côté caissier
-				x = lr.position.x + s * (0.09 + 0.09 * float(j))
-			else:
+			if taken and t >= sc:
 				continue
+			var x := _co_item_x(lr, s, co, j, t)
 			var col: Color = PROD[(int(cl.look) + j * 3) % PROD.size()]
 			var ih := s * (0.12 + 0.07 * float((int(cl.look) + j) % 3) / 2.0)
 			_box(Rect2(Vector2(x - s * 0.05, belt_y - ih), Vector2(s * 0.10, ih)), col, 2, true, 1.0)
 			if absf(t - sc) < 0.18:  # bip du scanner
 				draw_line(Vector2(scan_x - s * 0.06, belt_y - s * 0.02), Vector2(scan_x + s * 0.06, belt_y - s * 0.02), Color(1, 0.2, 0.2, 0.9), 3.0)
 
+
+
+## Abscisse (à l'écran) de l'article j du passage en caisse co, au temps t (depuis le début du passage) :
+## sur le tapis, il avance vers le scanner ; une fois scanné, il est poussé vers la zone de décharge
+## (d'un coup chez les caissiers humains, en glissant à la caisse du robot, qui le pousse de la main).
+func _co_item_x(lr: Rect2, s: float, co: Dictionary, j: int, t: float) -> float:
+	var put: float = world.CO_PLACE * float(j) + 0.3
+	var sc: float = world.checkout_scan_time(j)
+	var k: Vector2i = co.k
+	var scan_x := lr.position.x + s * 0.75
+	var sc_cell: Vector2i = co.get("s", k + Vector2i(1, 1))
+	var right_x := lr.position.x + (float(sc_cell.x - k.x) + 0.5) * s
+	var bin_x := lr.position.x + s * (0.09 + 0.09 * float(j))
+	if t < sc:
+		var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
+		return lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
+	if co.get("robot", false):
+		var f := clampf((t - sc) / BIP_SLIDE, 0.0, 1.0)
+		return lerpf(scan_x, bin_x, 1.0 - (1.0 - f) * (1.0 - f))
+	return bin_x
+
+
+const BIP_SLIDE := 0.55  # durée du glissement d'un article poussé par le robot caissier (ticks)
 
 
 ## Bulles des caissiers qui annoncent le prix (dessinées après les clients, pour rester visibles).
@@ -3359,6 +3476,15 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 		var txt := ("%d pyastre%s" % [int(co.prix), "s" if int(co.prix) > 1 else ""]) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
 		var fs := int(clampf(s * 0.18, 10, 16))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if co.get("robot", false):  # le robot caissier : bulle à droite de sa tête (elle ne cache pas son visage)
+			var hx := lr.position.x + s * 0.95
+			var hy := lr.position.y - s * 0.30
+			var br := Rect2(Vector2(hx + 8, hy - fs * 0.5 - 5), Vector2(tw + 14, fs + 10))
+			draw_colored_polygon(PackedVector2Array([Vector2(hx - 2, hy + 2), Vector2(hx + 10, hy - 5), Vector2(hx + 10, hy + 5)]), Color.WHITE)
+			_box(br, Color.WHITE, 6, true, 1.2)
+			draw_colored_polygon(PackedVector2Array([Vector2(hx, hy + 1), Vector2(hx + 11, hy - 4), Vector2(hx + 11, hy + 4)]), Color.WHITE)
+			draw_string(font, Vector2(br.position.x + 7, br.position.y + fs + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
+			continue
 		var bp := Vector2(lr.position.x + s * 0.74, lr.position.y - s * 0.22)
 		_speech(Rect2(bp - Vector2(tw / 2.0 + 7, fs + 6), Vector2(tw + 14, fs + 10)), bp + Vector2(0, 6))
 		draw_string(font, bp - Vector2(tw / 2.0, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#1a1d27"))
