@@ -41,7 +41,7 @@
  ],
  "id": "camera",
  "titre": "L'œil d'Otto",
- "enonce": "Mme Lucienne coûtait trop cher : Otto l'a renvoyée et a installé à sa place un robot-caméra, perché sur sa chaise haute.\n\nC'est toi qui programmes la caméra. voir(i, j) lui fait regarder la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\". Elle doit passer en revue toute la zone, de la ligne 7 à la ligne 10 et de la colonne 12 à la colonne 14, noter dans une liste les cases (i, j) qui sont sales, puis envoyer cette liste à Zoé avec envoyer(taches). Et recommencer.\n\nZoé, elle, ne change pas : elle garde ta fonction aller et le programme d'Otto, qui reçoit les cases une par une avec i, j = reception_ordre().\n\nUne tache ne doit pas traîner plus de 40 ticks.",
+ "enonce": "Mme Lucienne coûtait trop cher : Otto l'a renvoyée et a installé à sa place un robot-caméra, perché sur sa chaise haute.\n\nC'est toi qui programmes la caméra. voir(i, j) lui fait regarder la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\". Elle doit passer en revue toute la zone, de la ligne 7 à la ligne 10 et de la colonne 12 à la colonne 14, noter dans une liste les cases (i, j) qui sont sales, puis envoyer cette liste à Zoé avec envoyer(taches). Et recommencer.\n\nZoé, elle, ne change pas : elle garde le programme d'Otto, qui reçoit les cases une par une avec i, j = reception_ordre(). Ta fonction aller est maintenant dans la boîte à outils : tous les robots qui se déplacent peuvent s'en servir directement.\n\nUne tache ne doit pas traîner plus de 40 ticks.",
  "camera_vigie": true,
  "champ": [
   [
@@ -72,8 +72,7 @@
     7
    ],
    "orientation": "est",
-   "fige": "ordres",
-   "zone": "fonctions",
+   "lecture_seule": true,
    "programme": "while True:\n    if ordre():\n        i, j = reception_ordre()\n        aller(i, j)\n        nettoyer()\n    else:\n        attendre(1)\n"
   },
   {
@@ -138,7 +137,10 @@
  "code_initial": "",
  "solutions": {
   "robo": "while True:\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(est)\n    deplacer(ouest)\n    while regarder(nord) == \"mur\":\n        if sol() == \"sale\":\n            nettoyer()\n        deplacer(ouest)\n    deplacer(est)\n",
-  "zoe": "def aller(i, j):\n    while colonne() < j:\n        deplacer(est)\n    while colonne() > j:\n        deplacer(ouest)\n    while ligne() < i:\n        deplacer(sud)\n    while ligne() > i:\n        deplacer(nord)\n",
+  "zoe": "",
   "cam": "while True:\n    taches = []\n    for i in range(7, 11):\n        for j in range(12, 15):\n            if voir(i, j) == \"sale\":\n                taches.append((i, j))\n    envoyer(taches)\n"
- }
+ },
+ "acquis": [
+  "aller"
+ ]
 }

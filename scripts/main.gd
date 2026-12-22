@@ -690,10 +690,13 @@ func _refresh_toolbox() -> void:
 	col.add_theme_constant_override("separation", 2)
 	box.add_child(col)
 	var items: Array = []  # [code à insérer, nom affiché, description]
-	for f in _robot_api(open_robot):
+	var tools: Array = _robot_api(open_robot).duplicate()
+	for f in lv.get("acquis", []):
+		tools.append(f)
+	for f in tools:
 		var doc: String = _api_doc(f)
 		var parts := doc.split(" : ", true, 1)
-		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1", "envoyer": "taches"}.get(f, "1") if World.API_ARITY[f] == 1 else ("8, 13" if World.API_ARITY[f] == 2 else "")
+		var args: String = {"tourner": "est", "deplacer": "est", "regarder": "nord", "attendre": "1", "envoyer": "taches"}.get(f, "1") if World.API_ARITY.get(f, 2) == 1 else ("8, 13" if World.API_ARITY.get(f, 2) == 2 else "")
 		items.append([f + "(" + args + ")", String(parts[0]), String(parts[1]) if parts.size() > 1 else ""])
 	for it in items:
 		var row := HBoxContainer.new()
@@ -910,7 +913,7 @@ func _complete(e: CodeEdit) -> void:
 	var syn: Array = lv.get("syntaxe", [])
 	var api: Array = _robot_api(open_robot)
 	var cands: Dictionary = {}  # texte affiché -> [texte inséré, type]
-	for f in api:
+	for f in api + Array(lv.get("acquis", [])):
 		cands[f] = [f + ("()" if int(World.API_ARITY.get(f, 1)) == 0 else "("), CodeEdit.KIND_FUNCTION]
 	for b in lv.get("builtins", []):
 		cands[b] = [b + "(", CodeEdit.KIND_FUNCTION]
@@ -1254,7 +1257,12 @@ func _select_level(idx: int) -> void:
 			var lv_lib := _ro_view(libs[spec.id])
 			box.add_child(lv_lib)
 			views[spec.id + "#lib"] = lv_lib
-		if fixed[spec.id]:
+		if spec.get("lecture_seule", false):
+			fixed[spec.id] = true
+			e.text = ""
+			e.editable = false
+			e.visible = false
+		elif fixed[spec.id]:
 			box.add_child(_wlabel("Ton programme du niveau « %s », repris tel quel (lecture seule) :" % _level_title(spec.fige)))
 			e.text = src_fixed
 			e.editable = false
@@ -1346,8 +1354,10 @@ func _locate(id: String, line: int) -> Array:
 	if not offs.has(id):
 		return [id, line]
 	var o: Dictionary = offs[id]
+	if line <= int(o.get("nacq", 0)):
+		return [id + "#acq", line]  # dans une fonction de la boîte à outils (pas affichée)
 	if line <= int(o.nlib):
-		return [id + "#lib", line]
+		return [id + "#lib", line - int(o.get("nacq", 0))]
 	if line <= int(o.nlib) + int(o.ned):
 		return [id, line - int(o.nlib)]
 	return [id + "#prog", line - int(o.nlib) - int(o.ned)]
@@ -1357,6 +1367,8 @@ func _where(id: String, line: int) -> String:
 	var lc := _locate(id, line)
 	if String(lc[0]).ends_with("#prog"):
 		return "programme d'Otto, ligne %d" % lc[1]
+	if String(lc[0]).ends_with("#acq"):
+		return "dans une fonction de ta boîte à outils"
 	if String(lc[0]).ends_with("#lib"):
 		return "tes fonctions reprises, ligne %d" % lc[1]
 	return "ligne %d" % lc[1]
@@ -1371,6 +1383,8 @@ func _robot_name(id: String) -> String:
 ## L'entrepôt se centre dans l'espace laissé libre par l'éditeur et par les sorties.
 ## Documentation d'une fonction du robot (dans le magasin, regarder() voit des clients).
 func _api_doc(f: String) -> String:
+	if Interp.ACQUIS.has(f):
+		return Interp.ACQUIS[f].doc
 	if String(levels[cur].get("theme", "")) == "magasin" and World.API_DOC_MAGASIN.has(f):
 		return World.API_DOC_MAGASIN[f]
 	return World.API_DOC.get(f, f + "()")
@@ -1470,7 +1484,7 @@ func _on_run() -> void:
 			if sp.id == id:
 				spec = sp
 		var res := Interp.compile_robot(lv, spec, editors[id].text, libs.get(id, ""))
-		offs[id] = {"nlib": int(res.get("nlib", 0)), "ned": int(res.get("ned", 0))}
+		offs[id] = {"nlib": int(res.get("nlib", 0)), "ned": int(res.get("ned", 0)), "nacq": int(res.get("nacq", 0))}
 		if mem_limit > 0 and Interp.chars_used(editors[id].text) > mem_limit:
 			res = {"ok": false, "line": int(offs[id].nlib) + 1, "msg": "Mémoire pleine : le programme fait %d caractères, le robot n'en retient que %d. Raccourcis-le (une boucle peut aider)." % [Interp.chars_used(editors[id].text), mem_limit]}
 		if not res.ok:

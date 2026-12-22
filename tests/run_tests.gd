@@ -255,6 +255,13 @@ func test_deplacer() -> void:
 	w3.tick()
 	w3.tick()
 	ok(w3.robots[0].hs, "deplacer/direction inconnue : ValueError")
+	# fonctions acquises : aller est dans la boîte à outils au niveau de la caméra, on ne la réécrit pas
+	var lcam := load_level("camera")
+	var zspec: Dictionary = lcam.robots[1]
+	var rz := Interp.compile_robot(lcam, zspec, "")
+	ok(rz.ok, "acquis/aller fournie par le jeu", str(rz.get("msg", "")))
+	var rdef := Interp.compile_robot(lcam, lcam.robots[2], "def aller(i, j):\n    pass\n")
+	ok(not rdef.ok and String(rdef.msg).contains("boîte à outils") and int(rdef.line) == int(rdef.nlib) + 1, "acquis/réécrire aller est refusé", str(rdef))
 	var t3 := load_level("tuto_3")
 	ok(Interp.chars_used(t3.solutions.robo) <= int(t3.memoire), "deplacer/tuto 3 : la solution tient dans la mémoire", str(Interp.chars_used(t3.solutions.robo)))
 

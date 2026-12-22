@@ -37,10 +37,10 @@ const API_DOC := {
 	"sol": "sol() : décrit la case sous le robot : \"sale\" ou \"propre\" (instantané)",
 	"ligne": "ligne() : numéro de la ligne où se trouve le robot (instantané). Les lignes sont numérotées de haut en bas, à partir de 0.",
 	"colonne": "colonne() : numéro de la colonne où se trouve le robot (instantané). Les colonnes sont numérotées de gauche à droite, à partir de 0.",
-	"ordre": "ordre() : True si la vigie a annoncé une tache que tu n'as pas encore reçue, False sinon (instantané)",
+	"ordre": "ordre() : True si une tache t'a été signalée (par la vigie ou la caméra) et que tu ne l'as pas encore reçue, False sinon (instantané)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
 	"envoyer": "envoyer(liste) : envoie à Zoé une liste de cases (i, j) à nettoyer ; elle remplace la liste précédente (1 tick)",
-	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache annoncée par la vigie et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
+	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache signalée et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
 }
 ## (les anciens niveaux de l'entrepôt utilisent encore regarder() sans argument : la case devant)
 const API_DOC_MAGASIN := {}
