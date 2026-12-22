@@ -913,12 +913,15 @@ static func spline(pts: Array, seg := 8) -> PackedVector2Array:
 func _draw_hand(ci: Control, front: bool) -> void:
 	var y0 := PAPER.y
 	if not front:
-		poly(ci, spline([Vector2(-70, y0 + 92), Vector2(20, y0 + 104), Vector2(104, y0 + 98), Vector2(96, y0 + 300),
-			Vector2(60, y0 + 520), Vector2(-200, y0 + 500), Vector2(-150, y0 + 300)]), SLEEVE_ME, 2.5)
-		ci.draw_polyline(spline([Vector2(-66, y0 + 112), Vector2(20, y0 + 126), Vector2(100, y0 + 120)], 6).slice(0, 13), SLEEVE_ME.darkened(0.2), 3.0, true)
-		poly(ci, spline([Vector2(-44, y0 - 54), Vector2(-54, y0 - 10), Vector2(-48, y0 + 40), Vector2(-28, y0 + 96),
-			Vector2(40, y0 + 112), Vector2(96, y0 + 96), Vector2(102, y0 + 46), Vector2(70, y0 + 6), Vector2(10, y0 - 34)]), SKIN_ME, 2.5)
-		ci.draw_polyline(PackedVector2Array([Vector2(-46, y0 + 6), Vector2(-36, y0 + 30), Vector2(-22, y0 + 46)]), Color(OUTL, 0.35), 2.0, true)
+		# la manche (le poignet sort d'un revers), puis la main : fine, elle s'élargit vers le haut ;
+		# les doigts sont derrière le papier, seul le bord de l'index dépasse à gauche
+		poly(ci, spline([Vector2(-62, y0 + 104), Vector2(-8, y0 + 96), Vector2(58, y0 + 102), Vector2(80, y0 + 190),
+			Vector2(90, y0 + 420), Vector2(-120, y0 + 420), Vector2(-96, y0 + 190)], 6), SLEEVE_ME, 2.5)
+		poly(ci, spline([Vector2(-34, y0 + 92), Vector2(-40, y0 + 52), Vector2(-36, y0 + 10), Vector2(-22, y0 - 26),
+			Vector2(-4, y0 - 40), Vector2(30, y0 - 20), Vector2(52, y0 + 30), Vector2(48, y0 + 86), Vector2(8, y0 + 104)], 8), SKIN_ME, 2.5)
+		poly(ci, spline([Vector2(-66, y0 + 96), Vector2(-6, y0 + 86), Vector2(62, y0 + 92), Vector2(66, y0 + 122),
+			Vector2(-4, y0 + 118), Vector2(-70, y0 + 126)], 6), SLEEVE_ME.lightened(0.18), 2.5)
+		ci.draw_polyline(PackedVector2Array([Vector2(-30, y0 - 6), Vector2(-22, y0 + 14), Vector2(-10, y0 + 26)]), Color(OUTL, 0.3), 2.0, true)
 		return
 	var th := [Vector2(12, y0 + 58), Vector2(22, y0 + 14), Vector2(42, y0 - 22), Vector2(62, y0 - 42), Vector2(84, y0 - 40),
 		Vector2(90, y0 - 22), Vector2(78, y0 + 4), Vector2(64, y0 + 38), Vector2(58, y0 + 66)]

@@ -2794,21 +2794,27 @@ func _draw_fridge(rc: Rect2, p: Vector2i) -> void:
 		_fridge_items(Rect2(door.position.x + s * 0.03, sy - lh * 0.82, door.size.x - s * 0.06, lh * 0.80), s, rng)
 		draw_rect(Rect2(door.position.x + 1, sy - 2, door.size.x - 2, 2.5), Color("#b8c6d4"))
 	# buée : voile laiteux, plus dense en bas, nappes accrochées à la vitre, quelques gouttes
-	_vgrad(door, Color(0.82, 0.91, 0.97, 0.16), Color(0.90, 0.95, 0.99, 0.46))
+	_vgrad(door, Color(0.82, 0.91, 0.97, 0.12), Color(0.90, 0.95, 0.99, 0.36))
 	var drng := RandomNumberGenerator.new()
 	drng.seed = _hash(p.x + 17, p.y + 3)
 	for k in 3:
 		var bw := door.size.x * drng.randf_range(0.6, 0.95)
 		var bc := Vector2(drng.randf_range(door.position.x + bw * 0.3, door.end.x - bw * 0.3), door.position.y + door.size.y * drng.randf_range(0.55, 0.95))
-		draw_texture_rect(_glow(), Rect2(bc - Vector2(bw, bw * 0.7) / 2.0, Vector2(bw, bw * 0.7)), false, Color(1, 1, 1, 0.42))
+		draw_texture_rect(_glow(), Rect2(bc - Vector2(bw, bw * 0.7) / 2.0, Vector2(bw, bw * 0.7)), false, Color(1, 1, 1, 0.30))
 	for k in 6:
 		var dp := Vector2(drng.randf_range(door.position.x + 4, door.end.x - 4), door.position.y + door.size.y * drng.randf_range(0.40, 0.95))
 		var dr := s * drng.randf_range(0.011, 0.02)
 		draw_line(dp - Vector2(0, dr * 4.0), dp, Color(1, 1, 1, 0.35), maxf(1.0, dr * 0.8))
 		draw_circle(dp, dr, Color(1, 1, 1, 0.75))
 	# reflets, poignée, bandeau du bas, contours
-	draw_line(Vector2(door.position.x + s * 0.12, door.end.y - 2), Vector2(door.end.x - s * 0.18, door.position.y + 4), Color(1, 1, 1, 0.5), 2.0)
-	draw_line(Vector2(door.position.x + s * 0.30, door.end.y - 2), Vector2(door.end.x - s * 0.04, door.position.y + door.size.y * 0.35), Color(1, 1, 1, 0.3), maxf(1.0, s * 0.05))
+	# reflets doux en biais, comme sur la vitrine de la devanture
+	var dx0 := door.position.x
+	var dy0 := door.position.y
+	var dy1 := door.end.y
+	draw_colored_polygon(PackedVector2Array([Vector2(dx0 + s * 0.46, dy0), Vector2(dx0 + s * 0.62, dy0),
+		Vector2(dx0 + s * 0.30, dy1), Vector2(dx0 + s * 0.14, dy1)]), Color(1, 1, 1, 0.16))
+	draw_colored_polygon(PackedVector2Array([Vector2(dx0 + s * 0.70, dy0), Vector2(dx0 + s * 0.75, dy0),
+		Vector2(dx0 + s * 0.43, dy1), Vector2(dx0 + s * 0.38, dy1)]), Color(1, 1, 1, 0.13))
 	draw_rect(Rect2(door.end.x - s * 0.09, door.position.y + door.size.y * 0.35, s * 0.04, door.size.y * 0.25), Color("#8fa7bd"))
 	draw_rect(Rect2(x, fy + fh - s * 0.11, s, s * 0.11), Color("#3b7dd8"))
 	draw_line(Vector2(x, fy), Vector2(x + s, fy), OUTL, 1.2)
