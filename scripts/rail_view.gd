@@ -3353,50 +3353,53 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 				draw_arc(hc, 0.162, PI * 0.20, PI * 0.74, 12, hair, 0.065)
 
 
-## Couronne de cheveux d'un chauve : de profil et de dos, tout le bas de l'arrière du crâne, sous une
-## limite presque horizontale à hauteur des oreilles (de profil, elle s'arrête juste derrière
-## l'oreille) ; de face, deux touffes sur les côtés.
+## Couronne de cheveux d'un chauve : une bande presque horizontale à hauteur des oreilles, un peu
+## courbée comme le crâne (de profil : de l'arrière jusque derrière l'oreille ; de dos : toute la
+## largeur ; de face : deux touffes sur les côtés).
 func _bald_crown(hc: Vector2, head: String, hair: Color) -> void:
 	var r := 0.198
-	var pts := PackedVector2Array()
-	var outer := PackedVector2Array()
-	match head:
-		"face":
-			for sg: float in [-1.0, 1.0]:
-				pts = PackedVector2Array()
-				outer = PackedVector2Array()
-				var y1 := -0.085
-				var y2 := 0.02
-				pts.append(hc + Vector2(sg * 0.135, y1 + 0.012))
-				for j in 9:
-					var y := lerpf(y1, y2, float(j) / 8.0)
-					outer.append(hc + Vector2(sg * sqrt(r * r - y * y), y))
-				pts.append_array(outer)
-				pts.append(hc + Vector2(sg * 0.14, y2 - 0.005))
-				draw_colored_polygon(pts, hair)
-				draw_polyline(outer, OUTL, 0.012, true)
-			return
-		"profil":
-			var y1 := -0.045
-			# limite du haut (presque horizontale), puis devant l'oreille vers le bas, puis le bord du crâne
-			pts.append(hc + Vector2(-0.02, y1))
-			pts.append(hc + Vector2(-0.015, 0.06))
-			pts.append(hc + Vector2(-0.04, 0.13))
-			for j in 11:  # de l'arrière-bas du crâne jusqu'à l'arrière, à hauteur de la limite
-				var a := PI * 0.62 + (PI - asin(-y1 / r) - PI * 0.62) * float(j) / 10.0
-				var q := hc + Vector2(cos(a), sin(a)) * r
-				pts.append(q)
-				outer.append(q)
-		_:  # de dos : toute la largeur, sous la limite
-			var y1 := -0.04
-			var a0 := asin(y1 / r)  # (négatif : un peu au-dessus du centre)
-			for j in 15:
-				var a := a0 + (PI - 2.0 * a0) * float(j) / 14.0
-				var q := hc + Vector2(cos(a), sin(a)) * r
-				pts.append(q)
-				outer.append(q)
+	if head == "face":
+		for sg: float in [-1.0, 1.0]:
+			var pts := PackedVector2Array()
+			var outer := PackedVector2Array()
+			var y1 := -0.085
+			var y2 := 0.02
+			pts.append(hc + Vector2(sg * 0.135, y1 + 0.012))
+			for j in 9:
+				var y := lerpf(y1, y2, float(j) / 8.0)
+				outer.append(hc + Vector2(sg * sqrt(r * r - y * y), y))
+			pts.append_array(outer)
+			pts.append(hc + Vector2(sg * 0.14, y2 - 0.005))
+			draw_colored_polygon(pts, hair)
+			draw_polyline(outer, OUTL, 0.012, true)
+		return
+	var y1 := -0.055  # haut et bas de la bande (au bord du crâne)
+	var y2 := 0.040
+	var sag := 0.022  # elle descend un peu au milieu (la courbure du crâne)
+	var x0 := -sqrt(r * r - y1 * y1)
+	var x1 := sqrt(r * r - y1 * y1) if head != "profil" else -0.035
+	var top := PackedVector2Array()
+	var bot := PackedVector2Array()
+	for j in 13:
+		var f := float(j) / 12.0
+		var x := lerpf(x0, x1, f)
+		var dy := sag * sin(f * PI)
+		top.append(hc + Vector2(x, y1 + dy))
+		var xb := clampf(x, -sqrt(r * r - y2 * y2), sqrt(r * r - y2 * y2))
+		bot.append(hc + Vector2(xb, y2 + dy))
+	var pts := top.duplicate()
+	if head == "profil":  # le bout arrondi, juste derrière l'oreille
+		pts.append(hc + Vector2(x1 + 0.03, (y1 + y2) / 2.0 + sag * 0.3))
+	bot.reverse()
+	pts.append_array(bot)
 	draw_colored_polygon(pts, hair)
-	draw_polyline(outer, OUTL, 0.012, true)
+	# le bord du crâne, là où la bande dépasse un peu
+	for sg: float in ([-1.0] if head == "profil" else [-1.0, 1.0]):
+		var edge := PackedVector2Array()
+		for j in 6:
+			var y := lerpf(y1, y2, float(j) / 5.0)
+			edge.append(hc + Vector2(sg * sqrt(r * r - y * y), y))
+		draw_polyline(edge, OUTL, 0.012, true)
 
 
 ## Décalage de côté (en cases) d'un client qui en croise ou en double un autre dans la même colonne
