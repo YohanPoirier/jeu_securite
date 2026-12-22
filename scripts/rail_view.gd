@@ -3349,8 +3349,18 @@ func _accessory(acc: String, head: String, hc: Vector2, hair: Color, col: Color)
 		"barbe":
 			if head == "face":
 				draw_arc(hc, 0.165, PI * 0.12, PI * 0.88, 12, hair, 0.065)
-			elif head == "profil":  # de l'oreille au menton, sous la bouche
-				draw_arc(hc, 0.162, PI * 0.20, PI * 0.74, 12, hair, 0.065)
+			elif head == "profil":  # la joue et la mâchoire, de la patte (devant l'oreille) au menton, sous la bouche
+				var bd := PackedVector2Array([hc + Vector2(-0.05, -0.025), hc + Vector2(-0.015, -0.025), hc + Vector2(-0.005, 0.02),
+					hc + Vector2(0.035, 0.055), hc + Vector2(0.085, 0.10), hc + Vector2(0.14, 0.118), hc + Vector2(0.178, 0.085)])
+				var rim := PackedVector2Array()
+				var a0 := atan2(0.085, 0.178)
+				for j in 11:  # le bord du crâne, du menton à la patte
+					var a := a0 + (PI * 0.58 - a0) * float(j) / 10.0
+					rim.append(hc + Vector2(cos(a), sin(a)) * 0.2)
+				bd.append_array(rim)
+				draw_colored_polygon(bd, hair)
+				draw_polyline(rim, OUTL, 0.012, true)
+				draw_arc(hc + Vector2(0.12, 0.06), 0.035, PI * 0.15, PI * 0.85, 6, Color("#222222"), 0.012)  # la bouche, par-dessus
 
 
 ## Couronne de cheveux d'un chauve : une bande presque horizontale à hauteur des oreilles, un peu
