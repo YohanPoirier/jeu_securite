@@ -1173,21 +1173,23 @@ func _cat(p: Vector2, u: float, face: float, tr: float, pose: String, L: Color, 
 			_cat_leg(float(lg[0]), ph + float(lg[1]), col)
 		var hc := Vector2(0.17, -0.28) + Vector2(0, absf(sin(ph)) * -0.008)
 		_cat_head_side(hc, col, bib, tr)
-	else:
+	else:  # assis, vu de face : les cuisses de chaque côté, les deux pattes avant côte à côte, la queue devant
 		var lick := fposmod(tr, 3.0) < 1.2
-		_ell(Vector2(-0.05, -0.10), 0.115, 0.10, col, 0.012)  # arrière-train
-		# la queue : elle part de l'arrière-train et s'enroule devant les pattes
-		var tail := _smooth(PackedVector2Array([Vector2(-0.14, -0.05), Vector2(-0.08, -0.008), Vector2(0.03, -0.004), Vector2(0.12, -0.02), Vector2(0.16, -0.06)]))
-		_stroke(tail, 0.048, col)
-		_cap(Vector2(0.10, -0.17), Vector2(0.105, -0.025), 0.05, far, 0.01)  # patte du fond
-		_cap(Vector2(0.03, -0.13), Vector2(0.05, -0.29), 0.15, col, 0.012)  # poitrail
-		_ell(Vector2(0.05, -0.22), 0.045, 0.07, bib, 0.0)
-		if lick:  # la patte levée jusqu'à la bouche
-			_cap(Vector2(0.06, -0.20), Vector2(0.09, -0.36), 0.05, col, 0.01)
-		else:
-			_cap(Vector2(0.06, -0.17), Vector2(0.065, -0.025), 0.05, col, 0.01)
-			_ell(Vector2(0.07, -0.02), 0.034, 0.02, bib, 0.008)
-		var hc := Vector2(0.05, -0.40) + (Vector2(0.02, 0.04) if lick else Vector2.ZERO)
+		for sx: float in [-1.0, 1.0]:
+			_ell(Vector2(sx * 0.085, -0.075), 0.07, 0.07, col, 0.012)  # cuisses
+		_ell(Vector2(0, -0.20), 0.10, 0.15, col, 0.012)  # corps
+		_ell(Vector2(0, -0.21), 0.055, 0.09, bib, 0.0)  # plastron
+		for sx: float in [-1.0, 1.0]:  # les deux pattes avant (l'une se lève pour la toilette)
+			if lick and sx > 0.0:
+				_cap(Vector2(0.04, -0.17), Vector2(0.03, -0.32), 0.048, col, 0.01)
+				_ell(Vector2(0.03, -0.33), 0.03, 0.026, bib, 0.008)
+			else:
+				_cap(Vector2(sx * 0.038, -0.15), Vector2(sx * 0.038, -0.03), 0.048, col, 0.01)
+				_ell(Vector2(sx * 0.038, -0.02), 0.032, 0.02, bib, 0.008)
+		# la queue : elle part d'un côté et s'enroule devant les pattes
+		var tail := _smooth(PackedVector2Array([Vector2(0.15, -0.07), Vector2(0.13, -0.01), Vector2(0.03, 0.004), Vector2(-0.07, -0.002), Vector2(-0.11, -0.03)]))
+		_stroke(tail, 0.045, col)
+		var hc := Vector2(0, -0.39) + (Vector2(0.0, 0.035) if lick else Vector2.ZERO)
 		_cat_head(hc, col, bib, lick, tr)
 	_reset()
 
