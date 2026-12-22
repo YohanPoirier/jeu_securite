@@ -606,6 +606,11 @@ func _fill_basket(co: Dictionary) -> void:
 		co.n = int(co.n) + 1
 	co["articles"] = names
 	co["prix_articles"] = prices
+	co["articles0"] = names.duplicate()  # (pour le dessin : ce qui est posé sur le tapis)
+	var orig: Array = []
+	for k in names.size():
+		orig.append(k)
+	co["orig"] = orig
 	co["prix"] = _du(co)
 
 
@@ -904,8 +909,13 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				return PyOps.err("reprendre(%s) : ce client n'a pas d'article de ce nom." % PyOps._repr(args[0]))
 			if not DECOS.has(args[0]):
 				return PyOps.err("reprendre(%s) : ce produit est en vente, il n'y a pas à le reprendre." % PyOps._repr(args[0]))
+			clr.co["repris_idx"] = int(clr.co.orig[ix])  # (pour le dessin : l'article que la pince emporte)
 			clr.co.articles.remove_at(ix)
 			clr.co.prix_articles.remove_at(ix)
+			clr.co.orig.remove_at(ix)
+			var bac: Array = rb.get("bac", [])
+			bac.append(String(args[0]))
+			rb["bac"] = bac
 			clr.co["repris"] = String(args[0])
 			clr.co["repris_t"] = tick_n
 			rb["repris"] = String(args[0])
