@@ -3780,8 +3780,16 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		# jambes courtes et arrondies (elles partent de sous le buste)
 		if cl.get("_legs", true):
-			_leg(Rect2(-0.10 + swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
-			_leg(Rect2(0.02 - swing, -0.24, 0.08, 0.24), bs, pants, skin, true)
+			# en marchant, les jambes se croisent : à mi-pas, l'une passe derrière l'autre ; celle qui
+			# avance se lève un peu (à l'arrêt, elles sont un peu écartées)
+			var stp := sin(tt * PI * 2.0)
+			var adv := cos(tt * PI * 2.0)
+			var lx1 := -0.04 + stp * 0.075 if moving else -0.075
+			var lx2 := -0.04 - stp * 0.075 if moving else -0.005
+			var up1 := maxf(0.0, adv) * 0.035 if moving else 0.0
+			var up2 := maxf(0.0, -adv) * 0.035 if moving else 0.0
+			_leg(Rect2(lx2, -0.24 - up2, 0.08, 0.24), bs, pants.darkened(0.18), skin.darkened(0.12), true)  # celle du fond
+			_leg(Rect2(lx1, -0.24 - up1, 0.08, 0.24), bs, pants, skin, true)
 		# corps en gélule, un peu ombré dans le dos
 		_box(Rect2(-0.15, -0.56, 0.30, 0.38), shirt, 0.14, true, 0.014)
 		_body_band(-0.16, -0.075, -0.55, -0.19, shirt.darkened(0.09))
@@ -3805,7 +3813,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_rect(Rect2(0.09, -0.37, 0.04, 0.05), PROD[h % PROD.size()])
 			draw_circle(Vector2(0.12, -0.34), 0.03, skin)
 		else:  # mains libres : le bras se balance en marchant
-			var hand: Vector2 = cl._hand if cl.has("_hand") else Vector2(0.02 + swing * 2.2, -0.31 + absf(swing) * 0.4)
+			var hand: Vector2 = cl._hand if cl.has("_hand") else Vector2(0.02 - swing * 2.2, -0.31 + absf(swing) * 0.4)  # (à l'opposé de la jambe de devant)
 			draw_line(Vector2(0.0, -0.47), hand + Vector2(0, -0.02), shirt.darkened(0.14), 0.058)
 			draw_circle(Vector2(0.0, -0.47), 0.029, shirt.darkened(0.14))
 			draw_circle(hand, 0.03, skin)
