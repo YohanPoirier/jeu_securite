@@ -561,12 +561,18 @@ const CO_PAY := 1.4  # le client paie
 const CO_TAKE := 0.6  # il reprend ses articles
 
 
-func checkout_scan_time(j: int) -> float:
+const CO_SCAN0_ROBOT := 2.4  # caisse de Bip : le tapis amène les articles au portique sans se presser,
+const CO_SCAN_ROBOT := 1.8  # un toutes les 1,8 tick (on a le temps de les voir passer)
+
+
+func checkout_scan_time(j: int, robot := false) -> float:
+	if robot:
+		return CO_SCAN0_ROBOT + CO_SCAN_ROBOT * float(j)
 	return CO_SCAN0 + CO_SCAN * float(j)
 
 
-func checkout_scan_end(n: int) -> float:
-	return checkout_scan_time(n - 1) + 0.5
+func checkout_scan_end(n: int, robot := false) -> float:
+	return checkout_scan_time(n - 1, robot) + 0.5
 
 
 const CO_TURN := 0.3  # le temps de se tourner vers le caissier
@@ -661,7 +667,7 @@ func _robot_client(rb: Dictionary, need_scan := true) -> Dictionary:
 	var k := Vector2i(rb.pos, rb.ry)
 	for cl in clients:
 		if cl.state == "actif" and cl.co_state == "attente_robot" and cl.co.k == k and not cl.co.has("dit"):
-			if not need_scan or float(tick_n) - float(cl.co.t0) >= checkout_scan_end(int(cl.co.n)):
+			if not need_scan or float(tick_n) - float(cl.co.t0) >= checkout_scan_end(int(cl.co.n), true):
 				return cl
 	return {}
 
@@ -760,7 +766,7 @@ func _client_next(cl: Dictionary) -> void:
 			cl.co_state = "paie"
 			_pause(cl, maxi(1, int(ceil(float(co2.dit) + CO_PRICE + CO_PAY + CO_TAKE - float(tick_n)))))
 			return
-		var waited := tick_n - int(float(co2.t0) + checkout_scan_end(int(co2.n)))
+		var waited := tick_n - int(float(co2.t0) + checkout_scan_end(int(co2.n), co2.get("robot", false)))
 		var pat := int(level.get("caisse", {}).get("patience", 30))
 		if waited > 0 and waited % pat == 0:  # il s'impatiente (et de plus en plus)
 			mecontentement += 1  # il attend depuis trop longtemps

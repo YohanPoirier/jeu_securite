@@ -1970,8 +1970,9 @@ func _draw_store(lay: Dictionary) -> void:
 const BipView = preload("res://scripts/bip_view.gd")
 const ProductView = preload("res://scripts/product_view.gd")
 var bip_head := -1
-const PORTAL_X := 0.95  # milieu du portique, en cases depuis la case du robot (sur le tapis)
-const BIP_SLIDE := 0.85  # durée de la glissade d'un article, du portique au bout du tapis (ticks)
+const PORTAL_X := 0.95
+const BELT_V := 0.12  # vitesse du tapis de Bip (cases par tick)  # milieu du portique, en cases depuis la case du robot (sur le tapis)
+const BIP_SLIDE := 1.1  # durée de la glissade d'un article, du portique au bout du tapis (ticks)
 
 
 func _bip_pose(lay: Dictionary, rb: Dictionary) -> Dictionary:
@@ -1994,7 +1995,7 @@ func _bip_pose(lay: Dictionary, rb: Dictionary) -> Dictionary:
 		var co: Dictionary = cl.co
 		var t := _t_now() - float(co.t0)
 		var n := int(co.n)
-		var ns: float = world.checkout_scan_end(n)
+		var ns: float = world.checkout_scan_end(n, true)
 		var td := -1.0
 		if co.has("dit"):
 			td = t - (float(co.dit) - float(co.t0))
@@ -2003,7 +2004,7 @@ func _bip_pose(lay: Dictionary, rb: Dictionary) -> Dictionary:
 		var grow := 0.0
 		var printing := 0.0
 		for j in n:
-			var sc: float = world.checkout_scan_time(j)
+			var sc: float = world.checkout_scan_time(j, true)
 			if absf(t - sc) < 0.16:
 				P.beep = true
 			if t >= sc:
@@ -3369,14 +3370,18 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 			var put: float = world.CO_PLACE * float(j) + 0.3
 			if t < put:
 				continue
-			var sc: float = world.checkout_scan_time(j)
+			var sc: float = world.checkout_scan_time(j, co.get("robot", false))
 			if taken and t >= sc and not (co.get("robot", false) and int(co.get("repris_idx", -1)) == j):
 				continue  # (une déco refusée reste sur le comptoir quand le client reprend ses courses)
 			var x := _co_item_x(lr, s, co, j, t)
 			var robot_co: bool = co.get("robot", false)
 			var nm0: String = String(co.get("articles0", [])[j]) if j < co.get("articles0", []).size() else ""
+			var dy := 0.0  # (au bout du tapis de Bip : au fond ou devant)
+			if robot_co and t >= sc:
+				var f := clampf((t - sc) / BIP_SLIDE, 0.0, 1.0)
+				dy = s * _bip_bin(j).y * (1.0 - (1.0 - f) * (1.0 - f))
 			if world.DECOS.has(nm0):  # une déco du magasin : on la reconnaît sur le tapis
-				draw_set_transform(Vector2(x, belt_y), 0.0, Vector2(s * 1.35, s * 1.35))
+				draw_set_transform(Vector2(x, belt_y + dy), 0.0, Vector2(s * 1.35, s * 1.35))
 				BipView.deco(self, Vector2.ZERO, nm0, 1.0)
 				draw_set_transform(Vector2.ZERO)
 				continue
@@ -3384,7 +3389,7 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 			if not world.CATALOGUE.has(nm):  # (articles sans nom : un produit du magasin, pour le décor)
 				var cat: Array = world.CATALOGUE.keys()
 				nm = cat[(int(cl.look) * 7 + j * 5) % cat.size()]
-			ProductView.draw(self, Vector2(x, belt_y), s * 0.20, nm)
+			ProductView.draw(self, Vector2(x, belt_y + dy), s * 0.20, nm)
 			if absf(t - sc) < 0.18 and not robot_co:  # bip du scanner
 				draw_line(Vector2(scan_x - s * 0.06, belt_y - s * 0.02), Vector2(scan_x + s * 0.06, belt_y - s * 0.02), Color(1, 0.2, 0.2, 0.9), 3.0)
 
@@ -3395,24 +3400,31 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 ## (d'un coup chez les caissiers humains, en glissant à la caisse du robot, qui le pousse de la main).
 func _co_item_x(lr: Rect2, s: float, co: Dictionary, j: int, t: float) -> float:
 	var put: float = world.CO_PLACE * float(j) + 0.3
-	var sc: float = world.checkout_scan_time(j)
+	var sc: float = world.checkout_scan_time(j, co.get("robot", false))
 	var k: Vector2i = co.k
 	var scan_x := lr.position.x + s * 0.75
 	var sc_cell: Vector2i = co.get("s", k + Vector2i(1, 1))
 	var right_x := lr.position.x + (float(sc_cell.x - k.x) + 0.5) * s
 	var bin_x := lr.position.x + s * (0.09 + 0.09 * float(j))
-	if co.get("robot", false):  # caisse automatique : l'article passe sous le portique (bip), puis glisse tout seul
+	if co.get("robot", false):  # caisse automatique : le tapis l'amène au portique (bip), puis il glisse tout seul
 		var px := lr.position.x + s * PORTAL_X
-		if t < sc:
-			var u0 := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
-			return lerpf(maxf(right_x, px + s * 0.4) - float(j % 2) * s * 0.10, px, u0)
+		if t < sc:  # le tapis avance d'un pas régulier : l'article attend là où il est posé que le tapis l'emporte
+			var drop := maxf(right_x, px + s * 0.4) - float(j % 2) * s * 0.10
+			return minf(drop, px + s * BELT_V * (sc - t))
 		var f := clampf((t - sc) / BIP_SLIDE, 0.0, 1.0)
-		var bin_r := lr.position.x + s * (0.18 + 0.12 * float(j))  # (plus espacés : le tapis va jusqu'au bout)
-		return lerpf(px, bin_r, 1.0 - (1.0 - f) * (1.0 - f))
+		return lerpf(px, lr.position.x + s * _bip_bin(j).x, 1.0 - (1.0 - f) * (1.0 - f))
 	if t < sc:
 		var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
 		return lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
 	return bin_x
+
+
+## Place de l'article j au bout du tapis de Bip (en cases, depuis le bord gauche du comptoir) : tous
+## tiennent dans la zone, les trois premiers au fond, les suivants devant (x, décalage vertical).
+func _bip_bin(j: int) -> Vector2:
+	if j < 3:
+		return Vector2(0.14 + 0.19 * float(j), -0.045)
+	return Vector2(0.235 + 0.19 * float(j - 3), 0.035)
 
 
 
@@ -3630,7 +3642,7 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	draw_line(Vector2(x, y + s * 0.34), Vector2(x, y + s * 0.94), OUTL, 1.4)
 	# terminal de paiement, au bord du comptoir, tourné vers le client
 	var paying := _paying_at(p)
-	var tpe := Rect2(x + s * (0.03 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)
+	var tpe := Rect2(x + s * (PORTAL_X + 0.30 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)
 	_box(tpe, Color("#2a303c"), 2, true, 1.0)
 	draw_rect(Rect2(tpe.position + Vector2(s * 0.02, s * 0.02), Vector2(s * 0.07, s * 0.04)), Color("#7dd3fc") if paying else Color("#3d4757"))
 	# mât : numéro de la caisse et afficheur du prix
@@ -3681,7 +3693,7 @@ func _price_on_screen(k: Vector2i) -> String:
 		if cl.state != "actif" or not cl.has("co") or cl.co.k != k:
 			continue
 		var t := _t_now() - float(cl.co.t0)
-		var send: float = world.checkout_scan_end(int(cl.co.n))
+		var send: float = world.checkout_scan_end(int(cl.co.n), cl.co.get("robot", false))
 		if cl.co.get("robot", false) and not cl.co.has("dit"):
 			continue  # caisse robot : l'afficheur attend la somme demandée par le robot
 		if t >= send - 0.5 and t < world.checkout_price_at(cl.co) + world.CO_PRICE + world.CO_PAY + world.CO_TAKE:
