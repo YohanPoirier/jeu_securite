@@ -93,9 +93,15 @@ var sidewalk_x := Vector2i.ZERO  # première et dernière case du trottoir
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
 ## Les prix du magasin, en pyastres (une monnaie imaginaire, à prix entiers). Les produits en F ont des
 ## prix pairs : la fête du F fait moitié prix sans tomber sur des demi-pyastres.
-const CATALOGUE := {"Lait": 3, "Pain": 2, "Riz": 3, "Pâtes": 2, "Beurre": 5, "Yaourts": 3, "Café": 7, "Thé": 5,
-	"Chocolat": 6, "Confiture": 5, "Biscuits": 3, "Savon": 2, "Œufs": 4, "Pommes": 4, "Poulet": 9, "Saumon": 11,
-	"Farine": 4, "Fraises": 6, "Fromage": 8, "Frites": 4, "Fenouil": 2, "Figues": 8}
+const CATALOGUE := {
+	"Pommes": 4, "Bananes": 3, "Fraises": 6, "Framboises": 6, "Figues": 8, "Citrons": 3, "Ananas": 5, "Pastèque": 7,
+	"Raisin": 4, "Tomates": 3, "Carottes": 2, "Salade": 2, "Brocoli": 3, "Champignons": 4, "Fenouil": 2,
+	"Lait": 3, "Beurre": 5, "Yaourts": 3, "Fromage": 8, "Œufs": 4,
+	"Pain": 2, "Baguette": 1, "Croissants": 4,
+	"Poulet": 9, "Saumon": 11, "Jambon": 5, "Pizza": 7,
+	"Riz": 3, "Pâtes": 2, "Farine": 4, "Sucre": 2, "Huile": 6, "Ketchup": 3, "Confiture": 5, "Miel": 9, "Chocolat": 6,
+	"Biscuits": 3, "Céréales": 5, "Chips": 3, "Café": 7, "Thé": 5,
+	"Frites": 4, "Glace": 6, "Jus d'orange": 4, "Eau": 1, "Savon": 2, "Dentifrice": 3, "Papier toilette": 6}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
 const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes

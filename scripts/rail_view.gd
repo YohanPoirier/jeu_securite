@@ -1968,6 +1968,7 @@ func _draw_store(lay: Dictionary) -> void:
 ## (dessin : scripts/bip_view.gd ; BIPHEAD=1 pour la tête du périscope). La pose : où il regarde,
 ## les bips, le ticket, à quelle étape du passage en caisse on en est.
 const BipView = preload("res://scripts/bip_view.gd")
+const ProductView = preload("res://scripts/product_view.gd")
 var bip_head := -1
 const PORTAL_X := 0.95  # milieu du portique, en cases depuis la case du robot (sur le tapis)
 const BIP_SLIDE := 0.85  # durée de la glissade d'un article, du portique au bout du tapis (ticks)
@@ -3379,9 +3380,11 @@ func _draw_checkout_flow(lay: Dictionary) -> void:
 				BipView.deco(self, Vector2.ZERO, nm0, 1.0)
 				draw_set_transform(Vector2.ZERO)
 				continue
-			var col: Color = PROD[(int(cl.look) + j * 3) % PROD.size()]
-			var ih := s * (0.12 + 0.07 * float((int(cl.look) + j) % 3) / 2.0)
-			_box(Rect2(Vector2(x - s * 0.05, belt_y - ih), Vector2(s * 0.10, ih)), col, 2, true, 1.0)
+			var nm := nm0
+			if not world.CATALOGUE.has(nm):  # (articles sans nom : un produit du magasin, pour le décor)
+				var cat: Array = world.CATALOGUE.keys()
+				nm = cat[(int(cl.look) * 7 + j * 5) % cat.size()]
+			ProductView.draw(self, Vector2(x, belt_y), s * 0.20, nm)
 			if absf(t - sc) < 0.18 and not robot_co:  # bip du scanner
 				draw_line(Vector2(scan_x - s * 0.06, belt_y - s * 0.02), Vector2(scan_x + s * 0.06, belt_y - s * 0.02), Color(1, 0.2, 0.2, 0.9), 3.0)
 
