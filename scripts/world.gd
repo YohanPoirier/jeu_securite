@@ -115,7 +115,18 @@ const CATALOGUE := {
 	"Bûche de Noël": 15, "Galette des rois": 12, "Papillotes": 7,
 	"Frites": 4, "Glace": 6,
 	"Jus d'orange": 4, "Eau": 1, "Limonade": 2,
-	"Savon": 2, "Dentifrice": 3, "Papier toilette": 6, "Bougies": 5, "Piles": 6}
+	"Savon": 2, "Dentifrice": 3, "Papier toilette": 6, "Bougies": 5, "Piles": 6,
+	# troisième fournée
+	"Poires": 4, "Cerises": 7, "Physalis": 6, "Ramboutans": 7, "Melon": 4,
+	"Poivrons": 3, "Poireaux": 2, "Maïs": 2, "Choux de Bruxelles": 3, "Gingembre": 2,
+	"Crème fraîche": 3, "Œufs de caille": 5,
+	"Canelés": 6, "Bretzel": 2, "Pain d'épices": 4,
+	"Homard": 15, "Caviar": 15, "Crevettes": 8, "Foie gras": 14,
+	"Moutarde": 3, "Nouilles": 2, "Lentilles": 3, "Sauce soja": 4, "Truffe": 15, "Safran": 12,
+	"Œuf en chocolat": 6, "Marrons glacés": 11,
+	"Glaçons": 2, "Poisson pané": 4,
+	"Sirop de menthe": 4,
+	"Brosse à dents": 3, "Ampoule": 5}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
 const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir", "etal"]  # les clients passent aussi les bandes jaunes
@@ -245,9 +256,10 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 
 ## Les fruits et légumes du coin des étals, ligne par ligne (si le niveau n'en donne pas la liste).
 const ETAL_PRODUITS := ["Pommes", "Salade", "Bananes", "Tomates", "Raisin", "Carottes", "Citrons", "Brocoli",
-	"Fraises", "Aubergine", "Kiwis", "Potiron", "Mangue", "Champignons", "Figues", "Radis", "Ananas", "Fenouil",
-	"Grenade", "Avocats", "Litchis", "Artichaut", "Fruit du dragon", "Chou romanesco", "Pastèque", "Asperges",
-	"Framboises", "Noix de coco"]
+	"Fraises", "Aubergine", "Kiwis", "Potiron", "Mangue", "Champignons", "Figues", "Radis", "Poires", "Poivrons",
+	"Grenade", "Avocats", "Cerises", "Artichaut", "Melon", "Poireaux", "Pastèque", "Asperges",
+	"Framboises", "Noix de coco", "Ananas", "Fenouil", "Litchis", "Fruit du dragon", "Chou romanesco", "Maïs",
+	"Physalis", "Choux de Bruxelles", "Ramboutans", "Gingembre"]
 
 
 ## "etals" : {"zone": [[x0, y0], [x1, y1]], "produits": [noms, ligne par ligne], "pourriture": {"nombre",

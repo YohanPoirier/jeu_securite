@@ -10,18 +10,22 @@ const OUTL := Color(0.10, 0.11, 0.15)
 ## Les produits, rangés par rayon (ordre des planches).
 const RAYONS := [
 	["Fruits", ["Pommes", "Bananes", "Fraises", "Framboises", "Figues", "Citrons", "Ananas", "Pastèque",
-		"Raisin", "Kiwis", "Mangue", "Litchis", "Grenade", "Fruit du dragon", "Noix de coco"]],
+		"Raisin", "Kiwis", "Mangue", "Litchis", "Grenade", "Fruit du dragon", "Noix de coco",
+		"Poires", "Cerises", "Physalis", "Ramboutans", "Melon"]],
 	["Légumes", ["Tomates", "Carottes", "Salade", "Brocoli", "Champignons", "Fenouil", "Avocats", "Artichaut",
-		"Aubergine", "Potiron", "Radis", "Chou romanesco", "Asperges"]],
-	["Crèmerie", ["Lait", "Beurre", "Yaourts", "Fromage", "Camembert", "Œufs", "Flan"]],
-	["Boulangerie, pâtisserie", ["Pain", "Baguette", "Croissants", "Fougasse", "Brioche", "Macarons"]],
-	["Boucherie, poissonnerie, traiteur", ["Poulet", "Saumon", "Jambon", "Saucisson", "Escargots", "Huîtres", "Sushis", "Pizza"]],
+		"Aubergine", "Potiron", "Radis", "Chou romanesco", "Asperges", "Poivrons", "Poireaux", "Maïs",
+		"Choux de Bruxelles", "Gingembre"]],
+	["Crèmerie", ["Lait", "Beurre", "Yaourts", "Fromage", "Camembert", "Œufs", "Flan", "Crème fraîche", "Œufs de caille"]],
+	["Boulangerie, pâtisserie", ["Pain", "Baguette", "Croissants", "Fougasse", "Brioche", "Macarons", "Canelés", "Bretzel", "Pain d'épices"]],
+	["Boucherie, poissonnerie, traiteur", ["Poulet", "Saumon", "Jambon", "Saucisson", "Escargots", "Huîtres", "Sushis", "Pizza",
+		"Homard", "Caviar", "Crevettes", "Foie gras"]],
 	["Épicerie", ["Riz", "Pâtes", "Farine", "Sucre", "Huile", "Ketchup", "Cornichons", "Olives", "Sardines", "Confiture",
-		"Miel", "Sirop d'érable", "Chocolat", "Biscuits", "Céréales", "Chips", "Guimauves", "Calissons", "Café", "Thé"]],
-	["Fêtes", ["Bûche de Noël", "Galette des rois", "Papillotes"]],
-	["Surgelés", ["Frites", "Glace"]],
-	["Boissons", ["Jus d'orange", "Eau", "Limonade"]],
-	["Hygiène, maison", ["Savon", "Dentifrice", "Papier toilette", "Bougies", "Piles"]],
+		"Miel", "Sirop d'érable", "Chocolat", "Biscuits", "Céréales", "Chips", "Guimauves", "Calissons", "Café", "Thé",
+		"Moutarde", "Nouilles", "Lentilles", "Sauce soja", "Truffe", "Safran"]],
+	["Fêtes", ["Bûche de Noël", "Galette des rois", "Papillotes", "Œuf en chocolat", "Marrons glacés"]],
+	["Surgelés", ["Frites", "Glace", "Glaçons", "Poisson pané"]],
+	["Boissons", ["Jus d'orange", "Eau", "Limonade", "Sirop de menthe"]],
+	["Hygiène, maison", ["Savon", "Dentifrice", "Papier toilette", "Bougies", "Piles", "Brosse à dents", "Ampoule"]],
 ]
 
 static var XF := Transform2D.IDENTITY  # repère de l'article en cours (unité : la hauteur d'un grand article)
@@ -131,6 +135,38 @@ static func draw_xf(ci: CanvasItem, xf: Transform2D, nm: String, restore := Tran
 		"Limonade": _limonade(ci)
 		"Bougies": _bougies(ci)
 		"Piles": _piles(ci)
+		"Poires": _poires(ci)
+		"Cerises": _cerises(ci)
+		"Physalis": _physalis(ci)
+		"Ramboutans": _ramboutans(ci)
+		"Melon": _melon(ci)
+		"Poivrons": _poivrons(ci)
+		"Poireaux": _poireaux(ci)
+		"Maïs": _mais(ci)
+		"Choux de Bruxelles": _choux_bruxelles(ci)
+		"Gingembre": _gingembre(ci)
+		"Crème fraîche": _creme(ci)
+		"Œufs de caille": _oeufs_caille(ci)
+		"Canelés": _caneles(ci)
+		"Bretzel": _bretzel(ci)
+		"Pain d'épices": _pain_epices(ci)
+		"Homard": _homard(ci)
+		"Caviar": _caviar(ci)
+		"Crevettes": _crevettes(ci)
+		"Foie gras": _foie_gras(ci)
+		"Moutarde": _moutarde(ci)
+		"Nouilles": _nouilles(ci)
+		"Lentilles": _lentilles(ci)
+		"Sauce soja": _sauce_soja(ci)
+		"Truffe": _truffe(ci)
+		"Safran": _safran(ci)
+		"Œuf en chocolat": _oeuf_chocolat(ci)
+		"Marrons glacés": _marrons_glaces(ci)
+		"Glaçons": _glacons(ci)
+		"Poisson pané": _poisson_pane(ci)
+		"Sirop de menthe": _sirop_menthe(ci)
+		"Brosse à dents": _brosse_dents(ci)
+		"Ampoule": _ampoule(ci)
 		_:
 			_S(ci, _rr(-0.22, -0.5, 0.22, 0.0, 0.04), Color.from_hsv(float(nm.hash() % 360) / 360.0, 0.55, 0.9))
 	ROT = 0.0
@@ -1286,21 +1322,39 @@ static func _mangue(ci: CanvasItem) -> void:
 	_hl(ci, _arc(-0.02, -0.24, 0.20, 0.11, PI * 1.12, PI * 1.42, 7), 0.035, 0.5)
 
 
+## un litchi : une coque écailleuse (petites pointes en losange), rose tirant sur le brun, un peu en cœur
 static func _lychee(ci: CanvasItem, c: Vector2, r: float) -> void:
-	_S(ci, _ruf(c.x, c.y, r, r, 0.05, 16), Color("#d63a4a"), 0.10)
-	for d: Vector2 in [Vector2(-0.4, -0.2), Vector2(0.3, -0.35), Vector2(0.1, 0.25), Vector2(-0.3, 0.4), Vector2(0.45, 0.2), Vector2(-0.05, -0.55), Vector2(-0.6, 0.1)]:
-		_dot(ci, c + d * r, r * 0.07, Color("#8e1f2c"))
-	_hl(ci, _arc(c.x, c.y, r * 0.62, r * 0.62, PI * 1.10, PI * 1.38, 5), r * 0.14, 0.5)
+	var p := PackedVector2Array()
+	for i in 40:
+		var a := TAU * float(i) / 40.0
+		var v := Vector2(cos(a), sin(a))
+		var k := 1.0 + 0.022 * float(i % 2) - 0.07 * maxf(0.0, -v.y) * absf(v.x)
+		p.append(c + Vector2(v.x * 0.96, v.y * 1.05) * r * k)
+	_fill(ci, p, Color("#dc7470"), Color("#a04a40"))
+	for row in 4:  # les écailles
+		for col in 5:
+			var q := c + Vector2((float(col) - 2.0 + 0.5 * float(row % 2)) * r * 0.38, (float(row) - 1.5) * r * 0.42)
+			if (q - c).length() > r * 0.80:
+				continue
+			_L(ci, PackedVector2Array([q + Vector2(-r * 0.13, 0.0), q + Vector2(0.0, -r * 0.11), q + Vector2(r * 0.13, 0.0)]), Color(0.45, 0.10, 0.15, 0.55), maxf(W * 0.7, r * 0.04))
+			_dot(ci, q + Vector2(0.0, -r * 0.09), r * 0.045, Color(0.98, 0.78, 0.55, 0.65))
+	_O(ci, p)
+	_hl(ci, _arc(c.x, c.y, r * 0.62, r * 0.62, PI * 1.10, PI * 1.38, 5), r * 0.12, 0.45)
 
 
 static func _litchis(ci: CanvasItem) -> void:
-	var top := Vector2(0.03, -0.62)
-	_leaf(ci, top + Vector2(0.0, 0.02), top + Vector2(0.24, -0.08), 0.05, Color("#4caf50"))
-	for e: Vector2 in [Vector2(-0.17, -0.25), Vector2(0.15, -0.24), Vector2(-0.01, -0.50)]:
-		_stick(ci, top, e, 0.018, Color("#7a5230"))
-	_lychee(ci, Vector2(-0.01, -0.42), 0.115)
-	_lychee(ci, Vector2(-0.17, -0.14), 0.135)
-	_lychee(ci, Vector2(0.15, -0.13), 0.13)
+	# une grappe de cinq sur sa branchette de bois, sans feuille : rien à voir avec des cerises
+	var top := Vector2(0.02, -0.66)
+	var tw := Color("#7a5230")
+	var fruits := [[Vector2(-0.03, -0.44), 0.10], [Vector2(-0.20, -0.30), 0.11], [Vector2(0.17, -0.31), 0.105], [Vector2(-0.10, -0.12), 0.12], [Vector2(0.11, -0.11), 0.12]]
+	_stick(ci, top + Vector2(-0.03, -0.06), top, 0.024, tw)
+	for e in fruits:
+		var c: Vector2 = e[0]
+		var mid := top.lerp(c, 0.45) + Vector2(0.0, -0.02)
+		_stick(ci, top, mid, 0.018, tw)
+		_stick(ci, mid, c + Vector2(0.0, -float(e[1]) * 0.9), 0.014, tw)
+	for e in fruits:
+		_lychee(ci, e[0], e[1])
 
 
 static func _grenade(ci: CanvasItem) -> void:
@@ -1899,3 +1953,690 @@ static func _piles(ci: CanvasItem) -> void:
 		_seg(ci, Vector2(cx - 0.025, -0.52), Vector2(cx + 0.025, -0.52), Color.WHITE, 0.014)
 		_seg(ci, Vector2(cx, -0.545), Vector2(cx, -0.495), Color.WHITE, 0.014)
 		_hl(ci, PackedVector2Array([Vector2(cx - 0.035, -0.42), Vector2(cx - 0.035, -0.10)]), 0.016, 0.35)
+
+
+# ---------- troisième fournée : encore des produits originaux ----------
+
+## courbe lissée passant par les points (Catmull-Rom), pour les tracés épais (bretzel, crevettes)
+static func _smooth_pts(pts: Array, n := 6) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in pts.size() - 1:
+		var p0: Vector2 = pts[maxi(i - 1, 0)]
+		var p1: Vector2 = pts[i]
+		var p2: Vector2 = pts[i + 1]
+		var p3: Vector2 = pts[mini(i + 2, pts.size() - 1)]
+		for k in n:
+			var t := float(k) / float(n)
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+## un tracé épais (avec contour) le long d'une courbe
+## un tracé épais (avec contour) le long d'une courbe : un ruban en polygone (net à toutes les tailles)
+static func _rope(ci: CanvasItem, pts: PackedVector2Array, w: float, col: Color) -> void:
+	var lft := PackedVector2Array()
+	var rgt := PackedVector2Array()
+	for i in pts.size():
+		var a: Vector2 = pts[maxi(i - 1, 0)]
+		var b: Vector2 = pts[mini(i + 1, pts.size() - 1)]
+		var d := (b - a).normalized()
+		var n := Vector2(-d.y, d.x) * w * 0.5
+		lft.append(pts[i] + n)
+		rgt.append(pts[i] - n)
+	var poly := lft.duplicate()
+	var e: Vector2 = pts[pts.size() - 1]
+	var de: Vector2 = (e - pts[pts.size() - 2]).normalized()
+	for k in range(1, 6):  # bout arrondi
+		var a := PI * float(k) / 6.0
+		poly.append(e + (Vector2(-de.y, de.x) * cos(a) + de * sin(a)) * w * 0.5)
+	for i in range(rgt.size() - 1, -1, -1):
+		poly.append(rgt[i])
+	var s0: Vector2 = pts[0]
+	var d0: Vector2 = (pts[1] - s0).normalized()
+	for k in range(1, 6):
+		var a := PI * float(k) / 6.0
+		poly.append(s0 + (Vector2(d0.y, -d0.x) * cos(a) - d0 * sin(a)) * w * 0.5)
+	_S(ci, poly, col, 0.12)
+	var hl := PackedVector2Array()
+	for i in pts.size():
+		hl.append(pts[i].lerp(lft[i], 0.5))
+	_hl(ci, hl, w * 0.18, 0.35)
+
+
+# ---------- fruits ----------
+
+static func _pear_pts(c: Vector2, r: float, ang: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 44:
+		var a := TAU * float(i) / 44.0
+		var v := Vector2(cos(a), sin(a))
+		var up := BipView.sm(clampf((-v.y + 0.15) / 1.15, 0.0, 1.0))
+		var y := v.y * (1.0 + 0.95 * up) if v.y < 0.0 else v.y
+		p.append(c + Vector2(v.x * (1.0 - 0.50 * up), y).rotated(ang) * r)
+	return p
+
+
+static func _pear(ci: CanvasItem, c: Vector2, r: float, ang: float, col: Color) -> void:
+	var top := c + Vector2(0, -1.92).rotated(ang) * r
+	_stick(ci, top + Vector2(0, 0.02).rotated(ang), top + Vector2(0.03, -0.11).rotated(ang), 0.024, Color("#6b4a22"))
+	_S(ci, _pear_pts(c, r, ang), col, 0.12)
+	_F(ci, _el(c.x + r * 0.35, c.y - r * 0.15, r * 0.34, r * 0.30, ang, 20), Color(0.95, 0.45, 0.30, 0.22))
+	for d: Vector2 in [Vector2(-0.4, 0.2), Vector2(0.3, -0.5), Vector2(0.1, 0.5), Vector2(-0.2, -1.1), Vector2(0.45, 0.25)]:
+		_dot(ci, c + (d * r).rotated(ang), r * 0.035, Color(0.45, 0.35, 0.15, 0.6))
+	_hl(ci, PackedVector2Array([c + Vector2(-0.55, -0.1).rotated(ang) * r, c + Vector2(-0.40, -0.9).rotated(ang) * r]), r * 0.13, 0.5)
+
+
+static func _poires(ci: CanvasItem) -> void:
+	_pear(ci, Vector2(0.14, -0.17), 0.17, 0.30, Color("#c6d24a"))
+	_pear(ci, Vector2(-0.12, -0.17), 0.17, -0.12, Color("#dccf4a"))
+
+
+static func _cerises(ci: CanvasItem) -> void:
+	var j := Vector2(0.06, -0.74)
+	var cs := [[Vector2(0.02, -0.31), 0.12, Vector2(-0.02, 0.0)], [Vector2(-0.16, -0.14), 0.13, Vector2(-0.10, 0.0)], [Vector2(0.16, -0.13), 0.13, Vector2(0.10, 0.0)]]
+	for e in cs:
+		var c: Vector2 = e[0]
+		var tp: Vector2 = c + Vector2(0, -float(e[1]) * 0.85)
+		var mid: Vector2 = j.lerp(tp, 0.5) + (e[2] as Vector2)
+		_rope(ci, _smooth_pts([j, mid, tp], 6), 0.022, Color("#7d8a35"))
+	_leaf(ci, j + Vector2(0.0, 0.01), j + Vector2(0.24, -0.04), 0.06, Color("#4caf50"))
+	for e in cs:
+		var c: Vector2 = e[0]
+		var r := float(e[1])
+		_S(ci, _ruf(c.x, c.y, r * 1.04, r * 0.95, 0.04, 2, PI * 0.5), Color("#c8102e"), 0.16)
+		_L(ci, _arc(c.x, c.y - r * 0.72, r * 0.22, r * 0.10, 0.0, PI, 6), Color(0.3, 0.0, 0.05, 0.6), maxf(W, 0.012))
+		_dot(ci, c + Vector2(-r * 0.38, -r * 0.32), r * 0.20, Color(1, 1, 1, 0.75))
+
+
+static func _husk(ci: CanvasItem, c: Vector2, r: float, ang: float) -> void:
+	var p := PackedVector2Array()
+	for i in 40:
+		var a := TAU * float(i) / 40.0
+		var k := 1.0 + 0.26 * pow(absf(sin(a)), 10.0)  # pointu en haut et en bas
+		p.append(c + Vector2(cos(a) * r * 0.78, sin(a) * r * 1.05 * k).rotated(ang))
+	_F(ci, _el(c.x, c.y + r * 0.10, r * 0.46, r * 0.46, 0.0, 20), Color(1.0, 0.60, 0.12, 0.55))
+	_fill(ci, p, Color(0.95, 0.80, 0.52, 0.80), Color(0.82, 0.62, 0.34, 0.80))
+	_F(ci, _el(c.x, c.y + r * 0.12, r * 0.42, r * 0.42, 0.0, 20), Color(1.0, 0.58, 0.10, 0.45))
+	for f: float in [-0.55, 0.0, 0.55]:
+		var rib := PackedVector2Array()
+		for i in 9:
+			var t := float(i) / 8.0
+			var y := lerpf(-1.25, 1.25, t)
+			rib.append(c + Vector2(f * r * 0.78 * sqrt(maxf(0.0, 1.0 - pow(y / 1.3, 2.0))), y * r).rotated(ang))
+		_L(ci, rib, Color(0.65, 0.48, 0.22, 0.6), maxf(W * 0.8, 0.012))
+	_O(ci, p)
+	_stick(ci, c + Vector2(0, -r * 1.28).rotated(ang), c + Vector2(0.02, -r * 1.55).rotated(ang), 0.02, Color("#8a7a3a"))
+
+
+static func _physalis(ci: CanvasItem) -> void:
+	_husk(ci, Vector2(0.15, -0.17), 0.155, 0.35)
+	_husk(ci, Vector2(-0.12, -0.18), 0.165, -0.25)
+
+
+static func _rambutan(ci: CanvasItem, c: Vector2, r: float) -> void:
+	for i in 26:  # les poils, recourbés, au bout vert
+		var a := TAU * float(i) / 26.0 + 0.1
+		var v := Vector2(cos(a), sin(a))
+		var n := Vector2(-v.y, v.x)
+		var hair := PackedVector2Array([c + v * r * 0.92, c + v * r * 1.18 + n * r * 0.06, c + v * r * 1.36 + n * r * 0.16])
+		_L(ci, hair, OUTL, maxf(W * 1.6, r * 0.11))
+		_L(ci, hair, Color("#d93a3a"), maxf(W * 0.8, r * 0.06))
+		_dot(ci, hair[2], r * 0.045, Color("#9ac43a"))
+	_S(ci, _el(c.x, c.y, r, r * 0.94, 0.0, 28), Color("#d42a3a"), 0.12)
+	for i in 9:
+		var a := float(i) * 2.4
+		var q := c + Vector2(cos(a) * r * 0.55 * float(i % 3 + 1) / 3.0, sin(a) * r * 0.5 * float(i % 3 + 1) / 3.0)
+		_seg(ci, q, q + Vector2(cos(a + 0.8), sin(a + 0.8)) * r * 0.18, Color(0.55, 0.05, 0.1, 0.7), maxf(W * 0.8, r * 0.04))
+	_dot(ci, c + Vector2(-r * 0.36, -r * 0.34), r * 0.16, Color(1, 1, 1, 0.55))
+
+
+static func _ramboutans(ci: CanvasItem) -> void:
+	_rambutan(ci, Vector2(0.02, -0.38), 0.115)
+	_rambutan(ci, Vector2(-0.16, -0.17), 0.125)
+	_rambutan(ci, Vector2(0.17, -0.16), 0.125)
+
+
+static func _melon(ci: CanvasItem) -> void:
+	var c := Vector2(0.0, -0.27)
+	var rx := 0.31
+	var ry := 0.27
+	_stick(ci, Vector2(0.0, -0.53), Vector2(0.03, -0.60), 0.035, Color("#8a6a2a"))
+	_S(ci, _el(c.x, c.y, rx, ry, 0.0, 40), Color("#d4c27e"), 0.12)
+	for i in range(-6, 7):  # le filet
+		for d: Vector2 in [Vector2(0.75, 1.0), Vector2(-0.75, 1.0)]:
+			var ch := _chord(c, rx - 0.01, ry - 0.01, Vector2(float(i) * 0.06, c.y), d.normalized())
+			if ch.size() == 2:
+				_seg(ci, ch[0], ch[1], Color(0.96, 0.92, 0.78, 0.85), maxf(W * 0.8, 0.012))
+	for k in range(-3, 4):  # les côtes
+		var x0 := float(k) * 0.085
+		var st := PackedVector2Array()
+		for i in 15:
+			var v := lerpf(-0.94, 0.94, float(i) / 14.0)
+			st.append(Vector2(c.x + x0 * sqrt(1.0 - v * v), c.y + v * ry))
+		_L(ci, st, Color("#8f9d55"), 0.022)
+	_O(ci, _el(c.x, c.y, rx, ry, 0.0, 40))
+	_hl(ci, _arc(c.x, c.y, rx * 0.72, ry * 0.68, PI * 1.12, PI * 1.40, 6), 0.035, 0.35)
+
+
+# ---------- légumes ----------
+
+static func _pepper(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color) -> void:
+	var p := PackedVector2Array()
+	for i in 48:
+		var a := TAU * float(i) / 48.0
+		var v := Vector2(cos(a), sin(a))
+		var f := 1.0 + 0.10 * cos(3.0 * (a - PI * 0.5)) * pow(maxf(0.0, v.y), 0.6) + 0.07 * maxf(0.0, -v.y)
+		p.append(c + Vector2(v.x * rx * f, v.y * ry * f))
+	_S(ci, p, col, 0.16)
+	for sx: float in [-0.35, 0.35]:
+		_L(ci, PackedVector2Array([c + Vector2(sx * rx * 0.7, -ry * 0.7), c + Vector2(sx * rx, 0.0), c + Vector2(sx * rx * 0.6, ry * 0.85)]), Color(col.darkened(0.3), 0.6), maxf(W, 0.016))
+	_hl(ci, _arc(c.x, c.y, rx * 0.6, ry * 0.6, PI * 1.12, PI * 1.45, 6), rx * 0.18, 0.5)
+	var top := c + Vector2(0, -ry * 0.98)
+	_S(ci, _star(top, rx * 0.42, rx * 0.20, 5, 0.45), Color("#3d8b37"), 0.08)
+	_stick(ci, top + Vector2(0, -0.005), top + Vector2(0.025, -0.07), 0.03, Color("#4a8a35"))
+
+
+static func _poivrons(ci: CanvasItem) -> void:
+	_pepper(ci, Vector2(0.01, -0.37), 0.14, 0.16, Color("#3a9a3a"))
+	_pepper(ci, Vector2(-0.18, -0.18), 0.155, 0.175, Color("#d9232e"))
+	_pepper(ci, Vector2(0.19, -0.18), 0.155, 0.175, Color("#f6c21a"))
+
+
+static func _leek(ci: CanvasItem, A: Vector2, B: Vector2, w: float) -> void:
+	var d := (B - A).normalized()
+	var n := Vector2(-d.y, d.x)
+	var L := (B - A).length()
+	var M := A + d * L * 0.55
+	for k in 3:  # les feuilles, en éventail
+		var tip := B + n * (float(k) - 1.0) * 0.11 - d * 0.03 * absf(float(k) - 1.0)
+		_S(ci, PackedVector2Array([M + n * w * 0.9, M - n * w * 0.9, tip]), Color("#3f8f3a") if k != 1 else Color("#4fa045"), 0.10)
+	var shaft := PackedVector2Array([A + n * w, M + n * w * 0.95, M - n * w * 0.95, A - n * w])
+	_G(ci, shaft, Color("#f6f8ee"), Color("#dfe6cf"))
+	_F(ci, PackedVector2Array([A + d * L * 0.36 + n * w * 0.97, M + n * w * 0.95, M - n * w * 0.95, A + d * L * 0.36 - n * w * 0.97]), Color(0.70, 0.84, 0.45, 0.85))
+	_O(ci, shaft)
+	for k in 6:  # les racines
+		var a := (float(k) - 2.5) * 0.35
+		_seg(ci, A, A - d.rotated(a) * 0.06, Color("#cdbf9a"), maxf(W, 0.012))
+
+
+static func _poireaux(ci: CanvasItem) -> void:
+	_leek(ci, Vector2(-0.46, -0.24), Vector2(0.50, -0.46), 0.062)
+	_leek(ci, Vector2(-0.48, -0.10), Vector2(0.50, -0.30), 0.068)
+	_S(ci, _rot(_rr(-0.24, -0.30, -0.20, -0.06, 0.01), Vector2(-0.22, -0.18), -0.22), Color("#2f6fc0"), 0.08)
+
+
+static func _mais(ci: CanvasItem) -> void:
+	_push(ci, Vector2(0.02, 0.0), 0.22)
+	for sx: float in [-1.0, 1.0]:  # feuilles du fond
+		_S(ci, PackedVector2Array([Vector2(sx * 0.02, 0.0), Vector2(sx * 0.17, -0.30), Vector2(sx * 0.15, -0.70), Vector2(sx * 0.06, -0.40)]), Color("#5aa84a"), 0.10)
+	var cob := PackedVector2Array([Vector2(-0.10, -0.04)])
+	for i in 9:
+		var t := float(i) / 8.0
+		cob.append(Vector2(-lerpf(0.10, 0.07, t), lerpf(-0.04, -0.70, t)))
+	cob.append_array(_arc(0.0, -0.70, 0.07, 0.08, PI, TAU, 8))
+	for i in range(8, -1, -1):
+		var t := float(i) / 8.0
+		cob.append(Vector2(lerpf(0.10, 0.07, t), lerpf(-0.04, -0.70, t)))
+	_S(ci, cob, Color("#f7c935"), 0.10)
+	for row in 11:
+		var y := -0.09 - 0.058 * float(row)
+		var half := lerpf(0.09, 0.065, float(row) / 10.0)
+		for col in 4:
+			var x := lerpf(-half * 0.75, half * 0.75, float(col) / 3.0) + (0.012 if row % 2 else 0.0)
+			_F(ci, _el(x, y, 0.02, 0.024, 0.0, 10), Color("#ffdf6a"))
+			BipView.loop(ci, _el(x, y, 0.02, 0.024, 0.0, 10), Color(0.75, 0.52, 0.08, 0.7), maxf(W * 0.6, 0.008))
+	for k in 4:  # les barbes
+		var x0 := -0.03 + 0.02 * float(k)
+		_L(ci, PackedVector2Array([Vector2(x0, -0.76), Vector2(x0 + 0.03, -0.84), Vector2(x0 - 0.01, -0.90)]), Color("#a8743c"), maxf(W, 0.012))
+	for sx: float in [-1.0, 1.0]:  # feuilles de devant, qui enveloppent le bas de l'épi
+		_S(ci, PackedVector2Array([Vector2(sx * 0.13, -0.02), Vector2(sx * 0.03, 0.0), Vector2(sx * 0.02, -0.20), Vector2(sx * 0.10, -0.50), Vector2(sx * 0.12, -0.25)]), Color("#6fbf52"), 0.12)
+	_pop(ci)
+
+
+static func _choux_bruxelles(ci: CanvasItem) -> void:
+	_S(ci, PackedVector2Array([Vector2(-0.05, 0.0), Vector2(0.06, 0.0), Vector2(0.03, -0.80), Vector2(-0.02, -0.80)]), Color("#cbdc8e"), 0.10)
+	for k in 10:
+		var y := -0.08 - 0.068 * float(k)
+		var sx := -1.0 if k % 2 == 0 else 1.0
+		var r := 0.058 - 0.0025 * float(k)
+		var c := Vector2(sx * (0.065 - 0.002 * float(k)), y)
+		_S(ci, _ruf(c.x, c.y, r, r * 0.92, 0.05, 5, float(k)), Color("#6aa83a") if k % 3 else Color("#7cba45"), 0.12)
+		_L(ci, _arc(c.x, c.y + r * 0.1, r * 0.55, r * 0.6, PI * 1.1, PI * 1.9, 6), Color(0.85, 0.95, 0.6, 0.6), maxf(W * 0.7, 0.01))
+	for a: float in [-0.9, 0.0, 0.9]:
+		_leaf(ci, Vector2(0.0, -0.80), Vector2(0.0, -0.80) + Vector2(sin(a), -cos(a)) * 0.22, 0.07, Color("#4f8f2e"))
+
+
+static func _gingembre(ci: CanvasItem) -> void:
+	var knobs := [[-0.04, -0.12, 0.22, 0.10, 0.10], [0.21, -0.17, 0.13, 0.075, -0.6], [-0.25, -0.17, 0.12, 0.075, 0.7], [0.04, -0.24, 0.085, 0.07, -1.2], [0.31, -0.08, 0.09, 0.055, 0.3]]
+	for k in knobs:
+		_F(ci, _el(k[0], k[1], float(k[2]) + W, float(k[3]) + W, k[4], 24), OUTL)
+	for k in knobs:
+		_fill(ci, _el(k[0], k[1], k[2], k[3], k[4], 24), Color("#e3c08a"), Color("#c49a5e"))
+		for t: float in [-0.5, 0.0, 0.5]:  # les anneaux
+			var c := Vector2(k[0], k[1]) + Vector2(t * float(k[2]), 0.0).rotated(float(k[4]))
+			var n := Vector2(0.0, float(k[3]) * 0.8).rotated(float(k[4]))
+			_seg(ci, c - n, c + n, Color(0.55, 0.38, 0.18, 0.5), maxf(W * 0.7, 0.01))
+	_hl(ci, PackedVector2Array([Vector2(-0.18, -0.18), Vector2(0.06, -0.20)]), 0.025, 0.4)
+
+
+# ---------- crèmerie ----------
+
+static func _creme(ci: CanvasItem) -> void:
+	_G(ci, PackedVector2Array([Vector2(-0.25, -0.44), Vector2(0.25, -0.44), Vector2(0.20, 0.0), Vector2(-0.20, 0.0)]), Color("#ffffff"), Color("#dfe5ed"))
+	_S(ci, PackedVector2Array([Vector2(-0.24, -0.33), Vector2(0.24, -0.33), Vector2(0.225, -0.13), Vector2(-0.225, -0.13)]), Color("#2f6fc0"), 0.08)
+	var sw := PackedVector2Array()
+	for i in 16:
+		var t := float(i) / 15.0
+		sw.append(Vector2(-0.09 + 0.18 * t, -0.21 - 0.05 * sin(t * PI * 2.0) - 0.03 * t))
+	_L(ci, sw, Color.WHITE, 0.035)
+	_S(ci, _rr(-0.275, -0.49, 0.275, -0.425, 0.02), Color("#eef1f5"), 0.08)
+	_seg(ci, Vector2(-0.25, -0.47), Vector2(0.25, -0.47), Color("#c9302c"), 0.014)
+	_hl(ci, PackedVector2Array([Vector2(-0.19, -0.42), Vector2(-0.17, -0.36)]), 0.025, 0.8)
+
+
+static func _oeufs_caille(ci: CanvasItem) -> void:
+	_S(ci, _rr(-0.36, -0.30, 0.36, 0.0, 0.04), Color("#dfe8f0"), 0.04)
+	for row in 2:
+		for i in 4:
+			var c := Vector2(-0.24 + 0.16 * float(i) + (0.0 if row == 0 else 0.04), -0.17 + 0.08 * float(row))
+			_S(ci, _el(c.x, c.y, 0.055, 0.07, 0.15, 18), Color("#efe3c8"), 0.06)
+			for d: Vector2 in [Vector2(-0.02, -0.02), Vector2(0.015, 0.01), Vector2(0.0, -0.045), Vector2(0.025, -0.025), Vector2(-0.015, 0.03)]:
+				_dot(ci, c + d, 0.009, Color("#6b4a2a"))
+	var lid := _rr(-0.37, -0.34, 0.37, 0.005, 0.06)
+	_F(ci, lid, Color(0.88, 0.94, 1.0, 0.22))
+	_O(ci, lid)
+	_seg(ci, Vector2(-0.30, -0.30), Vector2(0.20, -0.30), Color(1, 1, 1, 0.8), maxf(W, 0.016))
+	_S(ci, _rr(0.18, -0.12, 0.33, -0.04, 0.01), Color("#3aa66b"), 0.05)
+
+
+# ---------- boulangerie, pâtisserie ----------
+
+static func _canele(ci: CanvasItem, c: Vector2, r: float) -> void:
+	var h := r * 1.25
+	var body := PackedVector2Array()
+	for i in 9:  # le bas, cannelé
+		var t := float(i) / 8.0
+		body.append(Vector2(c.x - r + 2.0 * r * t, c.y + 0.012 * absf(sin(t * PI * 4.0))))
+	body.append(Vector2(c.x + r * 0.86, c.y - h))
+	body.append_array(_arc(c.x, c.y - h, r * 0.86, r * 0.26, 0.0, -PI, 10).slice(1, 10))
+	body.append(Vector2(c.x - r * 0.86, c.y - h))
+	_G(ci, body, Color("#8a3d16"), Color("#4a1d08"))
+	for k in 7:
+		var t := (float(k) + 0.5) / 7.0
+		var xb := c.x - r + 2.0 * r * t
+		var xt := c.x - r * 0.86 + 1.72 * r * t
+		_seg(ci, Vector2(xb, c.y - 0.01), Vector2(xt, c.y - h + 0.01), Color(0.25, 0.08, 0.02, 0.6), maxf(W * 0.8, r * 0.05))
+	_S(ci, _el(c.x, c.y - h, r * 0.86, r * 0.26, 0.0, 20), Color("#a8552a"), 0.10)
+	_F(ci, _el(c.x, c.y - h + r * 0.02, r * 0.45, r * 0.12, 0.0, 16), Color("#6e2a0c"))
+	_hl(ci, PackedVector2Array([Vector2(c.x - r * 0.62, c.y - h * 0.85), Vector2(c.x - r * 0.70, c.y - h * 0.2)]), r * 0.10, 0.4)
+
+
+static func _caneles(ci: CanvasItem) -> void:
+	_canele(ci, Vector2(0.02, -0.12), 0.13)
+	_canele(ci, Vector2(-0.17, 0.0), 0.14)
+	_canele(ci, Vector2(0.19, 0.0), 0.14)
+
+
+static func _bretzel(ci: CanvasItem) -> void:
+	var s1 := [Vector2(0.0, -0.56), Vector2(0.13, -0.60), Vector2(0.27, -0.54), Vector2(0.34, -0.40), Vector2(0.31, -0.25), Vector2(0.21, -0.14),
+		Vector2(0.08, -0.15), Vector2(-0.04, -0.25), Vector2(-0.16, -0.28), Vector2(-0.27, -0.21)]
+	var s2 := []
+	for q in s1:
+		s2.append(Vector2(-(q as Vector2).x, (q as Vector2).y))
+	var col := Color("#b8641c")
+	_rope(ci, _smooth_pts(s1, 6), 0.085, col)
+	_rope(ci, _smooth_pts(s2, 6), 0.085, col)
+	for d: Vector2 in [Vector2(0.20, -0.58), Vector2(-0.22, -0.56), Vector2(0.33, -0.36), Vector2(-0.32, -0.33), Vector2(0.12, -0.15), Vector2(-0.10, -0.16), Vector2(0.0, -0.57)]:
+		_F(ci, _rr(d.x - 0.012, d.y - 0.012, d.x + 0.012, d.y + 0.012, 0.003), Color(1, 1, 1, 0.95))
+
+
+static func _pain_epices(ci: CanvasItem) -> void:
+	var loaf := PackedVector2Array([Vector2(-0.36, 0.0), Vector2(0.36, 0.0), Vector2(0.36, -0.22)])
+	loaf.append_array(_arc(0.0, -0.22, 0.36, 0.09, 0.0, -PI, 16).slice(1, 16))
+	loaf.append(Vector2(-0.36, -0.22))
+	_G(ci, loaf, Color("#a8662a"), Color("#7a4418"))
+	_F(ci, _arc(0.0, -0.22, 0.34, 0.08, PI, TAU, 16), Color("#6a3812"))
+	_S(ci, _rr(-0.10, -0.31, 0.10, 0.0, 0.0), Color("#c9302c"), 0.08)
+	_S(ci, _star(Vector2(0.0, -0.15), 0.06, 0.025, 8), Color("#e8b33c"), 0.05)
+	_F(ci, loaf, Color(0.92, 0.96, 1.0, 0.16))  # le film
+	_hl(ci, PackedVector2Array([Vector2(-0.30, -0.25), Vector2(-0.16, -0.29)]), 0.02, 0.8)
+	_hl(ci, PackedVector2Array([Vector2(0.20, -0.20), Vector2(0.30, -0.08)]), 0.02, 0.6)
+	for sx: float in [-1.0, 1.0]:  # les bouts du film, pincés
+		_S(ci, PackedVector2Array([Vector2(sx * 0.36, -0.20), Vector2(sx * 0.42, -0.24), Vector2(sx * 0.42, -0.02), Vector2(sx * 0.36, -0.04)]), Color(0.92, 0.95, 1.0, 0.55), 0.0)
+
+
+# ---------- boucherie, poissonnerie, traiteur ----------
+
+static func _pincer(ci: CanvasItem, base: Vector2, tip: Vector2, w: float, col: Color) -> void:
+	var d := (tip - base).normalized()
+	var n := Vector2(-d.y, d.x)
+	var L := (tip - base).length()
+	var palm := PackedVector2Array()
+	for i in 20:
+		var a := TAU * float(i) / 20.0
+		palm.append(base + d * L * 0.40 + d * cos(a) * L * 0.40 + n * sin(a) * w)
+	_S(ci, palm, col, 0.14)
+	_S(ci, PackedVector2Array([base + d * L * 0.62 + n * w * 0.7, tip + n * w * 0.25, base + d * L * 0.78 + n * w * 0.05]), col, 0.12)
+	_S(ci, PackedVector2Array([base + d * L * 0.62 - n * w * 0.6, tip - n * w * 0.35, base + d * L * 0.80 - n * w * 0.05]), col.darkened(0.08), 0.12)
+	for k in 3:
+		_dot(ci, base + d * L * (0.25 + 0.12 * float(k)) + n * w * 0.3, w * 0.12, Color(1, 0.8, 0.7, 0.6))
+
+
+static func _homard(ci: CanvasItem) -> void:
+	var red := Color("#d9381e")
+	for sx: float in [-1.0, 1.0]:  # les antennes, qui repartent en arrière
+		var an := _smooth_pts([Vector2(-0.28, -0.22 + sx * 0.0), Vector2(-0.18, -0.45 - 0.05 * sx), Vector2(0.12, -0.56 - 0.04 * sx), Vector2(0.38, -0.50 - 0.06 * sx)], 6)
+		_L(ci, an, OUTL, 0.02)
+		_L(ci, an, red, 0.01)
+	for k in 4:  # les pattes
+		var x := -0.16 + 0.07 * float(k)
+		_L(ci, PackedVector2Array([Vector2(x, -0.10), Vector2(x - 0.03, -0.04), Vector2(x - 0.02, 0.0)]), OUTL, 0.022)
+		_L(ci, PackedVector2Array([Vector2(x, -0.10), Vector2(x - 0.03, -0.04), Vector2(x - 0.02, 0.0)]), red.darkened(0.15), 0.011)
+	_pincer(ci, Vector2(-0.22, -0.14), Vector2(-0.46, -0.02), 0.075, red)  # la pince du bas
+	_S(ci, PackedVector2Array([Vector2(0.40, -0.08), Vector2(0.50, -0.20), Vector2(0.52, -0.12), Vector2(0.50, -0.04), Vector2(0.52, 0.04)]), red, 0.10)
+	for k in range(4, -1, -1):  # la queue, segment par segment
+		var x := 0.06 + 0.075 * float(k)
+		var r := 0.09 - 0.008 * float(k)
+		_S(ci, _el(x, -0.13 + 0.008 * float(k), 0.055, r, 0.0, 20), red if k % 2 else red.lightened(0.06), 0.14)
+	_S(ci, _el(-0.10, -0.17, 0.18, 0.115, -0.08, 30), red, 0.14)  # la carapace
+	_S(ci, PackedVector2Array([Vector2(-0.26, -0.21), Vector2(-0.36, -0.20), Vector2(-0.25, -0.15)]), red, 0.10)
+	for d: Vector2 in [Vector2(-0.16, -0.22), Vector2(-0.05, -0.24), Vector2(0.02, -0.18), Vector2(-0.12, -0.12)]:
+		_dot(ci, d, 0.014, Color(1, 0.75, 0.65, 0.7))
+	_dot(ci, Vector2(-0.22, -0.23), 0.016, OUTL)
+	_pincer(ci, Vector2(-0.20, -0.22), Vector2(-0.44, -0.36), 0.08, red)  # la pince du haut, devant
+
+
+static func _caviar(ci: CanvasItem) -> void:
+	var side := PackedVector2Array([Vector2(-0.32, -0.20), Vector2(0.32, -0.20)])
+	side.append_array(_arc(0.0, -0.06, 0.32, 0.07, 0.0, PI, 20))
+	_G(ci, side, Color("#2a3b60"), Color("#141e36"))
+	_L(ci, _arc(0.0, -0.075, 0.32, 0.07, 0.05, PI - 0.05, 20), Color("#e2b13c"), 0.02)
+	_S(ci, _el(0.0, -0.20, 0.32, 0.08, 0.0, 40), Color("#e2b13c"), 0.10)
+	_fill(ci, _el(0.0, -0.20, 0.28, 0.065, 0.0, 40), Color("#24345a"), Color("#16213d"))
+	var fish := PackedVector2Array()
+	for i in 13:
+		var t := float(i) / 12.0
+		fish.append(Vector2(-0.16 + 0.30 * t, -0.20 - 0.022 * sin(PI * t)))
+	for i in range(12, -1, -1):
+		var t := float(i) / 12.0
+		fish.append(Vector2(-0.16 + 0.30 * t, -0.20 + 0.016 * sin(PI * t)))
+	_F(ci, fish, Color("#e2b13c"))
+	_F(ci, PackedVector2Array([Vector2(0.13, -0.20), Vector2(0.19, -0.225), Vector2(0.19, -0.175)]), Color("#e2b13c"))
+	_hl(ci, _arc(0.0, -0.20, 0.26, 0.055, PI * 1.15, PI * 1.45, 8), 0.012, 0.5)
+
+
+## une crevette en C : un croissant épais, annelé, qui s'effile vers la queue
+static func _shrimp(ci: CanvasItem, c: Vector2, s: float, flip: float) -> void:
+	var up := PackedVector2Array()
+	var dn := PackedVector2Array()
+	var n := 18
+	for i in n + 1:
+		var t := float(i) / float(n)
+		var a := lerpf(PI * 1.0, PI * 2.35, t)
+		var v := Vector2(cos(a) * flip, sin(a))
+		var w := s * (0.80 - 0.55 * t)
+		up.append(c + v * (s + w * 0.5))
+		dn.append(c + v * maxf(s - w * 0.5, s * 0.05))
+	var body := up.duplicate()
+	for i in range(n, -1, -1):
+		body.append(dn[i])
+	_fill(ci, body, Color("#ff9474"), Color("#f2643f"))
+	for i in range(4, n - 1, 3):
+		_seg(ci, up[i], dn[i], Color(0.80, 0.30, 0.20, 0.75), maxf(W * 0.8, 0.012))
+	_O(ci, body)
+	var tail := up[n].lerp(dn[n], 0.5)
+	var d := (up[n] - up[n - 1]).normalized()
+	var nn := Vector2(-d.y, d.x)
+	_S(ci, PackedVector2Array([tail - d * s * 0.05, tail + d * s * 0.45 + nn * s * 0.30, tail + d * s * 0.40 - nn * s * 0.30]), Color("#f2643f"), 0.10)
+	_dot(ci, up[1].lerp(dn[1], 0.45), s * 0.09, OUTL)
+
+
+static func _crevettes(ci: CanvasItem) -> void:
+	# une barquette blanche sous film : les crevettes roses bien en vue
+	var top := PackedVector2Array([Vector2(-0.42, -0.10), Vector2(0.36, -0.10), Vector2(0.46, -0.36), Vector2(-0.32, -0.36)])
+	_S(ci, top, Color("#f4f7fa"), 0.04)
+	_shrimp(ci, Vector2(-0.19, -0.235), 0.092, 1.0)
+	_shrimp(ci, Vector2(0.05, -0.235), 0.092, -1.0)
+	_shrimp(ci, Vector2(0.28, -0.245), 0.088, 1.0)
+	_F(ci, top, Color(0.90, 0.95, 1.0, 0.15))
+	_seg(ci, Vector2(-0.28, -0.34), Vector2(0.40, -0.34), Color(1, 1, 1, 0.8), maxf(W, 0.016))
+	_S(ci, _rr(-0.42, -0.10, 0.36, 0.0, 0.0), Color("#e8edf3"), 0.04)
+	_S(ci, PackedVector2Array([Vector2(0.36, 0.0), Vector2(0.46, -0.26), Vector2(0.46, -0.36), Vector2(0.36, -0.10)]), Color("#d5dce5"), 0.04)
+	_S(ci, _rr(-0.30, -0.09, -0.06, -0.01, 0.01), Color("#2f7fd6"), 0.05)
+	_S(ci, _star(Vector2(-0.18, -0.05), 0.025, 0.01, 6), Color.WHITE, 0.0)
+
+
+static func _foie_gras(ci: CanvasItem) -> void:
+	var jar := _rr(-0.26, -0.42, 0.26, 0.0, 0.05)
+	_F(ci, jar, Color(0.90, 0.95, 1.0, 0.45))
+	_fill(ci, _rr(-0.23, -0.32, 0.23, -0.03, 0.03), Color("#f0d3b0"), Color("#d9a888"))
+	_F(ci, _rr(-0.23, -0.37, 0.23, -0.31, 0.02), Color("#f6dd8a"))
+	_O(ci, jar)
+	_hl(ci, PackedVector2Array([Vector2(-0.21, -0.36), Vector2(-0.21, -0.06)]), 0.025, 0.6)
+	var lid := _rr(-0.27, -0.53, 0.27, -0.42, 0.06)
+	_F(ci, lid, Color(0.90, 0.95, 1.0, 0.5))
+	_O(ci, lid)
+	_S(ci, _rr(-0.27, -0.44, 0.27, -0.415, 0.0), Color("#f07a1e"), 0.06)  # le joint orange
+	for sx: float in [-1.0, 1.0]:  # le fermoir
+		_L(ci, PackedVector2Array([Vector2(sx * 0.10, -0.53), Vector2(sx * 0.12, -0.36), Vector2(sx * 0.05, -0.30)]), Color("#8d95a3"), 0.016)
+	_S(ci, _el(0.0, -0.17, 0.12, 0.06, 0.0, 24), Color("#fff6e0"), 0.04)
+	BipView.loop(ci, _el(0.0, -0.17, 0.10, 0.045, 0.0, 24), Color("#e2b13c"), maxf(W, 0.012))
+
+
+# ---------- épicerie ----------
+
+static func _moutarde(ci: CanvasItem) -> void:
+	var jar := _rr(-0.20, -0.50, 0.20, 0.0, 0.07)
+	_G(ci, jar, Color("#e8bf36"), Color("#c49518"))
+	_S(ci, _rr(-0.20, -0.36, 0.20, -0.13, 0.0), Color("#fbf8ef"), 0.03)
+	_seg(ci, Vector2(-0.20, -0.33), Vector2(0.20, -0.33), Color("#1d2433"), 0.025)
+	_seg(ci, Vector2(-0.20, -0.16), Vector2(0.20, -0.16), Color("#1d2433"), 0.025)
+	for d: Vector2 in [Vector2(-0.05, -0.25), Vector2(0.0, -0.22), Vector2(0.05, -0.25), Vector2(0.0, -0.28), Vector2(-0.025, -0.255), Vector2(0.025, -0.255)]:
+		_dot(ci, d, 0.014, Color("#d9a51a"))
+	_hl(ci, PackedVector2Array([Vector2(-0.15, -0.46), Vector2(-0.15, -0.40)]), 0.025, 0.6)
+	_S(ci, _rr(-0.19, -0.60, 0.19, -0.49, 0.025), Color("#1d2433"), 0.10)
+	_seg(ci, Vector2(-0.19, -0.585), Vector2(0.19, -0.585), Color("#e2b13c"), 0.016)
+
+
+static func _nouilles(ci: CanvasItem) -> void:
+	var cup := PackedVector2Array([Vector2(-0.25, -0.62), Vector2(0.25, -0.62), Vector2(0.18, 0.0), Vector2(-0.18, 0.0)])
+	_G(ci, cup, Color("#ffffff"), Color("#dde3ea"))
+	_S(ci, PackedVector2Array([Vector2(-0.25, -0.62), Vector2(0.25, -0.62), Vector2(0.235, -0.50), Vector2(-0.235, -0.50)]), Color("#d9232e"), 0.08)
+	_S(ci, PackedVector2Array([Vector2(-0.19, -0.08), Vector2(0.19, -0.08), Vector2(0.18, 0.0), Vector2(-0.18, 0.0)]), Color("#d9232e"), 0.08)
+	var bowl := _arc(0.0, -0.27, 0.13, 0.09, 0.0, PI, 12)
+	for k in 3:
+		var wv := PackedVector2Array()
+		for i in 9:
+			var t := float(i) / 8.0
+			wv.append(Vector2(-0.10 + 0.20 * t, -0.29 - 0.018 * float(k) - 0.012 * sin(t * PI * 4.0)))
+		_L(ci, wv, Color("#f2c14e"), 0.016)
+	_S(ci, bowl, Color("#2f6fc0"), 0.08)
+	_seg(ci, Vector2(-0.13, -0.27), Vector2(0.13, -0.27), OUTL, W)
+	_seg(ci, Vector2(0.04, -0.44), Vector2(0.15, -0.30), Color("#9b6b3d"), 0.014)
+	_seg(ci, Vector2(0.07, -0.45), Vector2(0.17, -0.31), Color("#9b6b3d"), 0.014)
+	_S(ci, _rr(-0.27, -0.67, 0.27, -0.61, 0.02), Color("#d5dbe2"), 0.08)
+	_S(ci, PackedVector2Array([Vector2(0.27, -0.66), Vector2(0.35, -0.69), Vector2(0.34, -0.63), Vector2(0.27, -0.62)]), Color("#d5dbe2"), 0.06)
+
+
+static func _lentilles(ci: CanvasItem) -> void:
+	var bag := PackedVector2Array()
+	for i in 9:
+		bag.append(Vector2(-0.24 + 0.06 * float(i), -0.80 if i % 2 == 0 else -0.77))
+	bag.append_array(_arc(0.0, -0.04, 0.24, 0.04, 0.0, PI, 8))
+	_S(ci, bag, Color("#c96a2a"), 0.08)
+	var win := _rr(-0.16, -0.58, 0.16, -0.16, 0.06)
+	_F(ci, win, Color("#efe2c4"))
+	for row in 9:
+		for i in 7:
+			var x := -0.13 + 0.043 * float(i) + (0.02 if row % 2 else 0.0)
+			var y := -0.54 + 0.045 * float(row)
+			if x > 0.14:
+				continue
+			_F(ci, _el(x, y, 0.017, 0.012, 0.3 * float((i + row) % 3), 10), Color("#7a7a3a") if (i + row) % 2 else Color("#8a6a3a"))
+	_O(ci, win)
+	_S(ci, _rr(-0.24, -0.12, 0.24, -0.05, 0.0), Color("#3aa66b"), 0.06)
+	_hl(ci, PackedVector2Array([Vector2(-0.19, -0.70), Vector2(-0.19, -0.12)]), 0.025, 0.35)
+
+
+static func _sauce_soja(ci: CanvasItem) -> void:
+	_S(ci, PackedVector2Array([Vector2(-0.03, -0.90), Vector2(0.03, -0.90), Vector2(0.015, -0.97), Vector2(-0.015, -0.97)]), Color("#d9232e"), 0.06)
+	_S(ci, _rr(-0.07, -0.91, 0.07, -0.82, 0.02), Color("#d9232e"), 0.10)
+	_S(ci, _bottle(-0.83, 0.05, 0.15, -0.50), Color("#3a2114"), 0.14)
+	_S(ci, _rr(-0.15, -0.38, 0.15, -0.14, 0.02), Color("#fbf8ef"), 0.03)
+	# une cosse de soja sur l'étiquette
+	var pod := PackedVector2Array()
+	for i in 13:
+		var t := float(i) / 12.0
+		pod.append(Vector2(-0.09 + 0.18 * t, -0.28 - 0.035 * sin(PI * t) + 0.03 * t))
+	for i in range(12, -1, -1):
+		var t := float(i) / 12.0
+		pod.append(Vector2(-0.09 + 0.18 * t, -0.24 + 0.010 * sin(PI * t) + 0.03 * t))
+	_S(ci, pod, Color("#8fb84a"), 0.08)
+	for k in 3:
+		_dot(ci, Vector2(-0.05 + 0.05 * float(k), -0.27 + 0.012 * float(k)), 0.016, Color("#c8e07a"))
+	_seg(ci, Vector2(-0.12, -0.18), Vector2(0.12, -0.18), Color("#d9232e"), 0.02)
+	_hl(ci, PackedVector2Array([Vector2(-0.11, -0.48), Vector2(-0.11, -0.42)]), 0.025, 0.6)
+	_hl(ci, PackedVector2Array([Vector2(-0.11, -0.12), Vector2(-0.11, -0.05)]), 0.025, 0.5)
+
+
+static func _truffe(ci: CanvasItem) -> void:
+	var jar := _rr(-0.20, -0.36, 0.20, 0.0, 0.06)
+	_F(ci, jar, Color(0.92, 0.96, 1.0, 0.45))
+	_F(ci, _rr(-0.17, -0.06, 0.17, -0.02, 0.01), Color("#c9b18a"))
+	var t := _ruf(0.0, -0.15, 0.115, 0.10, 0.06, 13)
+	_S(ci, t, Color("#2a2420"), 0.12)
+	for d: Vector2 in [Vector2(-0.05, -0.18), Vector2(0.04, -0.20), Vector2(0.0, -0.12), Vector2(0.06, -0.12), Vector2(-0.06, -0.11)]:
+		_dot(ci, d, 0.012, Color("#4a403a"))
+	_O(ci, jar)
+	_hl(ci, PackedVector2Array([Vector2(-0.16, -0.30), Vector2(-0.16, -0.06)]), 0.025, 0.6)
+	_S(ci, _rr(-0.19, -0.45, 0.19, -0.35, 0.025), Color("#e2b13c"), 0.12)
+
+
+static func _safran(ci: CanvasItem) -> void:
+	_S(ci, PackedVector2Array([Vector2(-0.15, -0.34), Vector2(0.15, -0.34), Vector2(0.20, -0.39), Vector2(-0.10, -0.39)]), Color("#d94a2a"), 0.06)
+	_S(ci, PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.20, -0.05), Vector2(0.20, -0.39), Vector2(0.15, -0.34)]), Color("#9a2a14"), 0.06)
+	_S(ci, _rr(-0.15, -0.34, 0.15, 0.0, 0.0), Color("#c2391b"), 0.10)
+	BipView.loop(ci, _rr(-0.13, -0.32, 0.13, -0.02, 0.0), Color("#e2b13c"), maxf(W, 0.012))
+	for a: float in [-1.0, -0.33, 0.33, 1.0]:  # le crocus
+		var c := Vector2(0.0, -0.17)
+		_S(ci, _el(c.x + sin(a) * 0.045, c.y - cos(a) * 0.04, 0.03, 0.055, a, 14), Color("#8a5ac8"), 0.10)
+	for a: float in [-0.4, 0.0, 0.4]:
+		_seg(ci, Vector2(0.0, -0.15), Vector2(0.0, -0.15) + Vector2(sin(a), -cos(a)) * 0.09, Color("#ff3a1a"), 0.012)
+
+
+# ---------- fêtes, surgelés, boissons, maison ----------
+
+static func _oeuf_chocolat(ci: CanvasItem) -> void:
+	var egg := PackedVector2Array()
+	for i in 40:
+		var a := TAU * float(i) / 40.0
+		var v := Vector2(cos(a), sin(a))
+		var k := 1.0 - 0.18 * maxf(0.0, -v.y)
+		egg.append(Vector2(0.0, -0.29) + Vector2(v.x * 0.22 * k, v.y * 0.29))
+	_S(ci, egg, Color("#5b3fa0"), 0.16)
+	for k in 5:  # le motif doré du papier
+		var y := -0.48 + 0.09 * float(k)
+		var ch := _chord(Vector2(0.0, -0.29), 0.20, 0.27, Vector2(-0.2, y), Vector2(1.0, 0.25).normalized())
+		if ch.size() == 2:
+			_seg(ci, ch[0], ch[1], Color("#e2b13c"), maxf(W, 0.012))
+	for d: Vector2 in [Vector2(-0.08, -0.40), Vector2(0.07, -0.30), Vector2(-0.10, -0.20), Vector2(0.09, -0.15), Vector2(0.0, -0.46)]:
+		_dot(ci, d, 0.014, Color("#e2b13c"))
+	_hl(ci, _arc(0.0, -0.29, 0.14, 0.20, PI * 1.12, PI * 1.40, 6), 0.03, 0.6)
+	var bow := Vector2(0.0, -0.57)  # le nœud
+	_S(ci, _el(bow.x - 0.06, bow.y - 0.02, 0.06, 0.035, -0.4, 16), Color("#d9232e"), 0.10)
+	_S(ci, _el(bow.x + 0.06, bow.y - 0.02, 0.06, 0.035, 0.4, 16), Color("#d9232e"), 0.10)
+	_S(ci, _el(bow.x, bow.y, 0.025, 0.025, 0.0, 12), Color("#b81c26"), 0.08)
+
+
+static func _marrons_glaces(ci: CanvasItem) -> void:
+	_S(ci, PackedVector2Array([Vector2(-0.36, -0.20), Vector2(0.36, -0.20), Vector2(0.43, -0.30), Vector2(-0.29, -0.30)]), Color("#8a2a36"), 0.06)
+	_S(ci, PackedVector2Array([Vector2(0.36, -0.20), Vector2(0.43, -0.30), Vector2(0.43, -0.10), Vector2(0.36, 0.0)]), Color("#521620"), 0.06)
+	_S(ci, _rr(-0.36, -0.20, 0.36, 0.0, 0.0), Color("#6e1f2a"), 0.10)
+	BipView.loop(ci, _rr(-0.33, -0.18, 0.33, -0.02, 0.0), Color("#e2b13c"), maxf(W, 0.012))
+	_S(ci, PackedVector2Array([Vector2(-0.07, -0.30), Vector2(0.0, -0.30), Vector2(-0.07, -0.20), Vector2(-0.14, -0.20)]), Color("#e2b13c"), 0.08)
+	_S(ci, _el(0.12, -0.10, 0.09, 0.065, 0.0, 24), Color("#e2b13c"), 0.06)
+	var nut := PackedVector2Array()
+	for i in 24:
+		var a := TAU * float(i) / 24.0
+		var k := 1.0 - 0.35 * maxf(0.0, -sin(a))
+		nut.append(Vector2(0.12, -0.10) + Vector2(cos(a) * 0.05 * k, sin(a) * 0.045))
+	_S(ci, nut, Color("#7a4418"), 0.18)
+	_dot(ci, Vector2(0.105, -0.115), 0.01, Color(1, 1, 1, 0.8))
+
+
+static func _glacons(ci: CanvasItem) -> void:
+	var bag := PackedVector2Array()
+	for i in 9:
+		bag.append(Vector2(-0.26 + 0.065 * float(i), -0.74 if i % 2 == 0 else -0.71))
+	bag.append_array(_arc(0.0, -0.06, 0.26, 0.06, 0.0, PI, 10))
+	_fill(ci, bag, Color(0.88, 0.95, 1.0, 0.9), Color(0.75, 0.88, 0.98, 0.9))
+	for c in [[-0.12, -0.16], [0.03, -0.14], [0.15, -0.18], [-0.06, -0.28], [0.10, -0.30], [-0.15, -0.38], [0.02, -0.42], [0.14, -0.44]]:
+		var q := Vector2(c[0], c[1])
+		_F(ci, _rr(q.x - 0.055, q.y - 0.05, q.x + 0.055, q.y + 0.05, 0.02), Color(0.80, 0.92, 1.0, 0.95))
+		BipView.loop(ci, _rr(q.x - 0.055, q.y - 0.05, q.x + 0.055, q.y + 0.05, 0.02), Color(0.5, 0.72, 0.9, 0.9), maxf(W * 0.8, 0.01))
+		_seg(ci, q + Vector2(-0.035, -0.03), q + Vector2(0.0, -0.035), Color(1, 1, 1, 0.9), maxf(W, 0.012))
+	_S(ci, _rr(-0.26, -0.70, 0.26, -0.56, 0.0), Color("#2f7fd6"), 0.08)
+	_S(ci, _star(Vector2(0.0, -0.63), 0.045, 0.018, 6), Color.WHITE, 0.0)
+	_O(ci, bag)
+	_hl(ci, PackedVector2Array([Vector2(-0.20, -0.52), Vector2(-0.21, -0.12)]), 0.025, 0.6)
+
+
+static func _poisson_pane(ci: CanvasItem) -> void:
+	_S(ci, PackedVector2Array([Vector2(-0.38, -0.24), Vector2(0.38, -0.24), Vector2(0.45, -0.33), Vector2(-0.31, -0.33)]), Color("#4d95e0"), 0.06)
+	_S(ci, PackedVector2Array([Vector2(0.38, -0.24), Vector2(0.45, -0.33), Vector2(0.45, -0.09), Vector2(0.38, 0.0)]), Color("#1f5aa0"), 0.06)
+	_S(ci, _rr(-0.38, -0.24, 0.38, 0.0, 0.0), Color("#2f6fc0"), 0.10)
+	_S(ci, _el(-0.04, -0.10, 0.25, 0.07, 0.0, 30), Color("#ffffff"), 0.04)
+	for k in 3:
+		var x := -0.20 + 0.11 * float(k)
+		_S(ci, _rr(x, -0.16, x + 0.09, -0.10, 0.015), Color("#e8a03a"), 0.12)
+		_dot(ci, Vector2(x + 0.03, -0.14), 0.006, Color("#a8641c"))
+		_dot(ci, Vector2(x + 0.06, -0.12), 0.006, Color("#a8641c"))
+	_S(ci, _arc(0.16, -0.10, 0.05, 0.05, PI, TAU, 8), Color("#ffde3a"), 0.06)
+	_S(ci, _star(Vector2(0.30, -0.17), 0.04, 0.015, 6), Color.WHITE, 0.0)
+
+
+static func _sirop_menthe(ci: CanvasItem) -> void:
+	_S(ci, _rr(-0.065, -0.97, 0.065, -0.87, 0.02), Color("#f4f4f4"), 0.06)
+	var b := _bottle(-0.88, 0.055, 0.16, -0.62)
+	_fill(ci, b, Color(0.30, 0.86, 0.48, 0.95), Color(0.12, 0.62, 0.30, 0.95))
+	_O(ci, b)
+	_S(ci, _rr(-0.16, -0.44, 0.16, -0.20, 0.0), Color("#fbf8ef"), 0.03)
+	_leaf(ci, Vector2(-0.07, -0.26), Vector2(0.02, -0.40), 0.04, Color("#2e9e4f"))
+	_leaf(ci, Vector2(0.06, -0.26), Vector2(0.07, -0.40), 0.035, Color("#3fbf62"))
+	_hl(ci, PackedVector2Array([Vector2(-0.12, -0.58), Vector2(-0.12, -0.48)]), 0.03, 0.7)
+	_hl(ci, PackedVector2Array([Vector2(-0.12, -0.16), Vector2(-0.12, -0.06)]), 0.03, 0.6)
+
+
+static func _brosse_dents(ci: CanvasItem) -> void:
+	_S(ci, _rr(-0.20, -0.88, 0.20, 0.0, 0.03), Color("#2f7fd6"), 0.10)
+	_F(ci, _el(0.0, -0.82, 0.03, 0.02, 0.0, 12), Color("#f6f4ef"))
+	_S(ci, _rr(-0.035, -0.60, 0.035, -0.10, 0.03), Color("#f39c12"), 0.10)
+	_S(ci, _rr(-0.022, -0.45, 0.022, -0.20, 0.02), Color("#ffffff"), 0.04)
+	_S(ci, _rr(-0.028, -0.74, 0.028, -0.58, 0.015), Color("#f39c12"), 0.08)
+	for k in 5:
+		var y := -0.725 + 0.024 * float(k)
+		_seg(ci, Vector2(-0.075, y), Vector2(-0.03, y), Color("#7fd0ff") if k % 2 else Color("#ffffff"), 0.016)
+	BipView.loop(ci, _rr(-0.08, -0.74, -0.03, -0.62, 0.01), OUTL, W)
+	var bub := _rr(-0.12, -0.79, 0.12, -0.06, 0.06)
+	_F(ci, bub, Color(1, 1, 1, 0.22))
+	_O(ci, bub)
+	_hl(ci, PackedVector2Array([Vector2(-0.09, -0.72), Vector2(-0.09, -0.14)]), 0.02, 0.8)
+
+
+static func _ampoule(ci: CanvasItem) -> void:
+	_S(ci, _rr(-0.20, -0.64, 0.20, 0.0, 0.02), Color("#f6c21a"), 0.10)
+	var win := _rr(-0.14, -0.57, 0.14, -0.17, 0.07)
+	_F(ci, win, Color("#fff8dc"))
+	_fill(ci, _el(0.0, -0.44, 0.10, 0.10, 0.0, 26), Color(1.0, 1.0, 0.92, 0.9), Color(0.95, 0.92, 0.75, 0.9))
+	_loop(ci, _el(0.0, -0.44, 0.10, 0.10, 0.0, 26), Color(0.55, 0.5, 0.35, 0.9), maxf(W * 0.8, 0.01))
+	_L(ci, PackedVector2Array([Vector2(-0.03, -0.36), Vector2(-0.03, -0.44), Vector2(-0.015, -0.47), Vector2(0.0, -0.43), Vector2(0.015, -0.47), Vector2(0.03, -0.44), Vector2(0.03, -0.36)]), Color("#e8a019"), maxf(W, 0.012))
+	_S(ci, _rr(-0.045, -0.35, 0.045, -0.24, 0.01), Color("#b9c0ca"), 0.08)
+	for k in 3:
+		_seg(ci, Vector2(-0.045, -0.33 + 0.03 * float(k)), Vector2(0.045, -0.32 + 0.03 * float(k)), Color(0.35, 0.38, 0.45, 0.8), maxf(W * 0.7, 0.01))
+	_O(ci, win)
+	_hl(ci, PackedVector2Array([Vector2(-0.10, -0.54), Vector2(-0.12, -0.22)]), 0.02, 0.6)
+	_S(ci, _rr(-0.20, -0.12, 0.20, -0.04, 0.0), Color("#1d2433"), 0.05)
+	_S(ci, PackedVector2Array([Vector2(0.01, -0.12), Vector2(-0.03, -0.08), Vector2(0.0, -0.08), Vector2(-0.02, -0.04), Vector2(0.03, -0.085), Vector2(0.0, -0.085)]), Color("#f6c21a"), 0.0)
