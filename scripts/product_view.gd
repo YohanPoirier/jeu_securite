@@ -462,19 +462,22 @@ static func _ananas(ci: CanvasItem) -> void:
 
 
 static func _pasteque(ci: CanvasItem) -> void:
+	# couchée, la queue à gauche : les rayures vont d'un bout à l'autre (de la queue au bout opposé)
 	var cx := 0.0
 	var cy := -0.27
-	_S(ci, _el(cx, cy, 0.44, 0.27), Color("#2e7d32"), 0.10)
-	for k in range(-3, 4):
-		var x0 := float(k) * 0.125
+	var rx := 0.44
+	var ry := 0.27
+	_S(ci, _el(cx, cy, rx, ry), Color("#6cbf55"), 0.10)
+	for k in range(-2, 3):  # rayures foncées, en dents de scie
+		var y0 := float(k) * 0.105
 		var st := PackedVector2Array()
-		for i in 17:
-			var v := lerpf(-0.86, 0.86, float(i) / 16.0)
+		for i in 29:
+			var v := lerpf(-0.86, 0.86, float(i) / 28.0)
 			var sq := sqrt(1.0 - v * v)
-			st.append(Vector2(cx + x0 * sq + 0.016 * sin(float(i) * 1.4 + float(k)) * sq, cy + v * 0.27))
-		_L(ci, st, Color("#80c77a"), 0.045)
-	BipView.loop(ci, _el(cx, cy, 0.44, 0.27), OUTL, W)
-	_stick(ci, Vector2(cx - 0.43, cy - 0.01), Vector2(cx - 0.47, cy - 0.06), 0.03, Color("#7a6a2a"))
+			st.append(Vector2(cx + v * rx, cy + (y0 + (0.013 if i % 2 else -0.013)) * sq))
+		_L(ci, st, Color("#2b7a33"), 0.04)
+	BipView.loop(ci, _el(cx, cy, rx, ry), OUTL, W)
+	_stick(ci, Vector2(cx - rx + 0.01, cy - 0.01), Vector2(cx - rx - 0.04, cy - 0.06), 0.03, Color("#7a6a2a"))
 	_hl(ci, _arc(cx, cy, 0.33, 0.19, PI * 1.12, PI * 1.40, 6), 0.035, 0.4)
 
 
@@ -762,24 +765,33 @@ static func _saumon(ci: CanvasItem) -> void:
 
 
 static func _jambon(ci: CanvasItem) -> void:
-	# un jambon à l'os, couché : la tranche coupée à gauche, l'os qui dépasse à droite
-	var body := PackedVector2Array()
-	for i in 41:
-		var a := TAU * float(i) / 40.0
-		var v := Vector2(cos(a), sin(a))
-		var k := 1.0 - 0.50 * pow(maxf(0.0, v.x), 1.4)  # se resserre vers la droite (vers l'os)
-		body.append(Vector2(-0.04 + v.x * 0.36, -0.22 + v.y * 0.21 * k))
-	_stick(ci, Vector2(0.28, -0.22), Vector2(0.43, -0.27), 0.055, Color("#f6f0e2"))
-	_disc(ci, Vector2(0.44, -0.30), 0.035, Color("#f6f0e2"))
-	_disc(ci, Vector2(0.455, -0.245), 0.035, Color("#f6f0e2"))
+	# un jambon à l'os, couché : la tranche coupée à gauche (le plus gros), qui s'effile vers l'os à droite
+	var x0 := -0.30
+	var x1 := 0.30
+	var top := PackedVector2Array()
+	var bot := PackedVector2Array()
+	for i in 21:
+		var u := float(i) / 20.0
+		var x := lerpf(x0, x1, u)
+		top.append(Vector2(x, -0.44 - 0.03 * sin(PI * u * 0.8) + 0.25 * pow(u, 1.6)))
+		bot.append(Vector2(x, -0.02 - 0.16 * pow(u, 2.0)))
+	var body := top.duplicate()
+	for i in range(20, -1, -1):
+		body.append(bot[i])
+	_stick(ci, Vector2(0.27, -0.20), Vector2(0.43, -0.25), 0.055, Color("#f6f0e2"))
+	_disc(ci, Vector2(0.44, -0.28), 0.035, Color("#f6f0e2"))
+	_disc(ci, Vector2(0.455, -0.225), 0.035, Color("#f6f0e2"))
 	_S(ci, body, Color("#c9704f"), 0.14)  # la couenne dorée
 	for i in 3:
-		var x := -0.02 + 0.10 * float(i)
-		_seg(ci, Vector2(x, -0.40 + 0.03 * float(i)), Vector2(x + 0.06, -0.05 - 0.03 * float(i)), Color(0.5, 0.22, 0.12, 0.35), maxf(W, 0.018))
-	_S(ci, _el(-0.30, -0.22, 0.11, 0.19, 0.0, 30), Color("#f7f1e6"), 0.04)  # tranche : gras blanc
-	BipView.fill(ci, _el(-0.30, -0.22, 0.085, 0.155, 0.0, 30), Color("#f7a1ad"), Color("#e27688"))  # rose
-	_disc(ci, Vector2(-0.29, -0.20), 0.025, Color("#f6f0e2"))
-	_hl(ci, _arc(-0.04, -0.22, 0.26, 0.15, PI * 1.25, PI * 1.55, 6), 0.035, 0.35)
+		var x := -0.12 + 0.11 * float(i)
+		var u := (x - x0) / (x1 - x0)
+		var yt := -0.44 + 0.25 * pow(u, 1.6) + 0.04
+		var yb := -0.02 - 0.16 * pow(u, 2.0) - 0.04
+		_seg(ci, Vector2(x, yt), Vector2(x + 0.05, yb), Color(0.5, 0.22, 0.12, 0.35), maxf(W, 0.018))
+	_S(ci, _el(-0.30, -0.24, 0.13, 0.24, 0.0, 32), Color("#f7f1e6"), 0.04)  # tranche : gras blanc, plus grande que le corps
+	BipView.fill(ci, _el(-0.30, -0.24, 0.105, 0.20, 0.0, 32), Color("#f7a1ad"), Color("#e27688"))  # rose
+	_disc(ci, Vector2(-0.29, -0.22), 0.028, Color("#f6f0e2"))
+	_hl(ci, PackedVector2Array([Vector2(-0.08, -0.40), Vector2(0.12, -0.33)]), 0.035, 0.35)
 
 
 static func _pizza(ci: CanvasItem) -> void:
