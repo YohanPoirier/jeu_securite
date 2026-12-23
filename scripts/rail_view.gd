@@ -1969,7 +1969,7 @@ func _draw_store(lay: Dictionary) -> void:
 ## les bips, le ticket, à quelle étape du passage en caisse on en est.
 const BipView = preload("res://scripts/bip_view.gd")
 var bip_head := -1
-const PORTAL_X := 1.30  # milieu du portique, en cases depuis la case du robot (sur le tapis)
+const PORTAL_X := 0.95  # milieu du portique, en cases depuis la case du robot (sur le tapis)
 const BIP_SLIDE := 0.85  # durée de la glissade d'un article, du portique au bout du tapis (ticks)
 
 
@@ -2063,13 +2063,17 @@ func _draw_bip_fg(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		var label := "Pas à vendre !"
 		var font := ThemeDB.fallback_font
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var bp := Vector2(rc.position.x + cell * PORTAL_X - tw - 34, rc.position.y - cell * 0.30)
+		var bp := Vector2(rc.position.x + cell * (PORTAL_X + 0.24) + 8, rc.position.y - cell * 0.05 - 16)  # à droite de sa tête (comme le prix)
+		var hx := rc.position.x + cell * (PORTAL_X + 0.24)
+		var hy := rc.position.y - cell * 0.05
+		_ci.draw_colored_polygon(PackedVector2Array([Vector2(hx - 2, hy + 2), Vector2(hx + 10, hy - 5), Vector2(hx + 10, hy + 5)]), Color(0.2, 0.22, 0.28))
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(1, 1, 1, 0.96)
 		sb.set_corner_radius_all(8)
 		sb.border_color = Color(0.2, 0.22, 0.28)
 		sb.set_border_width_all(1)
 		_ci.draw_style_box(sb, Rect2(bp, Vector2(tw + 14, 22)))
+		_ci.draw_colored_polygon(PackedVector2Array([Vector2(hx, hy + 1), Vector2(hx + 11, hy - 4), Vector2(hx + 11, hy + 4)]), Color.WHITE)
 		_ci.draw_string(font, bp + Vector2(7, 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.75, 0.2, 0.2))
 	if hovered:
 		var hr := Rect2(rc.position + Vector2(cell * (PORTAL_X - 0.25), -cell * 0.20), Vector2(cell * 0.5, cell * 0.78))

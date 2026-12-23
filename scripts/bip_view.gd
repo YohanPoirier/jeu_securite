@@ -210,16 +210,6 @@ static func _ticket_head(ci: CanvasItem, P: Dictionary, m: Vector2, rot: float, 
 	var head := rr(Rect2(-0.155, -0.179, 0.31, 0.25), 0.07)
 	shape(ci, head, Color("#ffffff"), Color("#dfe5ee"))
 	ci.draw_arc(Vector2(-0.06, -0.104), 0.08, PI * 1.05, PI * 1.4, 8, Color(1, 1, 1, 0.9), 0.016, true)
-	var roll := rr(Rect2(-0.125, -0.264, 0.25, 0.09), 0.045)
-	shape(ci, roll, Color("#fffdf3"), Color("#eee7cf"))
-	var spin := float(P.spin)
-	for i in 4:
-		var xx := -0.08 + fposmod(0.04 * float(i) + spin * 0.02, 0.16)
-		ci.draw_line(Vector2(xx, -0.256), Vector2(xx, -0.182), Color(0.78, 0.74, 0.62, 0.6), 0.006, true)
-	for sx in [-1.0, 1.0]:
-		disc(ci, Vector2(sx * 0.122, -0.219), 0.042, Color("#f7f2e2"), 0.012)
-		ci.draw_arc(Vector2(sx * 0.122, -0.219), 0.026, spin, spin + 4.5, 14, Color("#cfc3a2"), 0.008, true)
-		disc(ci, Vector2(sx * 0.122, -0.219), 0.012, PY_BLUE, 0.006)
 	eye(ci, Vector2(-0.055, -0.094), 0.026, Color("#1b2a44"), P)
 	eye(ci, Vector2(0.055, -0.094), 0.026, Color("#1b2a44"), P)
 	glasses(ci, Vector2(-0.055, -0.094), Vector2(0.055, -0.094), 0.05, PY_BLUE.darkened(0.15), 0.018)
