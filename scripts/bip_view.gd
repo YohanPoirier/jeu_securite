@@ -1,13 +1,13 @@
 extends RefCounted
-## Dessin du robot caissier (Bip). Il n'a pas de bras : c'est la caisse qui fait passer les articles
-## (tunnel de scan sur le tapis) et qui reprend les décos (pince intégrée au comptoir) ; le robot, lui,
-## lit, calcule et annonce la somme, c'est-à-dire ce que programme le joueur. Trois versions à comparer :
-##   0 le robot-ticket, 1 le périscope, 2 la fusion des deux (tête du robot-ticket sur le cou du périscope).
-## Repère local : origine aux pieds du robot (cachés par le comptoir), une unité = la taille d'un
-## personnage (u pixels), x vers la droite, y vers le bas ; le haut du comptoir est à y = -0.315.
-##   draw_back  : le robot, avant le comptoir ;
-##   draw_front : ce qui passe devant le comptoir (le ticket), après les articles.
-## La pose P (regard, cou, ticket…) est calculée par la vue (rail_view.gd, _bip_pose).
+## Dessin de la caisse du robot (Bip) : un petit portique de bip posé sur le tapis roulant (le tapis
+## continue dessous, sans rupture), et la tête du robot posée sur le portique. Pas de bras : les
+## articles se bippent tout seuls en passant sous le portique ; le robot lit, calcule et annonce la
+## somme (ce que programme le joueur). Deux têtes à comparer : 0 celle du robot-ticket (le ticket sort
+## de sa bouche et pend devant le portique), 1 celle du périscope.
+##   draw_portal(ci, P, true)  : ce qui est derrière les articles (montants arrière) ;
+##   draw_portal(ci, P, false) : le reste (montants avant, linteau, laser, tête, ticket).
+## P est calculé par la vue (rail_view.gd, _bip_pose). Repères : le portique en cases (s pixels),
+## origine au milieu du dessus du linteau ; la tête en unités de personnage (u pixels).
 
 const OUTL := Color(0.10, 0.11, 0.15)
 const PY_BLUE := Color("#2f7fd6")
@@ -72,20 +72,6 @@ static func sm(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
 
 
-## coude d'un bras à deux segments (de longueurs l1, l2) de l'épaule s à la main h ; up : coude vers le haut
-static func elbow(s: Vector2, h: Vector2, l1: float, l2: float, up: bool) -> Vector2:
-	var d := s.distance_to(h)
-	d = clampf(d, absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
-	var dir := (h - s).normalized()
-	var a := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
-	var hh := sqrt(maxf(0.0, l1 * l1 - a * a))
-	var base := s + dir * a
-	var perp := Vector2(-dir.y, dir.x)
-	var e1 := base + perp * hh
-	var e2 := base - perp * hh
-	return e1 if (e1.y < e2.y) == up else e2
-
-
 ## des yeux qui regardent (look : -1 gauche … 1 droite ; look_y : -1 haut … 1 bas), et qui clignent
 static func eye(ci: CanvasItem, c: Vector2, r: float, iris: Color, P: Dictionary) -> void:
 	var lk := Vector2(float(P.look), float(P.look_y)) * r * 0.45
@@ -108,22 +94,6 @@ static func glasses(ci: CanvasItem, c1: Vector2, c2: Vector2, r: float, col: Col
 		ci.draw_arc(c, r * 0.62, -2.5, -1.7, 6, Color(1, 1, 1, 0.75), w * 0.6, true)  # reflet
 	var mid := (c1 + c2) * 0.5
 	ci.draw_arc(Vector2(mid.x, c1.y + r * 0.1), (c2.x - c1.x) * 0.5 - r, PI * 1.15, PI * 1.85, 8, col, w, true)
-
-
-## pince à trois doigts arrondis (dans la direction dir) : celle de la caisse
-static func gripper(ci: CanvasItem, h: Vector2, dir: Vector2, r: float, col: Color, closed: bool) -> void:
-	var perp := Vector2(-dir.y, dir.x)
-	var spread := 0.60 if not closed else 0.26
-	var tips := [h + dir * r * 1.6 + perp * r * spread * 1.7, h + dir * r * 1.85, h + dir * r * 1.6 - perp * r * spread * 1.7]
-	for tp in tips:
-		ci.draw_line(h, tp, OUTL, r * 0.62 + 0.024, true)
-		ci.draw_circle(tp, r * 0.31 + 0.012, OUTL)
-	ci.draw_circle(h, r + 0.012, OUTL)
-	for tp in tips:
-		ci.draw_line(h, tp, col.darkened(0.15), r * 0.62, true)
-		ci.draw_circle(tp, r * 0.31, col.darkened(0.15))
-	ci.draw_circle(h, r, col)
-	ci.draw_circle(h - dir * r * 0.25 + perp * r * 0.3, r * 0.32, col.lightened(0.4))
 
 
 ## une déco du magasin (dessinée sur le tapis, dans la pince ou dans le bac), p : sa base, k : échelle
@@ -159,48 +129,77 @@ static func deco(ci: CanvasItem, p: Vector2, nm: String, k := 1.0) -> void:
 			ci.draw_line(p + Vector2(-0.035, -0.083) * k, p + Vector2(0.035, -0.083) * k, Color("#c0392b"), 0.014 * k, true)
 
 
-# ---------- le robot ----------
+# ---------- le portique et la tête ----------
 
-static func draw_back(ci: CanvasItem, P: Dictionary) -> void:
-	var f: Vector2 = P.feet
-	var u: float = P.u
-	ci.draw_set_transform(f, 0.0, Vector2(u, u))
-	match int(P.style):
-		0:
-			_back_ticket(ci, P)
-		1:
-			_back_periscope(ci, P, false)
-		2:
-			_back_periscope(ci, P, true)
-	ci.draw_set_transform(Vector2.ZERO)
+const HALF_W := 0.19  # demi-largeur du portique (en cases)
+const BEAM_H := 0.10  # hauteur du linteau
 
 
-static func draw_front(ci: CanvasItem, P: Dictionary) -> void:
-	if int(P.style) == 1:
+static func draw_portal(ci: CanvasItem, P: Dictionary, back: bool) -> void:
+	var b: Vector2 = P.base
+	var s: float = P.s
+	var front_y: float = P.belt_front
+	var back_y: float = P.belt_back
+	var item_y: float = P.belt_y
+	ci.draw_set_transform(b, 0.0, Vector2(s, s))
+	if back:  # montants arrière, sur le bord du fond du tapis
+		for sx in [-1.0, 1.0]:
+			var r := Rect2(Vector2(sx * 0.165 - 0.02, BEAM_H * 0.5), Vector2(0.04, back_y - BEAM_H * 0.5))
+			fill(ci, rr(r, 0.012), Color("#c3ccd9"), Color("#9aa6b8"))
+			loop(ci, rr(r, 0.012), OUTL, 0.010)
+		ci.draw_set_transform(Vector2.ZERO)
 		return
-	var f: Vector2 = P.feet
-	var u: float = P.u
-	ci.draw_set_transform(f, 0.0, Vector2(u, u))
-	_front_ticket(ci, P)
+	if bool(P.beep):  # rideau laser : l'article fait bip en passant
+		ci.draw_rect(Rect2(Vector2(-0.14, BEAM_H), Vector2(0.28, item_y - BEAM_H)), Color(1.0, 0.25, 0.25, 0.10))
+		for k in 5:
+			var x := lerpf(-0.12, 0.12, float(k) / 4.0)
+			ci.draw_line(Vector2(x, BEAM_H), Vector2(x, item_y), Color(1.0, 0.25, 0.25, 0.55), 0.008, true)
+	for sx in [-1.0, 1.0]:  # montants avant, jusqu'au bord du tapis
+		var r2 := Rect2(Vector2(sx * (HALF_W - 0.025) - 0.025, BEAM_H * 0.5), Vector2(0.05, front_y - BEAM_H * 0.5 + 0.01))
+		shape(ci, rr(r2, 0.014), Color("#f4f6fa"), Color("#cfd6e2"), 0.012)
+		ci.draw_line(Vector2(sx * (HALF_W - 0.025) - 0.012, BEAM_H), Vector2(sx * (HALF_W - 0.025) - 0.012, front_y - 0.02), Color(1, 1, 1, 0.8), 0.008, true)
+		shape(ci, rr(Rect2(Vector2(sx * (HALF_W - 0.025) - 0.035, front_y - 0.015), Vector2(0.07, 0.03)), 0.01), Color("#6b7486"), Color("#4b5263"), 0.010)
+	var beam := rr(Rect2(Vector2(-HALF_W - 0.02, 0.0), Vector2(2.0 * HALF_W + 0.04, BEAM_H)), 0.035)
+	shape(ci, beam, Color("#ffffff"), Color("#dfe5ee"), 0.012)
+	ci.draw_rect(Rect2(Vector2(-HALF_W - 0.005, BEAM_H * 0.52), Vector2(2.0 * HALF_W + 0.01, 0.022)), PY_BLUE)
+	for sx in [-1.0, 1.0]:  # voyants
+		var on := bool(P.beep)
+		disc(ci, Vector2(sx * 0.13, BEAM_H * 0.28), 0.016, Color("#ff5a5a") if on else Color("#61d67e"), 0.007)
+		if on:
+			ci.draw_circle(Vector2(sx * 0.13, BEAM_H * 0.28), 0.04, Color(1.0, 0.3, 0.3, 0.25))
+	# petit socle pivotant sous la tête
+	var dome := PackedVector2Array()
+	for i in 13:
+		var a := PI + PI * float(i) / 12.0
+		dome.append(Vector2(cos(a) * 0.075, sin(a) * 0.035))
+	shape(ci, dome, Color("#c4cfe0"), Color("#8796b3"), 0.010)
 	ci.draw_set_transform(Vector2.ZERO)
+	# la tête
+	var tilt := float(P.tilt)
+	var u: float = P.u
+	if int(P.head) == 0:
+		_ticket_head(ci, P, mouth(P), tilt, HEAD_K)
+		_front_ticket(ci, P)
+	else:
+		_periscope_head(ci, P, b + Vector2(0, -0.03 * s - 0.05 * u), tilt)
+	if bool(P.beep):
+		text(ci, b + Vector2(0.22 * s, -0.02 * s), "bip !", maxi(9, int(s * 0.15)), Color("#d63c3c"))
 
 
-# 0 — le robot-ticket : une imprimante à tickets, rouleau de papier sur la tête, la fente est sa
-# bouche ; le ticket sort et s'allonge à chaque article, il est coupé quand il annonce la somme.
-static func _back_ticket(ci: CanvasItem, P: Dictionary) -> void:
-	var bob := float(P.bob)
-	var body := rr(Rect2(-0.11, -0.66 + bob, 0.22, 0.44), 0.04)
-	shape(ci, body, Color("#ffffff"), Color("#d6dde8"))
-	ci.draw_rect(Rect2(-0.11, -0.55 + bob, 0.22, 0.04), PY_BLUE)
-	ci.draw_rect(Rect2(-0.11, -0.505 + bob, 0.22, 0.008), Color("#1d5aa3"))
-	loop(ci, body, OUTL, 0.016)
-	disc(ci, Vector2(-0.06, -0.455 + bob), 0.014, Color("#61d67e") if not bool(P.hs) else Color(0.4, 0.4, 0.4), 0.007)
-	shape(ci, rr(Rect2(0.02, -0.47 + bob, 0.06, 0.03), 0.008), Color("#ff7466"), Color("#d84a3d"), 0.009)
-	ci.draw_line(Vector2(-0.08, -0.40 + bob), Vector2(0.08, -0.40 + bob), Color("#b9c2cf"), 0.008, true)
-	ci.draw_line(Vector2(-0.08, -0.375 + bob), Vector2(0.08, -0.375 + bob), Color("#b9c2cf"), 0.008, true)
-	for sx in [-1.0, 1.0]:  # petites épaules rondes (pas de bras : la caisse manipule les articles)
-		disc(ci, Vector2(sx * 0.11, -0.62 + bob), 0.03, PY_BLUE, 0.012)
-	_ticket_head(ci, P, Vector2(0, -0.756 + bob * 1.3), 0.0, 1.0)
+const HEAD_K := 0.92  # taille de la tête du robot-ticket
+
+
+## la bouche-fente du robot-ticket (repère : P.feet, unités u), juste au-dessus du socle
+static func mouth(P: Dictionary) -> Vector2:
+	var s: float = P.s
+	var u: float = P.u
+	return Vector2(0, (-0.032 * s) / u - 0.071 * HEAD_K)
+
+
+static func text(ci: CanvasItem, at: Vector2, txt: String, fs: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	ci.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color.WHITE)
+	ci.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 ## la tête du robot-ticket, dessinée autour de sa fente-bouche placée en m, inclinée de rot, à l'échelle k
@@ -227,30 +226,26 @@ static func _ticket_head(ci: CanvasItem, P: Dictionary, m: Vector2, rot: float, 
 	for sx in [-1.0, 1.0]:
 		ci.draw_circle(Vector2(sx * 0.105, -0.029), 0.022, Color(1.0, 0.55, 0.6, 0.35))
 	shape(ci, rr(Rect2(-0.085, -0.014, 0.17, 0.028), 0.014), Color("#2a2f3a"), Color("#15181f"), 0.010)
-	ci.draw_set_transform(f, 0.0, Vector2(u, u))
-
-
-## où sort le ticket (la fente-bouche), dans le repère du robot
-static func slot_pos(P: Dictionary) -> Vector2:
-	if int(P.style) == 2:
-		return neck_top(P) + Vector2(0, -0.085).rotated(float(P.tilt))
-	return Vector2(0, -0.756 + float(P.bob) * 1.3)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 static func _front_ticket(ci: CanvasItem, P: Dictionary) -> void:
-	var slot := slot_pos(P)
-	var w := 0.11 * (0.85 if int(P.style) == 2 else 1.0)
+	var f: Vector2 = P.feet
+	var u: float = P.u
+	ci.draw_set_transform(f, 0.0, Vector2(u, u))
+	var slot := mouth(P) + Vector2(0, 0.014 * HEAD_K)
+	var w := 0.10
 	var L := float(P.ticket)
 	if L > 0.005:
 		_strip(ci, slot, L, w, PAPER, int(P.lines), float(P.t), bool(P.total_line))
 	var fall := float(P.tear)
 	if fall >= 0.0 and fall < 1.0:  # le morceau coupé tombe vers le client, puis s'efface
 		var L2 := float(P.torn_len)
-		var off := Vector2(0.02 * fall, 0.55 * fall * fall + 0.04 * fall)
+		var off := Vector2(-0.10 * fall, 0.45 * fall * fall + 0.04 * fall)
 		var a := 1.0 - sm((fall - 0.6) / 0.4)
-		ci.draw_set_transform(P.feet + (slot + off) * float(P.u), 0.25 * fall, Vector2(P.u, P.u))
+		ci.draw_set_transform(f + (slot + off) * u, -0.35 * fall, Vector2(u, u))
 		_strip(ci, Vector2.ZERO, L2, w, Color(PAPER, a), int(P.torn_lines), float(P.t), true, a)
-		ci.draw_set_transform(P.feet, 0.0, Vector2(P.u, P.u))
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 static func _strip(ci: CanvasItem, top: Vector2, L: float, w: float, col: Color, lines: int, t: float, total: bool, a := 1.0) -> void:
@@ -278,37 +273,10 @@ static func _strip(ci: CanvasItem, top: Vector2, L: float, w: float, col: Color,
 		ci.draw_line(Vector2(xt - w * 0.38, yt), Vector2(xt + w * 0.38, yt), Color(0.15, 0.16, 0.2, a), 0.014, true)
 
 
-# 1 — le périscope : un petit corps caché derrière le comptoir, un cou télescopique qui se baisse pour
-# lire les articles et se redresse pour le client ; tête jaune, deux grosses lunettes pour yeux.
-# 2 — la fusion : le même cou, avec la tête du robot-ticket (le ticket sort de sa bouche).
-static func _back_periscope(ci: CanvasItem, P: Dictionary, fusion: bool) -> void:
-	var col := PackedVector2Array()
-	for i in 17:
-		var a := PI + PI * float(i) / 16.0
-		col.append(Vector2(0, -0.30) + Vector2(cos(a) * 0.135, sin(a) * 0.11))
-	shape(ci, col, Color("#ffffff") if fusion else Color("#9fb4d6"), Color("#c9d3e2") if fusion else Color("#5f7299"))
-	ci.draw_line(Vector2(-0.125, -0.33), Vector2(0.125, -0.33), PY_BLUE if fusion else Color("#3d4c6b"), 0.014, true)
-	for i in 3:
-		disc(ci, Vector2(-0.05 + 0.05 * float(i), -0.36), 0.011, [Color("#61d67e"), Color("#f5c32a"), Color("#ef4b5a")][i], 0.006)
-	var top := neck_top(P)
-	var base := Vector2(0, -0.40)
-	var widths := [0.074, 0.058, 0.044]
-	for k in 3:
-		var a0 := base.lerp(top, float(k) / 3.0)
-		var a1 := base.lerp(top, minf(1.0, float(k + 1) / 3.0 + 0.04))
-		var w: float = widths[k]
-		var dv := (a1 - a0).normalized()
-		var pp := Vector2(-dv.y, dv.x) * w * 0.5
-		shape(ci, PackedVector2Array([a0 - pp, a0 + pp, a1 + pp, a1 - pp]), Color("#c4cfe0"), Color("#8796b3"), 0.012)
-		ci.draw_line(a0 - pp * 0.55, a1 - pp * 0.55, Color(1, 1, 1, 0.55), w * 0.18, true)
-		disc(ci, a1, w * 0.56, PY_BLUE if fusion else Color("#6c7ea3"), 0.010)
-	var tilt := float(P.tilt)
-	if fusion:  # la tête du robot-ticket, posée sur le cou (la bouche juste au-dessus du dernier tube)
-		_ticket_head(ci, P, slot_pos(P), tilt, 0.85)
-		return
-	var f: Vector2 = P.feet
+## la tête du périscope : boîtier jaune, casquette, deux grosses lunettes pour yeux
+static func _periscope_head(ci: CanvasItem, P: Dictionary, at: Vector2, tilt: float) -> void:
 	var u: float = P.u
-	ci.draw_set_transform(f + (top + Vector2(0, -0.02)) * u, tilt, Vector2(u, u))
+	ci.draw_set_transform(at, tilt, Vector2(u, u))
 	shape(ci, rr(Rect2(-0.16, -0.12, 0.32, 0.17), 0.06), Color("#ffd65a"), Color("#e9a92a"))
 	ci.draw_rect(Rect2(-0.16, -0.012, 0.32, 0.018), Color("#d18a1e"))
 	ci.draw_arc(Vector2(-0.07, -0.07), 0.06, PI * 1.05, PI * 1.45, 8, Color(1, 1, 1, 0.85), 0.014, true)
@@ -321,12 +289,4 @@ static func _back_periscope(ci: CanvasItem, P: Dictionary, fusion: bool) -> void
 		ci.draw_arc(c, 0.035, -2.6, -1.7, 6, Color(1, 1, 1, 0.9), 0.010, true)
 	ci.draw_rect(Rect2(-0.012, -0.058, 0.024, 0.022), Color("#1c2230"))
 	ci.draw_arc(Vector2(0, 0.0), 0.022, PI * 0.15, PI * 0.85, 8, OUTL, 0.010, true)
-	ci.draw_set_transform(f, 0.0, Vector2(u, u))
-
-
-## haut du cou télescopique (P.neck : 0 rentré … 1 sorti ; P.lean : penché vers le tapis)
-static func neck_top(P: Dictionary) -> Vector2:
-	var n := float(P.neck)
-	var sway := sin(float(P.t) * 1.3) * 0.02 * n
-	var lo := 0.26 if int(P.style) == 2 else 0.20
-	return Vector2(sway + float(P.lean) * 0.07, -0.40 - lerpf(lo, 0.62, n))
+	ci.draw_set_transform(Vector2.ZERO)
