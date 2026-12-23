@@ -3407,7 +3407,8 @@ func _co_item_x(lr: Rect2, s: float, co: Dictionary, j: int, t: float) -> float:
 			var u0 := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
 			return lerpf(maxf(right_x, px + s * 0.4) - float(j % 2) * s * 0.10, px, u0)
 		var f := clampf((t - sc) / BIP_SLIDE, 0.0, 1.0)
-		return lerpf(px, bin_x, 1.0 - (1.0 - f) * (1.0 - f))
+		var bin_r := lr.position.x + s * (0.18 + 0.12 * float(j))  # (plus espacés : le tapis va jusqu'au bout)
+		return lerpf(px, bin_r, 1.0 - (1.0 - f) * (1.0 - f))
 	if t < sc:
 		var u := clampf((t - put) / maxf(0.2, sc - put), 0.0, 1.0)
 		return lerpf(right_x - float(j % 2) * s * 0.10, scan_x, u)
@@ -3482,6 +3483,9 @@ func _cart_item_name(cl: Dictionary, k: int) -> String:
 		var names: Array = cl.co.get("articles0", [])
 		if j < names.size():
 			return String(names[j])
+	var pan: Array = cl.get("panier", [])  # (articles choisis d'avance pour ce client, s'il y en a)
+	if j < pan.size():
+		return String(pan[j])
 	var cat: Array = world.CATALOGUE.keys()
 	return cat[(int(cl.look) * 7 + j * 5) % cat.size()]
 
@@ -3626,7 +3630,7 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	draw_line(Vector2(x, y + s * 0.34), Vector2(x, y + s * 0.94), OUTL, 1.4)
 	# terminal de paiement, au bord du comptoir, tourné vers le client
 	var paying := _paying_at(p)
-	var tpe := Rect2(x + s * (0.30 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)
+	var tpe := Rect2(x + s * (0.03 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)
 	_box(tpe, Color("#2a303c"), 2, true, 1.0)
 	draw_rect(Rect2(tpe.position + Vector2(s * 0.02, s * 0.02), Vector2(s * 0.07, s * 0.04)), Color("#7dd3fc") if paying else Color("#3d4757"))
 	# mât : numéro de la caisse et afficheur du prix
@@ -4172,7 +4176,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		var n := mini(_items_in_hand(cl), 4)
 		for k in [1, 3, 0, 2]:  # (ceux du fond d'abord, un peu plus haut : un petit tas)
 			if k < n:
-				_cart_item(Vector2(cx + 0.235 + k * 0.075, -0.125 - (0.035 if k % 2 else 0.0)), 0.21, _cart_item_name(cl, k))
+				_cart_item(Vector2(cx + 0.265 + k * 0.048, -0.125 - (0.04 if k % 2 else 0.0)), 0.20, _cart_item_name(cl, k))
 		draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
 		for k in range(1, 5):
 			draw_line(Vector2(cx + 0.12 + k * 0.088, -0.40), Vector2(cx + 0.18 + k * 0.064, -0.12), Color("#8d98a8"), 0.008)

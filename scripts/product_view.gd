@@ -1498,17 +1498,63 @@ static func _macarons(ci: CanvasItem) -> void:
 
 # ---------- boucherie, poissonnerie, traiteur : la suite ----------
 
+## un saucisson sec entier : un peu courbé et bosselé, les bouts pincés et ficelés,
+## la fleur blanche poudreuse et quelques tours de ficelle, une boucle pour le pendre
 static func _saucisson(ci: CanvasItem) -> void:
-	_stick(ci, Vector2(-0.30, -0.14), Vector2(0.32, -0.15), 0.26, Color("#9a3b2e"))
-	for d: Vector2 in [Vector2(-0.16, -0.22), Vector2(0.02, -0.08), Vector2(0.20, -0.21), Vector2(0.30, -0.10), Vector2(-0.06, -0.20), Vector2(0.12, -0.12), Vector2(-0.30, -0.10)]:
-		_F(ci, _el(d.x, d.y, 0.035, 0.022, 0.3, 12), Color(0.95, 0.93, 0.89, 0.45))
-	for k in 7:  # le filet
-		var x := -0.28 + 0.085 * float(k)
-		_seg(ci, Vector2(x, -0.255), Vector2(x + 0.09, -0.035), Color(1, 1, 1, 0.55), maxf(W * 0.8, 0.012))
-		_seg(ci, Vector2(x + 0.09, -0.255), Vector2(x, -0.035), Color(1, 1, 1, 0.55), maxf(W * 0.8, 0.012))
-	_S(ci, _rr(-0.445, -0.165, -0.405, -0.115, 0.01), Color("#e8dcc0"), 0.05)  # les deux bouts ficelés
-	_S(ci, _rr(0.455, -0.175, 0.495, -0.125, 0.01), Color("#e8dcc0"), 0.05)
-	_L(ci, _arc(0.53, -0.23, 0.045, 0.065, PI * 0.6, PI * 2.2, 12), Color("#e8dcc0"), 0.02)
+	var n := 28
+	var ctr := []
+	var wid := []
+	for i in n + 1:
+		var t := float(i) / float(n)
+		ctr.append(Vector2(lerpf(-0.40, 0.40, t), -0.13 - 0.045 * sin(PI * t)))
+		wid.append(0.115 * pow(sin(PI * (0.015 + 0.97 * t)), 0.32) * (1.0 + 0.035 * sin(t * 23.0)))
+	var up := PackedVector2Array()
+	var dn := PackedVector2Array()
+	for i in n + 1:
+		var c: Vector2 = ctr[i]
+		var d: Vector2 = (ctr[mini(i + 1, n)] - ctr[maxi(i - 1, 0)]).normalized()
+		var nm := Vector2(d.y, -d.x)
+		up.append(c + nm * float(wid[i]))
+		dn.append(c - nm * float(wid[i]))
+	var body := up.duplicate()
+	for i in range(n, -1, -1):
+		body.append(dn[i])
+	BipView.fill(ci, body, Color("#8c3a2e"), Color("#5e231c"))
+	# la fleur : un voile blanc poudreux, plus dense sur le dessus
+	var veil := up.duplicate()
+	for i in range(n, -1, -1):
+		veil.append((ctr[i] as Vector2).lerp(dn[i], 0.25))
+	_F(ci, veil, Color(0.93, 0.90, 0.86, 0.22))
+	for b in [[0.10, 0.55, 0.050, 0.030], [0.22, 0.25, 0.045, 0.040], [0.33, 0.60, 0.060, 0.032], [0.46, 0.30, 0.050, 0.045],
+			[0.57, 0.62, 0.055, 0.030], [0.68, 0.20, 0.045, 0.040], [0.80, 0.55, 0.050, 0.032], [0.15, -0.2, 0.040, 0.030],
+			[0.40, -0.35, 0.050, 0.030], [0.62, -0.15, 0.045, 0.030], [0.86, 0.0, 0.035, 0.030], [0.28, 0.85, 0.050, 0.020], [0.74, 0.85, 0.050, 0.020]]:
+		var k := int(float(b[0]) * float(n))
+		var c: Vector2 = ctr[k]
+		var q := c + Vector2(0, -float(wid[k]) * float(b[1]))
+		_F(ci, _el(q.x, q.y, float(b[2]), float(b[3]), 0.2, 14), Color(0.94, 0.92, 0.88, 0.32))
+	for i in range(2, n - 1, 3):
+		var c: Vector2 = ctr[i]
+		_dot(ci, c + Vector2(0.01, -float(wid[i]) * 0.3), 0.008, Color(1, 1, 1, 0.6))
+	BipView.loop(ci, body, OUTL, W)
+	var twine := Color("#efe4c8")
+	for t in [0.25, 0.50, 0.75]:  # les tours de ficelle
+		var k := int(t * float(n))
+		_L(ci, PackedVector2Array([up[k] + Vector2(-0.006, 0.0), (up[k] + dn[k]) * 0.5 + Vector2(0.012, 0.0), dn[k] + Vector2(0.004, 0.0)]), OUTL, maxf(W * 2.2, 0.028))
+		_L(ci, PackedVector2Array([up[k] + Vector2(-0.006, 0.0), (up[k] + dn[k]) * 0.5 + Vector2(0.012, 0.0), dn[k] + Vector2(0.004, 0.0)]), twine, maxf(W * 1.0, 0.014))
+	var l0: Vector2 = ctr[0]
+	var l1: Vector2 = ctr[n]
+	_S(ci, _el(l0.x - 0.012, l0.y, 0.022, 0.026, 0.0, 12), twine, 0.06)  # nœud de gauche
+	_S(ci, _el(l1.x + 0.012, l1.y, 0.022, 0.026, 0.0, 12), twine, 0.06)  # nœud de droite et sa boucle
+	var loop_pts := PackedVector2Array()
+	for i in 15:
+		var a := lerpf(PI * 0.85, PI * 2.15, float(i) / 14.0)
+		loop_pts.append(l1 + Vector2(0.065, -0.045) + Vector2(cos(a) * 0.05, sin(a) * 0.06))
+	_L(ci, loop_pts, OUTL, maxf(W * 2.2, 0.026))
+	_L(ci, loop_pts, twine, maxf(W, 0.013))
+	var hl := PackedVector2Array()
+	for i in range(4, n - 4):
+		hl.append((ctr[i] as Vector2).lerp(up[i], 0.55))
+	_hl(ci, hl, 0.025, 0.25)
 
 
 static func _escargot(ci: CanvasItem, c: Vector2, r: float) -> void:
