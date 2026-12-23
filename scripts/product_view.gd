@@ -1237,23 +1237,19 @@ static func _flap(ci: CanvasItem, base: Vector2, tip: Vector2, w: float) -> void
 	_S(ci, PackedVector2Array([base + d * 0.55 - n * 0.6, tip, base + d * 0.55 + n * 0.6]), Color("#8cc63f"), 0.08)
 
 
-static func _kiwi_half(ci: CanvasItem, c: Vector2, r: float) -> void:
-	_S(ci, _el(c.x, c.y, r, r, 0.0, 30), Color("#8a6a3a"), 0.08)
-	BipView.fill(ci, _el(c.x, c.y, r * 0.86, r * 0.86, 0.0, 30), Color("#a6d64e"), Color("#6fae2c"))
-	for i in 16:
-		var a := TAU * float(i) / 16.0
-		var v := Vector2(cos(a), sin(a))
-		_seg(ci, c + v * r * 0.36, c + v * r * 0.78, Color(1, 1, 0.85, 0.35), maxf(W * 0.7, r * 0.03))
-	_F(ci, _el(c.x, c.y, r * 0.30, r * 0.26, 0.0, 20), Color("#f4f7dc"))
-	for i in 12:
-		var a := TAU * float(i) / 12.0 + 0.2
-		_F(ci, _el(c.x + cos(a) * r * 0.45, c.y + sin(a) * r * 0.45, r * 0.04, r * 0.075, a + PI / 2.0, 8), Color("#2a1e14"))
-	_hl(ci, _arc(c.x, c.y, r * 0.70, r * 0.70, PI * 1.10, PI * 1.38, 6), r * 0.10, 0.5)
+## un kiwi entier, couché : peau brune duveteuse
+static func _kiwi(ci: CanvasItem, c: Vector2, rx: float, ry: float, ang: float) -> void:
+	_S(ci, _rot(_ruf(c.x, c.y, rx, ry, 0.018, 34), c, ang), Color("#8a6a3a"), 0.12)
+	for d: Vector2 in [Vector2(-0.5, -0.3), Vector2(0.1, -0.5), Vector2(0.5, -0.1), Vector2(-0.2, 0.3), Vector2(0.3, 0.4), Vector2(-0.7, 0.1), Vector2(0.65, -0.45)]:
+		_dot(ci, c + Vector2(d.x * rx, d.y * ry).rotated(ang), ry * 0.06, Color("#b5946a"))
+	_dot(ci, c + Vector2(rx * 0.97, 0.0).rotated(ang), ry * 0.12, Color("#4a3418"))
+	_hl(ci, _rot(_arc(c.x, c.y, rx * 0.70, ry * 0.62, PI * 1.12, PI * 1.42, 6), c, ang), ry * 0.14, 0.35)
 
 
 static func _kiwis(ci: CanvasItem) -> void:
-	_kiwi_half(ci, Vector2(0.15, -0.16), 0.155)
-	_kiwi_half(ci, Vector2(-0.13, -0.17), 0.17)
+	_kiwi(ci, Vector2(0.02, -0.32), 0.18, 0.13, -0.10)
+	_kiwi(ci, Vector2(-0.15, -0.13), 0.19, 0.135, 0.12)
+	_kiwi(ci, Vector2(0.18, -0.13), 0.18, 0.13, -0.18)
 
 
 static func _mangue(ci: CanvasItem) -> void:
@@ -1322,21 +1318,18 @@ static func _coco(ci: CanvasItem) -> void:
 	_hl(ci, _arc(c.x, c.y, 0.17, 0.15, PI * 1.10, PI * 1.36, 6), 0.035, 0.3)
 
 
-static func _avocado_half(ci: CanvasItem, c: Vector2, r: float, ang: float, pit: bool) -> void:
-	_S(ci, _fig_pts(c, r, ang), Color("#35602a"), 0.08)
-	BipView.fill(ci, _fig_pts(c, r, ang, 0.86), Color("#eef2a6"), Color("#b0d45a"))
-	var pc := c + Vector2(0, 0.12).rotated(ang) * r
-	if pit:
-		_S(ci, _el(pc.x, pc.y, r * 0.42, r * 0.45, 0.0, 24), Color("#8a5a2e"), 0.15)
-		_dot(ci, pc + Vector2(-r * 0.15, -r * 0.18), r * 0.10, Color(1, 1, 1, 0.5))
-	else:
-		BipView.fill(ci, _el(pc.x, pc.y, r * 0.42, r * 0.45, 0.0, 24), Color("#c9da78"), Color("#e4ea9c"))
-		BipView.loop(ci, _el(pc.x, pc.y, r * 0.42, r * 0.45, 0.0, 24), Color(0.4, 0.5, 0.2, 0.5), maxf(W * 0.8, 0.012))
+## un avocat entier : en poire, peau sombre et granuleuse
+static func _avocado(ci: CanvasItem, c: Vector2, r: float, ang: float, col: Color) -> void:
+	_stick(ci, c + Vector2(0, -1.50).rotated(ang) * r, c + Vector2(0, -1.72).rotated(ang) * r, r * 0.14, Color("#6b4a22"))
+	_S(ci, _fig_pts(c, r, ang), col, 0.12)
+	for d: Vector2 in [Vector2(-0.4, 0.1), Vector2(0.3, -0.2), Vector2(0.1, 0.5), Vector2(-0.2, -0.6), Vector2(0.45, 0.35), Vector2(-0.5, 0.55), Vector2(0.05, -0.15)]:
+		_dot(ci, c + (d * r).rotated(ang), r * 0.05, Color(col.lightened(0.25), 0.8))
+	_hl(ci, _arc(c.x, c.y, r * 0.62, r * 0.62, PI * 1.08, PI * 1.38, 6), r * 0.13, 0.4)
 
 
 static func _avocats(ci: CanvasItem) -> void:
-	_avocado_half(ci, Vector2(0.15, -0.19), 0.18, 0.22, false)
-	_avocado_half(ci, Vector2(-0.14, -0.20), 0.19, -0.20, true)
+	_avocado(ci, Vector2(0.15, -0.19), 0.18, 0.25, Color("#4f7a2c"))
+	_avocado(ci, Vector2(-0.13, -0.20), 0.19, -0.22, Color("#33502a"))
 
 
 static func _artichaut(ci: CanvasItem) -> void:
@@ -1506,17 +1499,16 @@ static func _macarons(ci: CanvasItem) -> void:
 # ---------- boucherie, poissonnerie, traiteur : la suite ----------
 
 static func _saucisson(ci: CanvasItem) -> void:
-	_stick(ci, Vector2(-0.28, -0.14), Vector2(0.32, -0.15), 0.26, Color("#9a3b2e"))
-	for d: Vector2 in [Vector2(-0.16, -0.22), Vector2(0.02, -0.08), Vector2(0.20, -0.21), Vector2(0.30, -0.10), Vector2(-0.06, -0.20), Vector2(0.12, -0.12)]:
+	_stick(ci, Vector2(-0.30, -0.14), Vector2(0.32, -0.15), 0.26, Color("#9a3b2e"))
+	for d: Vector2 in [Vector2(-0.16, -0.22), Vector2(0.02, -0.08), Vector2(0.20, -0.21), Vector2(0.30, -0.10), Vector2(-0.06, -0.20), Vector2(0.12, -0.12), Vector2(-0.30, -0.10)]:
 		_F(ci, _el(d.x, d.y, 0.035, 0.022, 0.3, 12), Color(0.95, 0.93, 0.89, 0.45))
-	for k in 6:  # le filet
-		var x := -0.20 + 0.085 * float(k)
+	for k in 7:  # le filet
+		var x := -0.28 + 0.085 * float(k)
 		_seg(ci, Vector2(x, -0.255), Vector2(x + 0.09, -0.035), Color(1, 1, 1, 0.55), maxf(W * 0.8, 0.012))
 		_seg(ci, Vector2(x + 0.09, -0.255), Vector2(x, -0.035), Color(1, 1, 1, 0.55), maxf(W * 0.8, 0.012))
-	_S(ci, _el(-0.29, -0.14, 0.06, 0.13, 0.0, 24), Color("#b4413c"), 0.06)
-	for d: Vector2 in [Vector2(-0.30, -0.20), Vector2(-0.27, -0.12), Vector2(-0.31, -0.08), Vector2(-0.28, -0.17)]:
-		_dot(ci, d, 0.012, Color("#f6e6dc"))
-	_L(ci, _arc(0.47, -0.22, 0.05, 0.07, PI * 0.6, PI * 2.2, 12), Color("#e8dcc0"), 0.02)
+	_S(ci, _rr(-0.445, -0.165, -0.405, -0.115, 0.01), Color("#e8dcc0"), 0.05)  # les deux bouts ficelés
+	_S(ci, _rr(0.455, -0.175, 0.495, -0.125, 0.01), Color("#e8dcc0"), 0.05)
+	_L(ci, _arc(0.53, -0.23, 0.045, 0.065, PI * 0.6, PI * 2.2, 12), Color("#e8dcc0"), 0.02)
 
 
 static func _escargot(ci: CanvasItem, c: Vector2, r: float) -> void:
@@ -1541,24 +1533,36 @@ static func _escargots(ci: CanvasItem) -> void:
 	_escargot(ci, Vector2(0.24, -0.15), 0.12)
 
 
+## une huître fermée : coquille rugueuse aux couches ondulées
 static func _oyster(ci: CanvasItem, c: Vector2, rx: float, ry: float, ang: float) -> void:
-	_S(ci, _rot(_ruf(c.x, c.y, rx, ry, 0.07, 11), c, ang), Color("#8f979e"), 0.12)
-	BipView.fill(ci, _el(c.x, c.y, rx * 0.78, ry * 0.70, ang, 30), Color("#f6f8fa"), Color("#c9d1d9"))
-	var fl := _rot(_ruf(c.x + rx * 0.05, c.y, rx * 0.50, ry * 0.42, 0.08, 9), c, ang)
-	_F(ci, fl, Color("#d8ccb4"))
-	BipView.loop(ci, fl, Color("#8f8574"), maxf(W, 0.014))
-	_dot(ci, c + Vector2(-rx * 0.35, -ry * 0.30).rotated(ang), ry * 0.12, Color(1, 1, 1, 0.8))
+	_S(ci, _rot(_ruf(c.x, c.y, rx, ry, 0.08, 9), c, ang), Color("#9a9c8e"), 0.14)
+	for k in 2:
+		var f := 0.72 - 0.26 * float(k)
+		BipView.loop(ci, _rot(_ruf(c.x + rx * 0.10 * float(k + 1), c.y, rx * f, ry * f, 0.10, 7, float(k)), c, ang), Color(0.35, 0.36, 0.3, 0.55), maxf(W, 0.014))
+	_dot(ci, c + Vector2(-rx * 0.45, -ry * 0.35).rotated(ang), ry * 0.10, Color(1, 1, 1, 0.5))
 
 
 static func _huitres(ci: CanvasItem) -> void:
-	_oyster(ci, Vector2(0.15, -0.17), 0.23, 0.14, 0.22)
-	_oyster(ci, Vector2(-0.14, -0.15), 0.24, 0.145, -0.18)
-	_lemon(ci, Vector2(0.34, -0.06), 0.08, 0.055, 0.2, Color("#ffde3a"))
+	# une bourriche : petit panier en lattes de bois, les huîtres fermées sur des algues
+	for sx: float in [-1.0, 1.0]:
+		_leaf(ci, Vector2(sx * 0.20, -0.30), Vector2(sx * 0.40, -0.40), 0.035, Color("#4f8f3a"), false)
+	_oyster(ci, Vector2(0.02, -0.38), 0.17, 0.09, 0.15)
+	_oyster(ci, Vector2(-0.16, -0.32), 0.18, 0.095, -0.20)
+	_oyster(ci, Vector2(0.18, -0.31), 0.17, 0.09, 0.25)
+	var bk := PackedVector2Array([Vector2(-0.38, -0.28), Vector2(0.38, -0.28), Vector2(0.33, 0.0), Vector2(-0.33, 0.0)])
+	_S(ci, bk, Color("#dcb57a"), 0.10)
+	for i in 6:
+		var x := lerpf(-0.30, 0.30, float(i) / 5.0)
+		_seg(ci, Vector2(x * 1.08, -0.27), Vector2(x, -0.01), Color(0.5, 0.33, 0.15, 0.5), maxf(W, 0.016))
+	_seg(ci, Vector2(-0.36, -0.15), Vector2(0.36, -0.15), Color(0.5, 0.33, 0.15, 0.5), maxf(W, 0.016))
+	_S(ci, _rr(-0.39, -0.31, 0.39, -0.27, 0.01), Color("#c99a5a"), 0.08)
 
 
 static func _sushis(ci: CanvasItem) -> void:
-	_S(ci, PackedVector2Array([Vector2(-0.44, -0.07), Vector2(0.44, -0.07), Vector2(0.48, -0.13), Vector2(-0.40, -0.13)]), Color("#d29a5c"), 0.06)
-	_S(ci, _rr(-0.44, -0.07, 0.44, 0.0, 0.0), Color("#a86f3a"), 0.08)
+	# la barquette fermée : fond noir, couvercle transparent
+	_S(ci, PackedVector2Array([Vector2(-0.44, -0.07), Vector2(0.44, -0.07), Vector2(0.48, -0.13), Vector2(-0.40, -0.13)]), Color("#3a3f48"), 0.06)
+	_S(ci, _rr(-0.44, -0.07, 0.44, 0.0, 0.0), Color("#23272f"), 0.08)
+	_F(ci, PackedVector2Array([Vector2(-0.43, -0.12), Vector2(-0.30, -0.115), Vector2(-0.28, -0.135), Vector2(-0.36, -0.15)]), Color("#4caf50"))
 	for n in [[-0.24, Color("#ff8a65"), true], [0.02, Color("#ffd54f"), false]]:  # deux nigiris : saumon, omelette
 		var x := float(n[0])
 		_S(ci, _rr(x - 0.12, -0.24, x + 0.12, -0.11, 0.06), Color("#fbfbf6"), 0.04)
@@ -1577,6 +1581,12 @@ static func _sushis(ci: CanvasItem) -> void:
 	_S(ci, _el(mx, -0.29, 0.10, 0.035, 0.0, 24), Color("#fbfbf6"), 0.03)
 	_F(ci, _el(mx, -0.29, 0.04, 0.015, 0.0, 14), Color("#ff8a65"))
 	_dot(ci, Vector2(mx + 0.015, -0.293), 0.009, Color("#6cbf55"))
+	var lid := _rr(-0.46, -0.40, 0.46, -0.08, 0.06)
+	_F(ci, lid, Color(0.85, 0.93, 1.0, 0.22))
+	BipView.loop(ci, lid, Color(OUTL, 0.75), W)
+	_hl(ci, PackedVector2Array([Vector2(-0.38, -0.36), Vector2(0.20, -0.36)]), 0.02, 0.7)
+	_S(ci, _rr(0.18, -0.30, 0.40, -0.20, 0.01), Color("#ff8f1f"), 0.06)  # l'étiquette
+	_seg(ci, Vector2(0.21, -0.25), Vector2(0.36, -0.25), Color.WHITE, 0.014)
 
 
 # ---------- épicerie : la suite ----------
@@ -1617,25 +1627,27 @@ static func _olives(ci: CanvasItem) -> void:
 
 
 static func _sardines(ci: CanvasItem) -> void:
+	# la boîte fermée, vue un peu de dessus : couvercle imprimé et anneau d'ouverture
 	var top := PackedVector2Array([Vector2(-0.42, -0.08), Vector2(0.36, -0.08), Vector2(0.44, -0.30), Vector2(-0.34, -0.30)])
 	_G(ci, top, Color("#eef1f4"), Color("#c9d0d8"))
-	_F(ci, PackedVector2Array([Vector2(-0.38, -0.10), Vector2(0.33, -0.10), Vector2(0.40, -0.28), Vector2(-0.31, -0.28)]), Color("#d9c48a"))
-	for k in 3:
-		var y := -0.25 + 0.06 * float(k)
-		var x := -0.28 + 0.03 * (2.0 - float(k))
-		var body := PackedVector2Array()
-		for i in 13:
-			var t := float(i) / 12.0
-			body.append(Vector2(x + 0.56 * t, y - 0.028 * sin(PI * t) - 0.004))
-		for i in range(12, -1, -1):
-			var t := float(i) / 12.0
-			body.append(Vector2(x + 0.56 * t, y + 0.026 * sin(PI * t) + 0.004))
-		_G(ci, body, Color("#8aa0bc"), Color("#dfe6ee"))
-		_S(ci, PackedVector2Array([Vector2(x + 0.55, y), Vector2(x + 0.62, y - 0.03), Vector2(x + 0.61, y + 0.03)]), Color("#7d93b0"), 0.05)
-		_dot(ci, Vector2(x + 0.04, y - 0.006), 0.007, OUTL)
+	var lab := PackedVector2Array([Vector2(-0.36, -0.10), Vector2(0.24, -0.10), Vector2(0.31, -0.28), Vector2(-0.29, -0.28)])
+	_S(ci, lab, Color("#2f6fc0"), 0.08)
+	var y := -0.19
+	var x := -0.24
+	var body := PackedVector2Array()
+	for i in 13:
+		var t := float(i) / 12.0
+		body.append(Vector2(x + 0.40 * t + 0.03 * (1.0 - t), y - 0.035 * sin(PI * t) - 0.004))
+	for i in range(12, -1, -1):
+		var t := float(i) / 12.0
+		body.append(Vector2(x + 0.40 * t + 0.03 * (1.0 - t), y + 0.03 * sin(PI * t) + 0.004))
+	_G(ci, body, Color("#aebdd0"), Color("#eef2f6"))
+	_S(ci, PackedVector2Array([Vector2(x + 0.42, y), Vector2(x + 0.50, y - 0.035), Vector2(x + 0.49, y + 0.035)]), Color("#9fb0c6"), 0.05)
+	_dot(ci, Vector2(x + 0.07, y - 0.006), 0.008, OUTL)
+	BipView.loop(ci, _el(0.36, -0.19, 0.045, 0.03, -0.3, 18), Color("#8d95a3"), maxf(W * 1.8, 0.02))
 	_S(ci, _rr(-0.42, -0.08, 0.36, 0.0, 0.02), Color("#c4cbd3"), 0.10)
-	_stick(ci, Vector2(0.42, -0.31), Vector2(0.47, -0.10), 0.07, Color("#d5dbe2"))
-	_L(ci, _arc(0.425, -0.31, 0.022, 0.02, 0.0, TAU * 0.9, 10), OUTL, maxf(W * 0.8, 0.012))
+	_S(ci, PackedVector2Array([Vector2(0.36, 0.0), Vector2(0.44, -0.22), Vector2(0.44, -0.30), Vector2(0.36, -0.08)]), Color("#aab3bd"), 0.06)
+	_seg(ci, Vector2(-0.40, -0.04), Vector2(0.34, -0.04), Color(1, 1, 1, 0.5), maxf(W, 0.012))
 
 
 static func _maple_leaf(c: Vector2, s: float) -> PackedVector2Array:
@@ -1797,11 +1809,7 @@ static func _limonade(ci: CanvasItem) -> void:
 
 static func _candle(ci: CanvasItem, x0: float, x1: float, top: float, col: Color) -> void:
 	var cx := (x0 + x1) * 0.5
-	var fc := Vector2(cx, top - 0.085)
-	_dot(ci, fc, 0.075, Color(1.0, 0.85, 0.3, 0.22))
-	_seg(ci, Vector2(cx, top), Vector2(cx, top - 0.04), OUTL, maxf(W, 0.012))
-	_S(ci, _fig_pts(fc, 0.034, 0.0), Color("#ffd54f"), 0.08)
-	_F(ci, _fig_pts(fc + Vector2(0, 0.01), 0.017, 0.0), Color("#ff8f1f"))
+	_seg(ci, Vector2(cx, top + 0.005), Vector2(cx + 0.008, top - 0.045), OUTL, maxf(W * 1.2, 0.016))  # mèche (éteinte, jamais allumée)
 	_S(ci, _rr(x0, top, x1, 0.0, 0.012), col, 0.10)
 	_F(ci, _el(cx, top + 0.006, (x1 - x0) * 0.42, 0.012, 0.0, 16), col.lightened(0.2))
 	_hl(ci, PackedVector2Array([Vector2(x0 + 0.03, top + 0.04), Vector2(x0 + 0.03, -0.03)]), 0.022, 0.45)
@@ -1811,6 +1819,8 @@ static func _bougies(ci: CanvasItem) -> void:
 	_candle(ci, -0.31, -0.13, -0.66, Color("#f7f3ea"))
 	_candle(ci, -0.09, 0.09, -0.46, Color("#d9343a"))
 	_candle(ci, 0.13, 0.31, -0.32, Color("#f2e3c0"))
+	_S(ci, _rr(-0.33, -0.20, 0.33, -0.10, 0.0), Color("#e9b93a"), 0.08)  # le ruban qui les tient ensemble
+	_S(ci, _el(0.0, -0.15, 0.04, 0.035, 0.0, 14), Color("#d9a92e"), 0.08)
 
 
 static func _piles(ci: CanvasItem) -> void:
