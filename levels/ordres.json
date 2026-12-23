@@ -10,9 +10,9 @@
   "#,,..........,,#",
   "#,,RRRRRRRRRR,,#",
   "#,,,,,,,,,,,,,,#",
-  "#,,KKKKKKK,,,,,#",
+  "#,,KKKKKKKK,,,,#",
   "#,,,,,,,,,,,,,,#",
-  "#,,KKKKKKK,,,,,#",
+  "#,,KKKKKKKK,,,,#",
   "#,,,,,,,,,,,,,,#",
   "#O##############"
  ],
@@ -40,7 +40,7 @@
  ],
  "id": "ordres",
  "titre": "La vigie",
- "enonce": "Otto a transformé le coin vide à droite des caisses en coin fruits et légumes : 25 cageots, un par case, et les clients passent juste devant. Problème : des fruits et des légumes pourrissent pendant la journée. Un cageot pourri dégoûte les clients qui passent devant, et s'il reste trop longtemps, il gâte les cageots voisins.\n\nOtto, qui d'habitude ne jure que par les robots, a embauché une employée : Mme Lucienne, la vigie. Perchée sur sa chaise haute, elle surveille les cageots avec ses jumelles et annonce la ligne et la colonne de chaque cageot pourri. Il a aussi acheté un drone, Pollen, avec son programme principal : i, j = reception_ordre() range la ligne dans i et la colonne dans j, puis remplacer() change le cageot (une pince remonte le pourri, une autre descend du frais). Robo, lui, continue sa patrouille dans l'allée avec le programme que tu lui as écrit au tuto 8.\n\nLe programme de Pollen appelle aller(i, j), qui doit l'emmener au-dessus du cageot de la ligne i et de la colonne j. Mais Pollen ne sait pas encore faire ça : écris la fonction aller. Ses capteurs ligne() et colonne() lui disent où il se trouve (les numéros sont écrits sur les bords du plan). Il vole : les clients ne le gênent pas.\n\nUn cageot pourri gâte ses voisins au bout de 30 ticks. 6 cageots pourris en même temps, et Otto ferme le rayon.",
+ "enonce": "Otto a transformé le coin vide à droite des caisses en coin fruits et légumes : 16 cageots, un par case, et les clients passent juste devant. Problème : des fruits et des légumes pourrissent pendant la journée. Un cageot pourri dégoûte les clients qui passent devant, et s'il reste trop longtemps, il gâte les cageots voisins.\n\nOtto, qui d'habitude ne jure que par les robots, a embauché une employée : Mme Lucienne, la vigie. Perchée sur sa chaise haute, elle surveille les cageots avec ses jumelles et annonce la ligne et la colonne de chaque cageot pourri. Il a aussi acheté un drone, Pollen, avec son programme principal : i, j = reception_ordre() range la ligne dans i et la colonne dans j, puis remplacer() change le cageot (une pince remonte le pourri, une autre descend du frais). Robo, lui, continue sa patrouille dans l'allée avec le programme que tu lui as écrit au tuto 8.\n\nLe programme de Pollen appelle aller(i, j), qui doit l'emmener au-dessus du cageot de la ligne i et de la colonne j. Mais Pollen ne sait pas encore faire ça : écris la fonction aller. Ses capteurs ligne() et colonne() lui disent où il se trouve (les numéros sont écrits sur les bords du plan). Il vole : les clients ne le gênent pas.\n\nUn cageot pourri gâte ses voisins au bout de 30 ticks. 6 cageots pourris en même temps, et Otto ferme le rayon.",
  "robots": [
   {
    "id": "robo",
@@ -58,7 +58,7 @@
    "drone": true,
    "depart": [
     13,
-    5
+    6
    ],
    "orientation": "ouest",
    "api": [
@@ -99,7 +99,7 @@
  ],
  "vigie": [
   14,
-  5
+  6
  ],
  "ordres": true,
  "taches": {},
@@ -111,8 +111,8 @@
  "etals": {
   "zone": [
    [
-    10,
-    6
+    11,
+    7
    ],
    [
     14,

@@ -255,9 +255,9 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 
 
 ## Les fruits et légumes du coin des étals, ligne par ligne (si le niveau n'en donne pas la liste).
-const ETAL_PRODUITS := ["Pommes", "Salade", "Bananes", "Tomates", "Raisin", "Carottes", "Citrons", "Brocoli",
-	"Fraises", "Aubergine", "Kiwis", "Potiron", "Mangue", "Champignons", "Figues", "Radis", "Poires", "Poivrons",
-	"Grenade", "Avocats", "Cerises", "Artichaut", "Melon", "Poireaux", "Pastèque", "Asperges",
+const ETAL_PRODUITS := ["Pommes", "Salade", "Bananes", "Tomates", "Poires", "Carottes", "Raisin", "Poivrons",
+	"Citrons", "Brocoli", "Cerises", "Aubergine", "Melon", "Poireaux", "Fraises", "Potiron",
+	"Kiwis", "Champignons", "Mangue", "Radis", "Figues", "Grenade", "Avocats", "Artichaut", "Pastèque", "Asperges",
 	"Framboises", "Noix de coco", "Ananas", "Fenouil", "Litchis", "Fruit du dragon", "Chou romanesco", "Maïs",
 	"Physalis", "Choux de Bruxelles", "Ramboutans", "Gingembre"]
 
