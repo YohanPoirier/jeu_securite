@@ -94,14 +94,16 @@ const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
 ## Les prix du magasin, en pyastres (une monnaie imaginaire, à prix entiers). Les produits en F ont des
 ## prix pairs : la fête du F fait moitié prix sans tomber sur des demi-pyastres.
 const CATALOGUE := {
-	"Pommes": 4, "Bananes": 3, "Fraises": 6, "Framboises": 6, "Figues": 8, "Citrons": 3, "Ananas": 5, "Pastèque": 7,
-	"Raisin": 4, "Tomates": 3, "Carottes": 2, "Salade": 2, "Brocoli": 3, "Champignons": 4, "Fenouil": 2,
-	"Lait": 3, "Beurre": 5, "Yaourts": 3, "Fromage": 8, "Œufs": 4,
-	"Pain": 2, "Baguette": 1, "Croissants": 4,
-	"Poulet": 9, "Saumon": 11, "Jambon": 5, "Pizza": 7,
-	"Riz": 3, "Pâtes": 2, "Farine": 4, "Sucre": 2, "Huile": 6, "Ketchup": 3, "Confiture": 5, "Miel": 9, "Chocolat": 6,
-	"Biscuits": 3, "Céréales": 5, "Chips": 3, "Café": 7, "Thé": 5,
-	"Frites": 4, "Glace": 6, "Jus d'orange": 4, "Eau": 1, "Savon": 2, "Dentifrice": 3, "Papier toilette": 6}
+	"Pommes": 4, "Bananes": 3, "Fraises": 6, "Framboises": 6, "Figues": 8, "Citrons": 3, "Ananas": 5, "Pastèque": 7, "Raisin": 4, "Kiwis": 3, "Mangue": 4, "Litchis": 5, "Grenade": 4, "Fruit du dragon": 8, "Noix de coco": 5,
+	"Tomates": 3, "Carottes": 2, "Salade": 2, "Brocoli": 3, "Champignons": 4, "Fenouil": 2, "Avocats": 4, "Artichaut": 3, "Aubergine": 2, "Potiron": 6, "Radis": 2, "Chou romanesco": 4, "Asperges": 7,
+	"Lait": 3, "Beurre": 5, "Yaourts": 3, "Fromage": 8, "Camembert": 4, "Œufs": 4, "Flan": 2,
+	"Pain": 2, "Baguette": 1, "Croissants": 4, "Fougasse": 4, "Brioche": 3, "Macarons": 9,
+	"Poulet": 9, "Saumon": 11, "Jambon": 5, "Saucisson": 6, "Escargots": 12, "Huîtres": 14, "Sushis": 10, "Pizza": 7,
+	"Riz": 3, "Pâtes": 2, "Farine": 4, "Sucre": 2, "Huile": 6, "Ketchup": 3, "Cornichons": 3, "Olives": 4, "Sardines": 3, "Confiture": 5, "Miel": 9, "Sirop d'érable": 11, "Chocolat": 6, "Biscuits": 3, "Céréales": 5, "Chips": 3, "Guimauves": 3, "Calissons": 13, "Café": 7, "Thé": 5,
+	"Bûche de Noël": 15, "Galette des rois": 12, "Papillotes": 7,
+	"Frites": 4, "Glace": 6,
+	"Jus d'orange": 4, "Eau": 1, "Limonade": 2,
+	"Savon": 2, "Dentifrice": 3, "Papier toilette": 6, "Bougies": 5, "Piles": 6}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
 const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes
@@ -590,12 +592,20 @@ func _robot_cashier(c: Vector2i) -> Dictionary:
 
 ## Les articles d'un client (clé "caisse" du niveau : "mode" prix ou produits, "reduc" moins_cher ou F,
 ## "decos" : probabilité qu'il ait pris une déco du magasin). Le prix dû est calculé ici.
+var _sans_deco := 0  # clients de la caisse de Bip passés de suite sans déco
+
+
 func _fill_basket(co: Dictionary) -> void:
 	var cfg: Dictionary = level.caisse
 	var names: Array = []
 	var prices: Array = []
 	var cat: Array = CATALOGUE.keys()
 	var even_only: bool = cfg.get("reduc", "") == "moins_cher"
+	var fday: Array = []  # jour de la fête du F : les clients en profitent, beaucoup de produits en F
+	if cfg.get("reduc", "") == "F":
+		for nm in cat:
+			if String(nm).begins_with("F"):
+				fday.append(nm)
 	for _k in int(co.n):
 		if cfg.get("mode", "prix") == "prix":
 			var pr := rng.randi_range(1, 7) * 2 if even_only else rng.randi_range(1, 12)
@@ -603,9 +613,17 @@ func _fill_basket(co: Dictionary) -> void:
 			names.append("")
 		else:
 			var nm: String = cat[rng.randi_range(0, cat.size() - 1)]
+			if not fday.is_empty() and rng.randf() < 0.35:
+				nm = fday[rng.randi_range(0, fday.size() - 1)]
 			names.append(nm)
 			prices.append(int(CATALOGUE[nm]))
-	if rng.randf() < float(cfg.get("decos", 0.0)):  # une déco du magasin glissée dans le caddie
+	var pdeco := float(cfg.get("decos", 0.0))
+	var deco := rng.randf() < pdeco
+	if co.get("robot", false):  # (à la caisse de Bip, jamais plus de deux clients de suite sans déco)
+		if pdeco > 0.0 and not deco and _sans_deco >= 2:
+			deco = true
+		_sans_deco = 0 if deco else _sans_deco + 1
+	if deco:  # une déco du magasin glissée dans le caddie
 		var at := rng.randi_range(0, names.size())
 		names.insert(at, DECOS[rng.randi_range(0, DECOS.size() - 1)])
 		prices.insert(at, 0)
@@ -729,10 +747,10 @@ func _client_next(cl: Dictionary) -> void:
 		cl["items"] = clampi(int(cl.get("items", 0)), 1, 4)
 		var n := int(cl.items)
 		cl["co"] = {"k": cl.lane_k, "s": Vector2i(cl.x, cl.ry), "t0": float(tick_n), "n": n, "prix": n * 3 + (int(cl.look) % 5) + 0.01 * float((int(cl.look) * 37) % 100)}
-		if level.has("caisse"):
-			_fill_basket(cl.co)
 		if not _robot_cashier(cl.lane_k).is_empty():
 			cl.co["robot"] = true
+		if level.has("caisse"):
+			_fill_basket(cl.co)
 		cl.face = -1
 		_pause(cl, int(ceil(CO_PLACE * n + 0.5)))
 		return
