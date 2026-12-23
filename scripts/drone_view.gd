@@ -1,18 +1,19 @@
 extends RefCounted
 ## Pollen, le drone du coin fruits et légumes : un quadricoptère tout rond, vu de face et un peu de dessus,
-## avec un écran-visage, une antenne, deux patins, et sous le ventre deux treuils : la pince de gauche
-## remonte les fruits pourris, celle de droite descend les frais.
+## avec un écran-visage, une antenne, deux patins, et sous le ventre un treuil et sa trappe : la pince
+## descend chercher le cageot pourri, le remonte jusque dans le drone (il disparaît par la trappe), puis
+## ressort avec des produits frais et les dépose.
 ##   draw(ci, P) ; P : "c" (centre du corps, à l'écran), "s" (taille d'une case en pixels), "t" (temps),
 ##   "tilt" (inclinaison en vol), "look" (Vector2, -1..1), "blink", "hs" (en panne),
-##   "claws" : [gauche, droite], chacune {"len" (longueur du fil, en cases), "open" (0 fermée .. 1 ouverte),
-##   "item" (nom du produit tenu, "" si rien), "rot" (0 frais .. 1 pourri)}
+##   "claw" : {"len" (longueur du fil, en cases ; négative : la pince est rentrée dans le drone),
+##   "open" (0 fermée .. 1 ouverte), "item" (nom du produit tenu, "" si rien), "rot" (0 frais .. 1 pourri)},
+##   "hatch" (0 trappe fermée .. 1 ouverte)
 ## Repère local : 1 = une case, origine au centre du corps, y vers le bas.
 
 const BipView = preload("res://scripts/bip_view.gd")
 const ProductView = preload("res://scripts/product_view.gd")
 const OUTL := Color(0.10, 0.11, 0.15)
-const WINCH_X := 0.075  # les deux treuils, sous le ventre
-const WINCH_Y := 0.115
+const WINCH_Y := 0.115  # le treuil, sous le ventre (au milieu)
 
 
 static func _rr(x0: float, y0: float, x1: float, y1: float, r: float) -> PackedVector2Array:
@@ -48,23 +49,21 @@ static func draw(ci: CanvasItem, P: Dictionary) -> void:
 	for sx: float in [-1.0, 1.0]:
 		_line(ci, Vector2(sx * 0.12, -0.07), Vector2(sx * 0.27, -0.135), dark, 0.030)
 		_rotor(ci, Vector2(sx * 0.27, -0.15), 0.135, spin + sx * 0.8, w, hs, 0.75)
-	# --- les fils et les pinces (sous le corps)
-	var claws: Array = P.get("claws", [])
-	for k in claws.size():
-		var cl: Dictionary = claws[k]
-		var sx := -1.0 if k == 0 else 1.0
-		var top := Vector2(sx * WINCH_X, WINCH_Y)
-		var L := float(cl.get("len", 0.0))
-		var tip := top + Vector2(0, maxf(0.035, L))
+	# --- le fil et la pince (dessinés avant le corps : quand elle remonte tout en haut, la pince et ce
+	# qu'elle tient rentrent dans le drone et disparaissent derrière la coque)
+	var cl: Dictionary = P.get("claw", {})
+	var L := float(cl.get("len", 0.0))
+	var top := Vector2(0.0, WINCH_Y)
+	var tip := top + Vector2(0, L + 0.035)
+	if tip.y > top.y:
 		_line(ci, top, tip, Color("#4a505c"), maxf(w * 0.9, 0.008))
-		_claw(ci, tip, float(cl.get("open", 0.0)), String(cl.get("item", "")), float(cl.get("rot", 0.0)), base, w)
+	_claw(ci, tip, float(cl.get("open", 0.0)), String(cl.get("item", "")), float(cl.get("rot", 0.0)), base, w)
 	# --- les patins
 	for sx: float in [-1.0, 1.0]:
 		_line(ci, Vector2(sx * 0.11, 0.08), Vector2(sx * 0.15, 0.175), Color("#8d95a3"), 0.022)
 		_shape(ci, _rr(sx * 0.15 - 0.075, 0.165, sx * 0.15 + 0.075, 0.19, 0.012), Color("#c9d0da"), Color("#9aa3b2"), w)
-	# --- les deux treuils
-	for sx: float in [-1.0, 1.0]:
-		_shape(ci, _rr(sx * WINCH_X - 0.028, 0.085, sx * WINCH_X + 0.028, WINCH_Y + 0.008, 0.012), Color("#5b6372"), Color("#3a3f4b"), w)
+	# --- le treuil et sa trappe
+	_shape(ci, _rr(-0.06, 0.085, 0.06, WINCH_Y + 0.010, 0.014), Color("#5b6372"), Color("#3a3f4b"), w)
 	# --- le corps : une coque ronde, blanche dessus, bande bleue dessous
 	var body := _rr(-0.20, -0.105, 0.20, 0.105, 0.095)
 	_shape(ci, body, white_t, white_b, w)
@@ -76,6 +75,12 @@ static func draw(ci: CanvasItem, P: Dictionary) -> void:
 	band.append(Vector2(-0.20, 0.035))
 	BipView.fill(ci, band, blue.lightened(0.1), blue.darkened(0.1))
 	BipView.loop(ci, body, OUTL, w)
+	var hatch := float(P.get("hatch", 0.0))
+	if hatch > 0.01:  # la trappe s'ouvre sous le ventre : une fente sombre, qui avale (ou rend) les produits
+		var hw := 0.055 * hatch
+		var slot := _el(0.0, 0.098, hw, 0.016 * hatch + 0.004, 18)
+		BipView.fill(ci, slot, Color("#0d1018"), Color("#262b36"))
+		BipView.loop(ci, slot, OUTL, w * 0.8)
 	ci.draw_polyline(BipView.ell(Vector2(-0.06, -0.06), 0.11, 0.035, 18).slice(9, 17), Color(1, 1, 1, 0.8), 0.016, true)
 	# --- l'écran-visage
 	_shape(ci, _rr(-0.135, -0.07, 0.135, 0.03, 0.045), Color("#26304a"), Color("#141a2a"), w)
@@ -129,7 +134,7 @@ static func _rotor(ci: CanvasItem, c: Vector2, r: float, spin: float, w: float, 
 ## Une pince au bout de son fil : un moyeu, trois doigts (ouverts ou refermés), et ce qu'elle tient.
 static func _claw(ci: CanvasItem, tip: Vector2, open: float, item: String, rot: float, base: Transform2D, w: float) -> void:
 	if item != "":  # le produit tenu, juste sous le moyeu
-		ProductView.draw_xf(ci, base * Transform2D(0.0, Vector2(0.15, 0.15), 0.0, tip + Vector2(0, 0.135)), item, base, rot)
+		ProductView.draw_xf(ci, base * Transform2D(0.0, Vector2(0.19, 0.19), 0.0, tip + Vector2(0, 0.165)), item, base, rot)
 	var spread := lerpf(0.010, 0.060, open)
 	for sx: float in [-1.0, 0.0, 1.0]:
 		var p0 := tip + Vector2(sx * 0.012, 0.012)

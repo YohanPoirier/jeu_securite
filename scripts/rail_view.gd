@@ -4517,9 +4517,9 @@ func _etal_state(c: Vector2i) -> float:
 		if rb.get("drone", false) and rb.remplace_c == c:
 			var ph := _t_now() - float(rb.remplace_t) + 1.0  # (l'action du tick N se voit de N - 1 à N)
 			if ph >= 0.0 and ph < 3.0:
-				if ph < 0.55:
+				if ph < float(DRONE_PH.prise):
 					return 1.0 if rb.remplace_pourri else 0.0  # la pince descend : il est encore là
-				if ph < 1.72:
+				if ph < float(DRONE_PH.pose) - 0.05:
 					return -1.0  # remonté ; les frais ne sont pas encore posés
 	return st
 
@@ -4605,8 +4605,16 @@ func _draw_etal(rc: Rect2, c: Vector2i, nm: String, st: float, t: float) -> void
 			draw_polyline(wv, Color(0.55, 0.65, 0.25, 0.55 * (1.0 - ph)), maxf(1.0, s * 0.014), true)
 
 
-## Pollen, le drone : il vole au-dessus de sa case ; quand il remplace un cageot, la pince de gauche
-## descend chercher les produits pourris et les remonte, puis celle de droite descend les frais.
+## Pollen, le drone : il vole au-dessus de sa case. Quand il remplace un cageot, sa pince descend, attrape
+## les produits pourris et les remonte jusque dans le drone (ils disparaissent par la trappe du ventre), puis
+## elle ressort avec des produits frais, redescend les poser et remonte. Des mouches le suivent : une de plus
+## à chaque cageot pourri ramassé (jusqu'à DRONE_FLIES_MAX).
+## Minutage (ph, en ticks depuis le début de remplacer(), qui en dure 3) :
+const DRONE_PH := {"bas": 0.40, "prise": 0.55, "haut": 1.00, "avale": 1.25, "rend": 1.55, "pose_bas": 1.95, "pose": 2.10, "fin": 2.55}
+const DRONE_FLIES_MAX := 12
+const CLAW_IN := -0.25  # la pince rentrée dans le drone (fil négatif : derrière la coque)
+
+
 func _draw_drone(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	var s: float = lay.cell
 	var t := _t_now()
@@ -4614,46 +4622,81 @@ func _draw_drone(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	var moving_x := float(rb.pos - rb.prev) if _smooth_t() < 1.0 else 0.0
 	var bob := sin(t * 3.2) * s * 0.018
 	var c := ground + Vector2(0, -s * DRONE_UP + bob)
-	var left := {"len": 0.0, "open": 0.0, "item": "", "rot": 0.0}
-	var right := {"len": 0.0, "open": 0.0, "item": "", "rot": 0.0}
+	var claw := {"len": 0.0, "open": 0.0, "item": "", "rot": 0.0}
+	var hatch := 0.0
 	var ph := t - float(rb.remplace_t) + 1.0  # (l'action du tick N se voit de N - 1 à N)
 	var nm := String(rb.remplace_nom)
 	var look := Vector2(sin(t * 0.7) * 0.6, 0.2)
+	var D := DRONE_PH
+	var swallowed := true  # (pour les mouches : le cageot pourri en cours est-il déjà dans le drone ?)
 	if ph >= 0.0 and ph < 3.0 and nm != "":
 		var old_rot := 1.0 if rb.remplace_pourri else 0.0
 		look = Vector2(0.0, 1.0)
-		if ph < 0.45:
-			left.len = lerpf(0.0, CLAW_MAX, BipView.sm(ph / 0.45))
-			left.open = 1.0
-		elif ph < 0.60:
-			left.len = CLAW_MAX
-			left.open = 1.0 - (ph - 0.45) / 0.15
-			if ph >= 0.55:
-				left.item = nm
-				left.rot = old_rot
-		elif ph < 1.05:
-			left.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - 0.60) / 0.45))
-			left.item = nm
-			left.rot = old_rot
-		elif ph < 2.6:
-			left.item = nm
-			left.rot = old_rot
-		if ph < 1.2:
-			right.item = nm
-		elif ph < 1.65:
-			right.len = lerpf(0.0, CLAW_MAX, BipView.sm((ph - 1.2) / 0.45))
-			right.item = nm
-		elif ph < 1.8:
-			right.len = CLAW_MAX
-			right.open = (ph - 1.65) / 0.15
-			if ph < 1.72:
-				right.item = nm
-		elif ph < 2.25:
-			right.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - 1.8) / 0.45))
-			right.open = 1.0 - (ph - 1.8) / 0.45
+		swallowed = ph >= float(D.avale)
+		if ph < D.bas:  # elle descend, ouverte
+			claw.len = lerpf(0.0, CLAW_MAX, BipView.sm(ph / D.bas))
+			claw.open = 1.0
+		elif ph < D.prise:  # elle se referme sur les produits
+			claw.len = CLAW_MAX
+			claw.open = 1.0 - (ph - D.bas) / (D.prise - D.bas)
+			if ph >= D.prise - 0.04:
+				claw.item = nm
+				claw.rot = old_rot
+		elif ph < D.haut:  # elle remonte avec
+			claw.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - D.prise) / (D.haut - D.prise)))
+			claw.item = nm
+			claw.rot = old_rot
+			hatch = BipView.sm((ph - D.prise) / (D.haut - D.prise))
+		elif ph < D.avale:  # ... et rentre dans le drone, par la trappe
+			claw.len = lerpf(0.0, CLAW_IN, BipView.sm((ph - D.haut) / (D.avale - D.haut)))
+			claw.item = nm
+			claw.rot = old_rot
+			hatch = 1.0
+			look = Vector2(0.0, -0.6)
+		elif ph < D.rend:  # elle ressort, avec des frais
+			claw.len = lerpf(CLAW_IN, 0.0, BipView.sm((ph - D.avale) / (D.rend - D.avale)))
+			claw.item = nm
+			hatch = 1.0
+		elif ph < D.pose_bas:  # elle redescend
+			claw.len = lerpf(0.0, CLAW_MAX, BipView.sm((ph - D.rend) / (D.pose_bas - D.rend)))
+			claw.item = nm
+			hatch = 1.0 - BipView.sm((ph - D.rend) / 0.25)
+		elif ph < D.pose:  # elle s'ouvre : les frais sont dans le cageot
+			claw.len = CLAW_MAX
+			claw.open = (ph - D.pose_bas) / (D.pose - D.pose_bas)
+			if ph < D.pose - 0.05:
+				claw.item = nm
+		elif ph < D.fin:  # elle remonte, à vide
+			claw.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - D.pose) / (D.fin - D.pose)))
+			claw.open = 1.0 - (ph - D.pose) / (D.fin - D.pose)
 	var P := {"c": c, "s": s, "t": t, "tilt": 0.14 * signf(moving_x), "look": look,
-		"blink": fposmod(t * 0.8 + 0.3, 3.1) < 0.09, "hs": bool(rb.hs), "claws": [left, right]}
+		"blink": fposmod(t * 0.8 + 0.3, 3.1) < 0.09, "hs": bool(rb.hs), "claw": claw, "hatch": hatch}
 	_ci.draw_set_transform(Vector2.ZERO)
 	DroneView.draw(_ci, P)
+	# les mouches qui le suivent : une par cageot pourri ramassé
+	var nf := int(rb.get("pourris_ramasses", 0))
+	if not swallowed and rb.remplace_pourri:
+		nf -= 1
+	_drone_flies(c, s, t, mini(nf, DRONE_FLIES_MAX), int(rb.get("pourris_t", -99)))
 	if hovered:
 		_ci.draw_rect(Rect2(c - Vector2(s * 0.42, s * 0.28), Vector2(s * 0.84, s * 0.56)), Color(1, 1, 1, 0.85), false, 2.0)
+
+
+## Les mouches autour du drone : chacune tourne sur sa propre boucle (un peu de travers, à sa vitesse) ;
+## la dernière arrivée sort de la trappe et rejoint les autres.
+func _drone_flies(c: Vector2, s: float, t: float, n: int, born: int) -> void:
+	for k in n:
+		var sd := float(k) * 1.618
+		var r := s * (0.26 + 0.05 * fposmod(sd * 3.1, 1.0))
+		var sp := 2.2 + 1.3 * fposmod(sd * 7.3, 1.0)
+		var a := t * sp * (1.0 if k % 2 == 0 else -1.0) + sd * 2.4
+		var fp := c + Vector2(cos(a) * r, sin(a * 1.4 + sd) * s * 0.13 - s * 0.02)
+		if k == n - 1:  # la dernière : elle vient de sortir du drone
+			var age := (_t_now() - float(born)) / 1.2
+			if age >= 0.0 and age < 1.0:
+				fp = (c + Vector2(0, s * 0.10)).lerp(fp, BipView.sm(age))
+		var flap := absf(sin(t * 40.0 + float(k) * 1.7))
+		var wr := s * (0.008 + 0.008 * flap)
+		_ci.draw_colored_polygon(BipView.ell(fp + Vector2(-s * 0.012, -s * 0.010), wr, wr, 10), Color(1, 1, 1, 0.75))
+		_ci.draw_colored_polygon(BipView.ell(fp + Vector2(s * 0.012, -s * 0.010), wr, wr, 10), Color(1, 1, 1, 0.75))
+		_ci.draw_colored_polygon(BipView.ell(fp, maxf(1.0, s * 0.015), maxf(1.0, s * 0.012), 10), Color(0.08, 0.08, 0.1))

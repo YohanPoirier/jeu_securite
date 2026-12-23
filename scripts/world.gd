@@ -1136,6 +1136,8 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				rotten.erase(here2)
 				orders.erase(here2)
 				remplaces += 1
+				rb["pourris_ramasses"] = int(rb.get("pourris_ramasses", 0)) + 1  # (une mouche de plus autour de lui)
+				rb["pourris_t"] = tick_n
 			return {"value": null, "cost": 3}
 		"assommer":
 			var front := Vector2i(rb.pos + rb.dir.x, rb.ry + rb.dir.y)
