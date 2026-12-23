@@ -1976,8 +1976,11 @@ const BipView = preload("res://scripts/bip_view.gd")
 const ProductView = preload("res://scripts/product_view.gd")
 const DroneView = preload("res://scripts/drone_view.gd")
 var bip_head := -1
-const PORTAL_X := 0.95
-const BELT_V := 0.12  # vitesse du tapis de Bip (cases par tick)  # milieu du portique, en cases depuis la case du robot (sur le tapis)
+## Caisse de Bip : la zone d'arrivée des articles (le bac inox) occupe le début de la case du robot ;
+## le portique est juste après, entièrement dans la même case.
+const BIN_W := 0.50  # largeur du bac de Bip (en cases)
+const PORTAL_X := BIN_W + BipView.HALF_W + 0.04  # milieu du portique, en cases depuis le bord gauche de la case du robot
+const BELT_V := 0.12  # vitesse du tapis de Bip (cases par tick)
 const BIP_SLIDE := 1.1  # durée de la glissade d'un article, du portique au bout du tapis (ticks)
 
 
@@ -3434,8 +3437,8 @@ func _co_item_x(lr: Rect2, s: float, co: Dictionary, j: int, t: float) -> float:
 ## tiennent dans la zone, les trois premiers au fond, les suivants devant (x, décalage vertical).
 func _bip_bin(j: int) -> Vector2:
 	if j < 3:
-		return Vector2(0.14 + 0.19 * float(j), -0.045)
-	return Vector2(0.235 + 0.19 * float(j - 3), 0.035)
+		return Vector2(0.11 + 0.145 * float(j), -0.045)
+	return Vector2(0.18 + 0.145 * float(j - 3), 0.035)
 
 
 
@@ -3607,15 +3610,15 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 		if rb.get("caissier", false) and Vector2i(rb.pos, rb.ry) == p:
 			robot_here = true
 	if left_end and robot_here:
-		_vgrad(Rect2(x, ty, s * 0.46, th), Color("#d3d8df"), Color("#aeb5c0"))  # bac de décharge (inox)
-		draw_rect(Rect2(x + s * 0.03, ty + s * 0.05, s * 0.40, th - s * 0.08), Color("#e1e5ea"))
-		draw_rect(Rect2(x + s * 0.46, ty, s * 0.54, th), Color("#23272f"))  # le tapis continue
-		var k2 := 0.50
+		_vgrad(Rect2(x, ty, s * BIN_W, th), Color("#d3d8df"), Color("#aeb5c0"))  # bac d'arrivée des articles (inox)
+		draw_rect(Rect2(x + s * 0.03, ty + s * 0.05, s * (BIN_W - 0.06), th - s * 0.08), Color("#e1e5ea"))
+		draw_rect(Rect2(x + s * BIN_W, ty, s * (1.0 - BIN_W), th), Color("#23272f"))  # le tapis continue
+		var k2 := BIN_W + 0.04
 		while k2 < 1.0:
 			draw_line(Vector2(x + s * k2, ty + 2), Vector2(x + s * minf(1.0, k2 + 0.05), ty + th - 2), Color("#363c49"), maxf(1.0, s * 0.02))
 			k2 += 0.13
-		draw_rect(Rect2(x + s * 0.44, ty, s * 0.05, th), Color("#8d95a3"))  # rouleau de bout de tapis
-		draw_line(Vector2(x + s * 0.46, ty), Vector2(x + s * 0.46, ty + th), OUTL, 1.0)
+		draw_rect(Rect2(x + s * (BIN_W - 0.02), ty, s * 0.05, th), Color("#8d95a3"))  # rouleau de bout de tapis
+		draw_line(Vector2(x + s * BIN_W, ty), Vector2(x + s * BIN_W, ty + th), OUTL, 1.0)
 	elif left_end:
 		_vgrad(Rect2(x, ty, s * 0.46, th), Color("#d3d8df"), Color("#aeb5c0"))  # bac de décharge (inox)
 		draw_rect(Rect2(x + s * 0.03, ty + s * 0.05, s * 0.40, th - s * 0.08), Color("#e1e5ea"))
@@ -3653,7 +3656,7 @@ func _draw_checkout(rc: Rect2, p: Vector2i) -> void:
 	draw_line(Vector2(x, y + s * 0.34), Vector2(x, y + s * 0.94), OUTL, 1.4)
 	# terminal de paiement, au bord du comptoir, tourné vers le client
 	var paying := _paying_at(p)
-	var tpe := Rect2(x + s * (PORTAL_X + 0.30 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)
+	var tpe := Rect2(x + s * (1.10 if robot_here else 0.47), ty - s * 0.03, s * 0.11, s * 0.13)  # (chez Bip : à droite du portique, dans la case suivante)
 	_box(tpe, Color("#2a303c"), 2, true, 1.0)
 	draw_rect(Rect2(tpe.position + Vector2(s * 0.02, s * 0.02), Vector2(s * 0.07, s * 0.04)), Color("#7dd3fc") if paying else Color("#3d4757"))
 	# mât : numéro de la caisse et afficheur du prix
