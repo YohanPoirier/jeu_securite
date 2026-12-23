@@ -126,10 +126,10 @@ const CATALOGUE := {
 	"Œuf en chocolat": 6, "Marrons glacés": 11,
 	"Glaçons": 2, "Poisson pané": 4,
 	"Sirop de menthe": 4,
-	"Brosse à dents": 3, "Ampoule": 5}
+	"Brosse à dents": 3}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
-const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir", "etal"]  # les clients passent aussi les bandes jaunes
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes ; jamais sur les cageots (on y accède de côté)
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil", "etal"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
@@ -827,10 +827,14 @@ func _client_step_on(cl: Dictionary) -> void:
 		cl.salis[here] = true
 		mecontentement += 1
 		cl.fache_until = tick_n + 8
-	if rotten.has(here) and tick_n - int(rotten[here]) >= int(level.etals.get("odeur", 8)) and not cl.get("beurk", false):
-		cl["beurk"] = true  # il passe devant un cageot qui pourrit depuis un moment (ça sent) : beurk (une fois par client)
-		mecontentement += 1
-		cl.fache_until = tick_n + 8
+	if not rotten.is_empty() and not cl.get("beurk", false):
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nb := here + d
+			if rotten.has(nb) and tick_n - int(rotten[nb]) >= int(level.etals.get("odeur", 8)):
+				cl["beurk"] = true  # il passe à côté d'un cageot qui pourrit depuis un moment (ça sent) : beurk (une fois par client)
+				mecontentement += 1
+				cl.fache_until = tick_n + 8
+				break
 
 
 func _client_arrive(cl: Dictionary) -> void:

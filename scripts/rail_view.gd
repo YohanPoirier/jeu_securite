@@ -334,6 +334,16 @@ func _thief_visual(it: Dictionary) -> Vector2:
 	return Vector2(it.pwf).lerp(Vector2(it.pwt), k2)
 
 
+## Est-il en train de marcher, à l'instant affiché ? (d'après le pas en cours ou le précédent, comme
+## _thief_visual ; la case du monde, elle, change à mi-pas : on ne peut pas s'y fier pour les jambes)
+func _walking_now(it: Dictionary) -> bool:
+	var t := _t_now()
+	var per := float(it.periode)
+	if t >= float(it.ws):
+		return it.wt != it.wf and t < float(it.ws) + per
+	return it.pwt != it.pwf and t < float(it.pws) + per
+
+
 ## Case du marqueur d'un voleur : elle change quand il a fait la moitié du chemin (comme pour le jeu).
 func _thief_cell(it: Dictionary) -> Vector2i:
 	if it.state != "actif":
@@ -1117,7 +1127,7 @@ func _draw_thief(lay: Dictionary, it: Dictionary, slot := {"off": Vector2.ZERO, 
 	var vp := _thief_visual(it)
 	var c: Vector2 = Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * cell, lay.y0 + (lay.oy + vp.y + 0.5) * cell) + slot.off * cell
 	var f: float = float(it.face)
-	var moving: bool = it.state == "actif" and it.wt != Vector2i(it.x, it.ry) or (it.state == "actif" and it.pwt != it.pwf and _t_now() < float(it.ws))
+	var moving: bool = it.state == "actif" and _walking_now(it)
 	var b := -absf(sin(_t_now() * PI * 0.7)) * u * 0.04 if moving else 0.0
 	var down: bool = it.state == "arrete"
 	draw_set_transform(c + Vector2(0, u * 0.34), 0.0, Vector2(1.0, 0.3))
@@ -4163,7 +4173,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if inside and not cl.has("_vp"):  # deux clients qui se croisent dans une colonne : chacun s'écarte un peu
 		c.x += _side_step(cl, vp) * u
 	var feet := c + Vector2(-face * u * 0.20 if has_cart and vert == 0 else 0.0, u * 0.36)
-	var moving: bool = cl["_moving"] if cl.has("_moving") else (cl.wt != Vector2i(cl.x, cl.ry) or (cl.pwt != cl.pwf and _t_now() < float(cl.ws)))
+	var moving: bool = cl["_moving"] if cl.has("_moving") else _walking_now(cl)
 	var tt: float = float(cl._tt) if cl.has("_tt") else (deco_t if cl.has("_vp") else _t_now())
 	var b := -absf(sin(tt * PI * 1.0)) * u * 0.025 if moving else 0.0
 	var swing := sin(tt * PI * 2.0) * 0.03 if moving else 0.0
