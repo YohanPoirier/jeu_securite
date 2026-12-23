@@ -3463,6 +3463,40 @@ func _counter_lift(vp: Vector2) -> float:
 				acc += w
 	return 0.32 * acc
 
+## Repère du client en cours de dessin (unité : la case), retenu pour y dessiner ses articles.
+var _pxf := Transform2D.IDENTITY
+var _pface := 1.0
+
+
+func _person_xf(pos: Vector2, rot: float, sc: Vector2) -> void:
+	_pxf = Transform2D(rot, sc, 0.0, pos)
+	_pface = signf(sc.x) if sc.x != 0.0 else 1.0
+	draw_set_transform(pos, rot, sc)
+
+
+## Nom du k-ième article encore dans son caddie (ou panier) : ceux de son passage en caisse s'il est
+## en train de passer (même ordre que sur le tapis), sinon un produit du magasin choisi d'après lui.
+func _cart_item_name(cl: Dictionary, k: int) -> String:
+	var j := k + maxi(0, int(cl.get("items", 0)) - _items_in_hand(cl))
+	if cl.has("co"):
+		var names: Array = cl.co.get("articles0", [])
+		if j < names.size():
+			return String(names[j])
+	var cat: Array = world.CATALOGUE.keys()
+	return cat[(int(cl.look) * 7 + j * 5) % cat.size()]
+
+
+## Un article dans le repère du client : posé en `at` (milieu du bas), haut de `size` cases pour un
+## grand article ; jamais retourné, même quand le client regarde à gauche.
+func _cart_item(at: Vector2, size: float, nm: String) -> void:
+	if world.DECOS.has(nm):
+		draw_set_transform_matrix(_pxf * Transform2D(0.0, Vector2(_pface * size / 0.15, size / 0.15), 0.0, at))
+		BipView.deco(self, Vector2.ZERO, nm, 1.0)
+		draw_set_transform_matrix(_pxf)
+		return
+	ProductView.draw_xf(self, _pxf * Transform2D(0.0, Vector2(_pface * size, size), 0.0, at), nm, _pxf)
+
+
 ## Articles encore dans le caddie (ou le panier) : pendant le passage en caisse, ceux déjà posés sur
 ## le tapis n'y sont plus, jusqu'à ce qu'il les reprenne.
 func _items_in_hand(cl: Dictionary) -> int:
@@ -4015,14 +4049,14 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 	if has_cart and not up:  # caddie devant ses jambes, articles au fond, mains sur la poignée
 		_box(Rect2(-0.20, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
 		_box(Rect2(0.13, -0.48, 0.07, 0.15), shirt.darkened(0.12), 0.035, false)
-		_cart_end(0.14, true, h, mini(_items_in_hand(cl), 4))
+		_cart_end(0.14, true, h, mini(_items_in_hand(cl), 4), 0.0, 1.0, cl)
 		draw_line(Vector2(-0.25, -0.24), Vector2(0.25, -0.24), grey, 0.025)
 		draw_circle(Vector2(-0.16, -0.25), 0.035, skin)
 		draw_circle(Vector2(0.16, -0.25), 0.035, skin)
 	if has_basket and not up:  # panier à la main, articles qui dépassent
 		var nb := mini(_items_in_hand(cl), 3)
 		for k in nb:
-			_box(Rect2(0.15 + k * 0.04, -0.33 - 0.02 * float(k % 2), 0.035, 0.07), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
+			_cart_item(Vector2(0.17 + k * 0.04, -0.21 - 0.015 * float(k % 2)), 0.14, _cart_item_name(cl, k))
 		_box(Rect2(0.13, -0.28, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
 		draw_circle(Vector2(0.17, -0.31), 0.03, skin)
 	if has_bag and not up:  # sac de courses, tenu bas
@@ -4033,7 +4067,7 @@ func _draw_client_vert(cl: Dictionary, vert: int, has_cart: bool, has_basket: bo
 
 ## Caddie vu de bout (de devant ou de derrière), décalé verticalement de dy (en cases), avec n articles
 ## posés au fond du panier si show_items.
-func _cart_end(dy: float, show_items: bool, h: int, n: int, dx := 0.0, sc := 1.0) -> void:
+func _cart_end(dy: float, show_items: bool, h: int, n: int, dx := 0.0, sc := 1.0, cl := {}) -> void:
 	var grey := Color("#6d7888")
 	var top := -0.40 * sc + dy
 	var bot := -0.14 * sc + dy
@@ -4044,8 +4078,11 @@ func _cart_end(dy: float, show_items: bool, h: int, n: int, dx := 0.0, sc := 1.0
 	draw_circle(o + Vector2(0.15 * sc, bot + 0.11 * sc), 0.035 * sc, Color("#333333"))
 	if show_items:
 		for k in n:
-			var ih := 0.07 + 0.04 * float((h + k) % 3) / 2.0
-			_box(Rect2(-0.16 + k * 0.08, bot - 0.005 - ih, 0.065, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
+			if cl.is_empty():
+				var ih := 0.07 + 0.04 * float((h + k) % 3) / 2.0
+				_box(Rect2(-0.16 + k * 0.08, bot - 0.005 - ih, 0.065, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
+			else:
+				_cart_item(Vector2(-0.12 + k * 0.08, bot - 0.005 - (0.03 if k % 2 else 0.0)), 0.18, _cart_item_name(cl, k))
 	var basket := PackedVector2Array([o + Vector2(-0.24 * sc, top), o + Vector2(0.24 * sc, top), o + Vector2(0.19 * sc, bot), o + Vector2(-0.19 * sc, bot)])
 	draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
 	for k in range(1, 4):
@@ -4125,7 +4162,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 	if not cl.has("_noshadow"):
 		draw_set_transform(feet + Vector2(face * u * 0.16 if vert == 0 else 0.0, 0), 0.0, Vector2(1.0, 0.33))
 		draw_circle(Vector2.ZERO, u * (0.42 if has_cart and vert == 0 else 0.26 if has_cart else 0.2), Color(0, 0, 0, 0.20))
-	draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
+	_person_xf(feet + Vector2(0, b), rot, Vector2(face * u, u))
 	var o := 0.012
 	if vert != 0:
 		_draw_client_vert(cl, vert, has_cart, has_basket, has_bag, swing, shirt, skin, pants, hair, h, bs, ts)
@@ -4133,9 +4170,9 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		var cx := 0.10
 		var basket := PackedVector2Array([Vector2(cx + 0.12, -0.40), Vector2(cx + 0.56, -0.40), Vector2(cx + 0.50, -0.12), Vector2(cx + 0.18, -0.12)])
 		var n := mini(_items_in_hand(cl), 4)
-		for k in n:
-			var ih := 0.08 + 0.05 * float((h + k) % 3) / 2.0
-			_box(Rect2(cx + 0.195 + k * 0.075, -0.125 - ih, 0.062, ih), PROD[(h + k * 3) % PROD.size()], 0.01, true, 0.006)
+		for k in [1, 3, 0, 2]:  # (ceux du fond d'abord, un peu plus haut : un petit tas)
+			if k < n:
+				_cart_item(Vector2(cx + 0.235 + k * 0.075, -0.125 - (0.035 if k % 2 else 0.0)), 0.21, _cart_item_name(cl, k))
 		draw_colored_polygon(basket, Color(0.79, 0.82, 0.86, 0.40))
 		for k in range(1, 5):
 			draw_line(Vector2(cx + 0.12 + k * 0.088, -0.40), Vector2(cx + 0.18 + k * 0.064, -0.12), Color("#8d98a8"), 0.008)
@@ -4153,7 +4190,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 		if dz > 0.0:  # (curiosité) il danse : le corps se balance, le caddie reste où il est
 			rot += rot_d
 			b += b_d
-			draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
+			_person_xf(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		# jambes courtes et arrondies (elles partent de sous le buste)
 		if cl.get("_legs", true):
 			# en marchant, les jambes se croisent : à mi-pas, l'une passe derrière l'autre ; celle qui
@@ -4179,7 +4216,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_line(Vector2(0.06, -0.42), Vector2(0.13, -0.33), shirt.darkened(0.12), 0.06)
 			var nb := mini(_items_in_hand(cl), 3)
 			for k in nb:
-				_box(Rect2(0.10 + k * 0.045, -0.36 - 0.02 * float(k % 2), 0.04, 0.08), PROD[(h + k * 3) % PROD.size()], 0.008, true, 0.005)
+				_cart_item(Vector2(0.12 + k * 0.045, -0.23 - 0.015 * float(k % 2)), 0.15, _cart_item_name(cl, k))
 			_box(Rect2(0.08, -0.30, 0.16, 0.11), Color("#e23b3b"), 0.02, true, 0.008)
 			draw_arc(Vector2(0.16, -0.30), 0.05, PI, TAU, 8, Color("#a02020"), 0.012)
 			draw_circle(Vector2(0.14, -0.32), 0.03, skin)
@@ -4315,7 +4352,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_set_transform(feet + Vector2(0, b) + Vector2(0, u * (hc.y + 0.085)), rot, Vector2(u, u * (0.6 + 0.6 * yo)))
 			draw_circle(Vector2.ZERO, 0.045, Color("#5a2a2a"))
 			draw_arc(Vector2.ZERO, 0.045, 0, TAU, 12, Color("#222222"), 0.01)
-			draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
+			_person_xf(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		else:
 			draw_arc(hc + Vector2(0.0, 0.06), 0.045, PI * 0.15, PI * 0.85, 8, Color("#222222"), 0.012)
 			for sx in [-0.12, 0.12]:
@@ -4338,7 +4375,7 @@ func _draw_client(lay: Dictionary, cl: Dictionary) -> void:
 			draw_set_transform(feet + Vector2(0, b) + Vector2(face * u * 0.07, -u * 0.68), 0.0, Vector2(u, u * 0.6))
 			draw_circle(Vector2.ZERO, 0.03, Color(0.95, 0.6, 0.6, 0.55))
 	if acc != "" and not (acc == "echarpe" and head == "dos"):
-		draw_set_transform(feet + Vector2(0, b), rot, Vector2(face * u, u))
+		_person_xf(feet + Vector2(0, b), rot, Vector2(face * u, u))
 		_accessory(acc, head, hc, hair, T_TOP_COLS[(int(tn.tc) + 4) % T_TOP_COLS.size()] * modulate_person)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if cl.has("co") and cl.get("state", "") == "actif":  # il paie : bulle avec une carte bancaire
