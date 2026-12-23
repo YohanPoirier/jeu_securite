@@ -592,6 +592,8 @@ func _draw_robots_fg() -> void:
 			_draw_bip_fg(lay, world.robots[i], i == hover)
 		elif world.store and world.robots[i].get("camera", false):
 			_draw_camera(lay, world.robots[i], i == hover)
+		elif world.store and world.robots[i].get("drone", false):
+			_draw_drone(lay, world.robots[i], i == hover)
 		elif world.store:
 			_draw_cleaner(lay, world.robots[i], i == hover)
 		else:
@@ -708,6 +710,8 @@ func _draw_hud() -> void:
 			var lp := Vector2(c.x - tw / 2.0 - 6, c.y - cell * (1.04 if stain_view == "haut" else 0.78))
 			if rb.get("caissier", false):  # sa tête est sur le portique : l'étiquette au-dessus
 				lp = Vector2(c.x + cell * (PORTAL_X - 0.5) - tw / 2.0 - 6, c.y - cell * 0.78 - 20.0)
+			elif rb.get("drone", false):  # il vole : l'étiquette au-dessus de ses hélices
+				lp = Vector2(c.x - tw / 2.0 - 6, c.y - cell * (DRONE_UP + 0.30) - 18.0)
 			_hud.draw_style_box(_pill(), Rect2(lp, Vector2(tw + 12, 18)))
 			_hud.draw_string(font, lp + Vector2(6, 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.55, 0.55) if broken else Color.WHITE)
 			if i == hover:
@@ -1943,6 +1947,7 @@ func _draw_store(lay: Dictionary) -> void:
 	_draw_zone_tape(lay)
 	for p in world.stains:
 		_draw_stain(_cell_rect(lay, lay.ox + p.x, lay.oy + p.y), p, world.stains[p])
+	_draw_etals(lay)
 	# caisses (le caissier, derrière le comptoir, bouge : elles ne sont pas dans le calque fixe)
 	var furn: Array = []
 	for p in world.cells:
@@ -1969,6 +1974,7 @@ func _draw_store(lay: Dictionary) -> void:
 ## les bips, le ticket, à quelle étape du passage en caisse on en est.
 const BipView = preload("res://scripts/bip_view.gd")
 const ProductView = preload("res://scripts/product_view.gd")
+const DroneView = preload("res://scripts/drone_view.gd")
 var bip_head := -1
 const PORTAL_X := 0.95
 const BELT_V := 0.12  # vitesse du tapis de Bip (cases par tick)  # milieu du portique, en cases depuis la case du robot (sur le tapis)
@@ -2097,7 +2103,7 @@ func _draw_camera(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		if looking:  # faisceau vers la case regardée et cadre autour d'elle
 			var dirv := (tgt - top).normalized()
 			var nrm := Vector2(-dirv.y, dirv.x)
-			var dirty: bool = world.stains.has(rb.look)
+			var dirty: bool = world.stains.has(rb.look) or world.rotten.has(rb.look)
 			var bc := Color(1.0, 0.35, 0.30, 0.20) if dirty else Color(0.45, 0.85, 1.0, 0.18)
 			_ci.draw_colored_polygon(PackedVector2Array([top + dirv * cell * 0.12 + nrm * cell * 0.04, tgt + nrm * cell * 0.42,
 				tgt - nrm * cell * 0.42, top + dirv * cell * 0.12 - nrm * cell * 0.04]), bc)
@@ -2121,7 +2127,12 @@ func _draw_camera(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		for k in 3:
 			var r := cell * (0.25 + 0.22 * k + since * 0.25)
 			_ci.draw_arc(top, r, -PI * 0.95, -PI * 0.05, 24, Color(0.45, 0.85, 1.0, maxf(0.0, 0.8 - since * 0.25 - k * 0.2)), 2.0)
-		var label := "%d tache%s envoyée%s à Zoé" % [rb.sent_n, "s" if rb.sent_n > 1 else "", "s" if rb.sent_n > 1 else ""] if rb.sent_n > 0 else "Rien à signaler"
+		var who := "Zoé"
+		for r2 in world.robots:
+			if r2.get("drone", false):
+				who = String(r2.nom)
+		var what := "cageot" if not world.etals.is_empty() else "tache"
+		var label := "%d %s%s signalé%s à %s" % [rb.sent_n, what, "s" if rb.sent_n > 1 else "", "s" if rb.sent_n > 1 else "", who] if rb.sent_n > 0 else "Rien à signaler"
 		var font := ThemeDB.fallback_font
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var bp := Vector2(top.x - tw - 22, top.y - cell * 0.55)
@@ -2172,7 +2183,7 @@ func _draw_vigie(lay: Dictionary) -> void:
 	var jcol := Color("#2b2f38")
 	if talking:  # jumelles posées sur les genoux, bulle avec la case
 		draw_rect(Rect2(feet + Vector2(-0.09, -0.36) * u, Vector2(0.18, 0.07) * u), jcol)
-		var label := "Ligne %d, colonne %d !" % [ann.case.y, ann.case.x]
+		var label := ("Ligne %d, colonne %d : c'est pourri !" if not world.etals.is_empty() else "Ligne %d, colonne %d !") % [ann.case.y, ann.case.x]
 		var font := ThemeDB.fallback_font
 		var fs := 13
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -4488,3 +4499,158 @@ func _draw_cleaner(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	_cv().draw_circle(Vector2(hx + 0.14, -0.86), 0.03, beacon)
 	_cv().draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_robot_frame(c + Vector2(0, -u * 0.08), u * 1.12, broken, hovered)
+
+
+# ---------- le coin fruits et légumes : les étals et le drone ----------
+
+const DRONE_UP := 0.50  # le drone vole au-dessus de sa case (en cases) : au-dessus de la tête des clients
+const CLAW_MAX := 0.19  # longueur du fil quand la pince atteint le cageot
+
+
+## État d'un cageot pour le dessin, pendant que le drone le remplace : 0 frais, 1 pourri, -1 vide.
+func _etal_state(c: Vector2i) -> float:
+	var st := 1.0 if world.rotten.has(c) else 0.0
+	for rb in world.robots:
+		if rb.get("drone", false) and rb.remplace_c == c:
+			var ph := _t_now() - float(rb.remplace_t) + 1.0  # (l'action du tick N se voit de N - 1 à N)
+			if ph >= 0.0 and ph < 3.0:
+				if ph < 0.55:
+					return 1.0 if rb.remplace_pourri else 0.0  # la pince descend : il est encore là
+				if ph < 1.72:
+					return -1.0  # remonté ; les frais ne sont pas encore posés
+	return st
+
+
+## Les cageots, de haut en bas (le client d'une case passe devant son cageot et derrière celui du dessous),
+## puis l'ombre du drone au sol.
+func _draw_etals(lay: Dictionary) -> void:
+	if world.etals.is_empty():
+		return
+	var keys: Array = world.etals.keys()
+	keys.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var t := _t_now()
+	for c in keys:
+		_draw_etal(_cell_rect(lay, lay.ox + c.x, lay.oy + c.y), c, String(world.etals[c]), _etal_state(c), t)
+	for rb in world.robots:
+		if rb.get("drone", false):
+			var dc: Vector2 = _robot_center(lay, rb)
+			draw_set_transform(dc + Vector2(0, lay.cell * 0.30), 0.0, Vector2(1.0, 0.26))
+			draw_circle(Vector2.ZERO, lay.cell * 0.30, Color(0, 0, 0, 0.13))
+			draw_circle(Vector2.ZERO, lay.cell * 0.18, Color(0, 0, 0, 0.10))
+			draw_set_transform(Vector2.ZERO)
+
+
+## Un cageot incliné au fond de la case (l'allée passe devant, sur la même case) : planche du fond,
+## fond du cageot, trois tas du produit, planche de devant avec une petite ardoise de prix. Pourri : les
+## couleurs brunissent, des taches de moisi, des mouches et une odeur qui monte.
+func _draw_etal(rc: Rect2, c: Vector2i, nm: String, st: float, t: float) -> void:
+	var s := rc.size.x
+	var o := rc.position
+	var wood := Color("#d6a463")
+	var wood_d := Color("#a8743c")
+	var inner := Color("#7a4f28")
+	var ol := Color(0.10, 0.11, 0.15)
+	var ow := maxf(1.0, s * 0.012)
+	draw_set_transform(o + Vector2(s * 0.5, s * 0.60), 0.0, Vector2(1.0, 0.22))
+	draw_circle(Vector2.ZERO, s * 0.46, Color(0, 0, 0, 0.12))
+	draw_set_transform(Vector2.ZERO)
+	var back := Rect2(o + Vector2(s * 0.07, s * 0.05), Vector2(s * 0.86, s * 0.16))
+	draw_rect(back, wood_d)
+	draw_line(back.position + Vector2(0, back.size.y * 0.5), back.position + Vector2(back.size.x, back.size.y * 0.5), Color(0, 0, 0, 0.18), maxf(1.0, s * 0.008))
+	draw_rect(back, ol, false, ow)
+	var bed := PackedVector2Array([o + Vector2(s * 0.09, s * 0.21), o + Vector2(s * 0.91, s * 0.21), o + Vector2(s * 0.94, s * 0.43), o + Vector2(s * 0.06, s * 0.43)])
+	draw_colored_polygon(bed, inner if st < 0.5 else inner.darkened(0.25))
+	if st >= 0.0:  # les produits (pourris : couleurs brunies)
+		var rot := st
+		ProductView.draw(self, o + Vector2(s * 0.50, s * 0.36), s * 0.25, nm, rot)
+		ProductView.draw(self, o + Vector2(s * 0.29, s * 0.44), s * 0.27, nm, rot)
+		ProductView.draw(self, o + Vector2(s * 0.71, s * 0.44), s * 0.27, nm, rot)
+		if st >= 0.5:
+			for d in [Vector2(0.22, 0.33), Vector2(0.47, 0.25), Vector2(0.62, 0.36), Vector2(0.80, 0.30), Vector2(0.36, 0.38)]:
+				draw_circle(o + d * s, s * 0.026, Color(0.85, 0.90, 0.78, 0.75))  # moisi
+				draw_circle(o + d * s + Vector2(s * 0.012, -s * 0.008), s * 0.014, Color(0.65, 0.75, 0.55, 0.8))
+	var front := Rect2(o + Vector2(s * 0.04, s * 0.41), Vector2(s * 0.92, s * 0.17))
+	draw_rect(front, wood)
+	draw_rect(Rect2(front.position + Vector2(0, front.size.y * 0.78), Vector2(front.size.x, front.size.y * 0.22)), wood_d)
+	draw_line(front.position + Vector2(0, front.size.y * 0.45), front.position + Vector2(front.size.x, front.size.y * 0.45), Color(0, 0, 0, 0.15), maxf(1.0, s * 0.008))
+	for fx in [0.08, 0.92]:
+		draw_circle(o + Vector2(s * fx, s * 0.47), maxf(0.8, s * 0.012), Color(0.25, 0.2, 0.15, 0.8))
+	draw_rect(front, ol, false, ow)
+	var slate := Rect2(o + Vector2(s * 0.40, s * 0.44), Vector2(s * 0.20, s * 0.10))
+	draw_rect(slate, Color("#2b2f36"))
+	draw_rect(slate, Color("#c9a26b"), false, maxf(1.0, s * 0.01))
+	if s >= 56.0 and world.CATALOGUE.has(nm):
+		var font := ThemeDB.fallback_font
+		var fs := int(s * 0.075)
+		draw_string(font, Vector2(slate.position.x, slate.position.y + slate.size.y * 0.78), str(world.CATALOGUE[nm]), HORIZONTAL_ALIGNMENT_CENTER, slate.size.x, fs, Color(0.95, 0.95, 0.9))
+	if st >= 0.5:  # mouches et odeur
+		var ctr := o + Vector2(s * 0.5, s * 0.22)
+		for k in 3:
+			var a := t * (4.0 + float(k)) + float(k) * 2.1 + float(c.x * 3 + c.y)
+			var fp := ctr + Vector2(cos(a) * s * 0.30, sin(a * 1.3) * s * 0.09 - s * 0.06)
+			var flap := absf(sin(t * 40.0 + float(k)))
+			draw_circle(fp + Vector2(-s * 0.012, -s * 0.01), s * (0.008 + 0.008 * flap), Color(1, 1, 1, 0.7))
+			draw_circle(fp + Vector2(s * 0.012, -s * 0.01), s * (0.008 + 0.008 * flap), Color(1, 1, 1, 0.7))
+			draw_circle(fp, maxf(1.0, s * 0.014), Color(0.08, 0.08, 0.1))
+		for k in 2:
+			var x0 := o.x + s * (0.38 + 0.24 * float(k))
+			var ph := fposmod(t * 0.6 + float(k) * 0.5, 1.0)
+			var wv := PackedVector2Array()
+			for i in 7:
+				var f := float(i) / 6.0
+				wv.append(Vector2(x0 + sin(f * 6.0 + t * 3.0 + float(k)) * s * 0.025, o.y + s * (0.18 - 0.16 * f - 0.08 * ph)))
+			draw_polyline(wv, Color(0.55, 0.65, 0.25, 0.55 * (1.0 - ph)), maxf(1.0, s * 0.014), true)
+
+
+## Pollen, le drone : il vole au-dessus de sa case ; quand il remplace un cageot, la pince de gauche
+## descend chercher les produits pourris et les remonte, puis celle de droite descend les frais.
+func _draw_drone(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var s: float = lay.cell
+	var t := _t_now()
+	var ground: Vector2 = _robot_center(lay, rb)
+	var moving_x := float(rb.pos - rb.prev) if _smooth_t() < 1.0 else 0.0
+	var bob := sin(t * 3.2) * s * 0.018
+	var c := ground + Vector2(0, -s * DRONE_UP + bob)
+	var left := {"len": 0.0, "open": 0.0, "item": "", "rot": 0.0}
+	var right := {"len": 0.0, "open": 0.0, "item": "", "rot": 0.0}
+	var ph := t - float(rb.remplace_t) + 1.0  # (l'action du tick N se voit de N - 1 à N)
+	var nm := String(rb.remplace_nom)
+	var look := Vector2(sin(t * 0.7) * 0.6, 0.2)
+	if ph >= 0.0 and ph < 3.0 and nm != "":
+		var old_rot := 1.0 if rb.remplace_pourri else 0.0
+		look = Vector2(0.0, 1.0)
+		if ph < 0.45:
+			left.len = lerpf(0.0, CLAW_MAX, BipView.sm(ph / 0.45))
+			left.open = 1.0
+		elif ph < 0.60:
+			left.len = CLAW_MAX
+			left.open = 1.0 - (ph - 0.45) / 0.15
+			if ph >= 0.55:
+				left.item = nm
+				left.rot = old_rot
+		elif ph < 1.05:
+			left.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - 0.60) / 0.45))
+			left.item = nm
+			left.rot = old_rot
+		elif ph < 2.6:
+			left.item = nm
+			left.rot = old_rot
+		if ph < 1.2:
+			right.item = nm
+		elif ph < 1.65:
+			right.len = lerpf(0.0, CLAW_MAX, BipView.sm((ph - 1.2) / 0.45))
+			right.item = nm
+		elif ph < 1.8:
+			right.len = CLAW_MAX
+			right.open = (ph - 1.65) / 0.15
+			if ph < 1.72:
+				right.item = nm
+		elif ph < 2.25:
+			right.len = lerpf(CLAW_MAX, 0.0, BipView.sm((ph - 1.8) / 0.45))
+			right.open = 1.0 - (ph - 1.8) / 0.45
+	var P := {"c": c, "s": s, "t": t, "tilt": 0.14 * signf(moving_x), "look": look,
+		"blink": fposmod(t * 0.8 + 0.3, 3.1) < 0.09, "hs": bool(rb.hs), "claws": [left, right]}
+	_ci.draw_set_transform(Vector2.ZERO)
+	DroneView.draw(_ci, P)
+	if hovered:
+		_ci.draw_rect(Rect2(c - Vector2(s * 0.42, s * 0.28), Vector2(s * 0.84, s * 0.56)), Color(1, 1, 1, 0.85), false, 2.0)

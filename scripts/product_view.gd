@@ -36,14 +36,15 @@ static func names() -> Array:
 	return out
 
 
-static func draw(ci: CanvasItem, at: Vector2, px: float, nm: String) -> void:
-	draw_xf(ci, Transform2D(0.0, Vector2(px, px), 0.0, at), nm)
+static func draw(ci: CanvasItem, at: Vector2, px: float, nm: String, rot := 0.0) -> void:
+	draw_xf(ci, Transform2D(0.0, Vector2(px, px), 0.0, at), nm, Transform2D.IDENTITY, rot)
 
 
 ## Même chose dans un repère quelconque xf (par exemple celui d'un client, tourné ou retourné) ;
 ## restore : le repère remis à la fin (celui où l'appelant dessinait).
-static func draw_xf(ci: CanvasItem, xf: Transform2D, nm: String, restore := Transform2D.IDENTITY) -> void:
+static func draw_xf(ci: CanvasItem, xf: Transform2D, nm: String, restore := Transform2D.IDENTITY, rot := 0.0) -> void:
 	XF = xf
+	ROT = clampf(rot, 0.0, 1.0)
 	PX = maxf(0.001, absf(xf.determinant()) ** 0.5)
 	W = clampf(1.3 / PX, 0.018, 0.08)
 	ci.draw_set_transform_matrix(xf)
@@ -132,6 +133,7 @@ static func draw_xf(ci: CanvasItem, xf: Transform2D, nm: String, restore := Tran
 		"Piles": _piles(ci)
 		_:
 			_S(ci, _rr(-0.22, -0.5, 0.22, 0.0, 0.04), Color.from_hsv(float(nm.hash() % 360) / 360.0, 0.55, 0.9))
+	ROT = 0.0
 	ci.draw_set_transform_matrix(restore)
 
 
@@ -168,32 +170,50 @@ static func _ruf(cx: float, cy: float, rx: float, ry: float, amp: float, k: int,
 	return p
 
 
+static var ROT := 0.0  # 0 : frais ; 1 : pourri (les couleurs virent au brun-olive)
+
+
+static func _tc(c: Color) -> Color:
+	if ROT <= 0.0 or c == OUTL:
+		return c
+	var r := Color(c.r * 0.42 + 0.17, c.g * 0.40 + 0.14, c.b * 0.22 + 0.06, c.a)
+	return c.lerp(r, ROT)
+
+
+static func _fill(ci: CanvasItem, pts: PackedVector2Array, top: Color, bot: Color) -> void:
+	BipView.fill(ci, pts, _tc(top), _tc(bot))
+
+
+static func _loop(ci: CanvasItem, pts: PackedVector2Array, col: Color, w: float) -> void:
+	BipView.loop(ci, pts, _tc(col), w)
+
+
 static func _S(ci: CanvasItem, pts: PackedVector2Array, col: Color, sh := 0.12) -> void:
-	BipView.fill(ci, pts, col.lightened(sh), col.darkened(sh))
-	BipView.loop(ci, pts, OUTL, W)
+	_fill(ci, pts, col.lightened(sh), col.darkened(sh))
+	_loop(ci, pts, OUTL, W)
 
 
 static func _G(ci: CanvasItem, pts: PackedVector2Array, top: Color, bot: Color) -> void:
-	BipView.fill(ci, pts, top, bot)
-	BipView.loop(ci, pts, OUTL, W)
+	_fill(ci, pts, top, bot)
+	_loop(ci, pts, OUTL, W)
 
 
 static func _F(ci: CanvasItem, pts: PackedVector2Array, col: Color) -> void:
-	ci.draw_colored_polygon(pts, col)
+	ci.draw_colored_polygon(pts, _tc(col))
 
 
 static func _O(ci: CanvasItem, pts: PackedVector2Array, a := 1.0) -> void:
-	BipView.loop(ci, pts, Color(OUTL, a), W)
+	_loop(ci, pts, Color(OUTL, a), W)
 
 
 static func _L(ci: CanvasItem, pts: PackedVector2Array, col: Color, w: float) -> void:
-	ci.draw_polyline(pts, col, w, true)
+	ci.draw_polyline(pts, _tc(col), w, true)
 
 
 ## (draw_polyline : son anticrénelage reste fin quand le repère est agrandi, contrairement à draw_line
 ## et draw_circle, dont le flou s'agrandit avec l'échelle)
 static func _seg(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float) -> void:
-	ci.draw_polyline(PackedVector2Array([a, b]), col, w, true)
+	ci.draw_polyline(PackedVector2Array([a, b]), _tc(col), w, true)
 
 
 ## bâton à bouts ronds, avec contour
@@ -215,7 +235,7 @@ static func _disc(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 
 
 static func _dot(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
-	ci.draw_colored_polygon(_el(c.x, c.y, r, r, 0.0, 14), col)
+	ci.draw_colored_polygon(_el(c.x, c.y, r, r, 0.0, 14), _tc(col))
 
 
 ## des boules collées (brocoli, framboise) : un seul contour autour de l'ensemble
@@ -224,16 +244,16 @@ static func _blobs(ci: CanvasItem, cs: Array, rs: Array, cols: Array) -> void:
 		var c: Vector2 = cs[i]
 		var o := _el(c.x, c.y, float(rs[i]) + W * 0.5, float(rs[i]) + W * 0.5, 0.0, 24)
 		ci.draw_colored_polygon(o, OUTL)
-		BipView.loop(ci, o, OUTL, W * 0.6)
+		_loop(ci, o, OUTL, W * 0.6)
 	for i in cs.size():
 		var c: Vector2 = cs[i]
 		var r := float(rs[i]) - W * 0.5
-		BipView.fill(ci, _el(c.x, c.y, r, r, 0.0, 24), (cols[i] as Color).lightened(0.10), (cols[i] as Color).darkened(0.10))
+		_fill(ci, _el(c.x, c.y, r, r, 0.0, 24), (cols[i] as Color).lightened(0.10), (cols[i] as Color).darkened(0.10))
 
 
 ## reflet blanc
 static func _hl(ci: CanvasItem, pts: PackedVector2Array, w := 0.03, a := 0.6) -> void:
-	ci.draw_polyline(pts, Color(1, 1, 1, a), w, true)
+	ci.draw_polyline(pts, Color(1, 1, 1, a * (1.0 - 0.75 * ROT)), w, true)
 
 
 static func _star(c: Vector2, r1: float, r2: float, n: int, sy := 1.0, ang := -PI / 2.0) -> PackedVector2Array:
@@ -513,7 +533,7 @@ static func _pasteque(ci: CanvasItem) -> void:
 			var sq := sqrt(1.0 - v * v)
 			st.append(Vector2(cx + v * rx, cy + (y0 + (0.013 if i % 2 else -0.013)) * sq))
 		_L(ci, st, Color("#2b7a33"), 0.04)
-	BipView.loop(ci, _el(cx, cy, rx, ry), OUTL, W)
+	_loop(ci, _el(cx, cy, rx, ry), OUTL, W)
 	_stick(ci, Vector2(cx - rx + 0.01, cy - 0.01), Vector2(cx - rx - 0.04, cy - 0.06), 0.03, Color("#7a6a2a"))
 	_hl(ci, _arc(cx, cy, 0.33, 0.19, PI * 1.12, PI * 1.40, 6), 0.035, 0.4)
 
@@ -683,7 +703,7 @@ static func _fromage(ci: CanvasItem) -> void:
 	_S(ci, PackedVector2Array([Vector2(0.38, 0.0), Vector2(0.46, -0.08), Vector2(0.46, -0.44), Vector2(0.38, -0.36)]), Color("#f2a42c"), 0.06)
 	_S(ci, PackedVector2Array([Vector2(-0.42, 0.0), Vector2(0.38, 0.0), Vector2(0.38, -0.36), Vector2(-0.42, -0.06)]), Color("#ffd24a"), 0.08)
 	for h in [[-0.20, -0.06, 0.045, 0.035], [0.05, -0.15, 0.06, 0.05], [0.24, -0.07, 0.04, 0.03], [0.26, -0.26, 0.035, 0.03], [-0.02, -0.04, 0.025, 0.02]]:
-		BipView.fill(ci, _el(h[0], h[1], h[2], h[3], 0.0, 16), Color("#d99a1e"), Color("#efb93a"))
+		_fill(ci, _el(h[0], h[1], h[2], h[3], 0.0, 16), Color("#d99a1e"), Color("#efb93a"))
 	_F(ci, _el(0.10, -0.31, 0.035, 0.012, -0.36, 12), Color("#e0a42a"))
 	_F(ci, _el(-0.14, -0.20, 0.03, 0.01, -0.36, 12), Color("#e0a42a"))
 
@@ -826,7 +846,7 @@ static func _jambon(ci: CanvasItem) -> void:
 		var yb := -0.02 - 0.16 * pow(u, 2.0) - 0.04
 		_seg(ci, Vector2(x, yt), Vector2(x + 0.05, yb), Color(0.5, 0.22, 0.12, 0.35), maxf(W, 0.018))
 	_S(ci, _el(-0.30, -0.24, 0.13, 0.24, 0.0, 32), Color("#f7f1e6"), 0.04)  # tranche : gras blanc, plus grande que le corps
-	BipView.fill(ci, _el(-0.30, -0.24, 0.105, 0.20, 0.0, 32), Color("#f7a1ad"), Color("#e27688"))  # rose
+	_fill(ci, _el(-0.30, -0.24, 0.105, 0.20, 0.0, 32), Color("#f7a1ad"), Color("#e27688"))  # rose
 	_disc(ci, Vector2(-0.29, -0.22), 0.028, Color("#f6f0e2"))
 	_hl(ci, PackedVector2Array([Vector2(-0.08, -0.40), Vector2(0.12, -0.33)]), 0.035, 0.35)
 
@@ -834,7 +854,7 @@ static func _jambon(ci: CanvasItem) -> void:
 static func _pizza(ci: CanvasItem) -> void:
 	_S(ci, _el(0.0, -0.13, 0.45, 0.14, 0.0, 40), Color("#c4823a"), 0.08)
 	_S(ci, _el(0.0, -0.19, 0.45, 0.14, 0.0, 40), Color("#e8a856"), 0.08)
-	BipView.fill(ci, _el(0.0, -0.195, 0.385, 0.11, 0.0, 40), Color("#ffd75e"), Color("#f2bb3d"))
+	_fill(ci, _el(0.0, -0.195, 0.385, 0.11, 0.0, 40), Color("#ffd75e"), Color("#f2bb3d"))
 	for t in [[-0.20, -0.22, 0.07], [0.12, -0.15, 0.08], [0.16, -0.25, 0.05], [-0.06, -0.16, 0.05]]:
 		_F(ci, _el(t[0], t[1], t[2], t[2] * 0.32, 0.0, 14), Color(0.86, 0.28, 0.18, 0.55))
 	for pp in [[-0.24, -0.18], [-0.05, -0.25], [0.18, -0.20], [0.04, -0.14], [-0.15, -0.13], [0.27, -0.15]]:
@@ -1161,7 +1181,7 @@ static func _jus(ci: CanvasItem) -> void:
 static func _eau(ci: CanvasItem) -> void:
 	_S(ci, _rr(-0.08, -0.98, 0.08, -0.89, 0.02), Color("#1e88e5"), 0.1)
 	var b := _bottle(-0.90, 0.07, 0.16, -0.66)
-	BipView.fill(ci, b, Color(0.84, 0.93, 1.0, 0.95), Color(0.62, 0.81, 0.96, 0.95))
+	_fill(ci, b, Color(0.84, 0.93, 1.0, 0.95), Color(0.62, 0.81, 0.96, 0.95))
 	_O(ci, b)
 	for y: float in [-0.60, -0.10]:
 		_seg(ci, Vector2(-0.16, y), Vector2(0.16, y), Color(0.3, 0.55, 0.8, 0.6), maxf(W, 0.015))
@@ -1174,7 +1194,7 @@ static func _eau(ci: CanvasItem) -> void:
 
 static func _savon(ci: CanvasItem) -> void:
 	_S(ci, _rr(-0.30, -0.26, 0.30, 0.0, 0.10), Color("#c4a1e6"), 0.12)
-	BipView.loop(ci, _el(0.0, -0.13, 0.16, 0.06, 0.0, 24), Color(1, 1, 1, 0.65), maxf(W, 0.02))
+	_loop(ci, _el(0.0, -0.13, 0.16, 0.06, 0.0, 24), Color(1, 1, 1, 0.65), maxf(W, 0.02))
 	_hl(ci, PackedVector2Array([Vector2(-0.20, -0.22), Vector2(0.12, -0.22)]), 0.025, 0.55)
 
 
@@ -1260,8 +1280,8 @@ static func _mangue(ci: CanvasItem) -> void:
 		var k := 1.0 + 0.18 * maxf(0.0, -v.x) * maxf(0.0, v.y)  # plus ventrue en bas à gauche
 		p.append(Vector2(0.0, -0.21) + Vector2(v.x * 0.31, v.y * 0.20 * k).rotated(-0.28))
 	_stick(ci, Vector2(0.25, -0.35), Vector2(0.29, -0.43), 0.035, Color("#6b4a22"))
-	BipView.fill(ci, p, Color("#ee4f3a"), Color("#f7c548"))
-	BipView.loop(ci, p, OUTL, W)
+	_fill(ci, p, Color("#ee4f3a"), Color("#f7c548"))
+	_loop(ci, p, OUTL, W)
 	_leaf(ci, Vector2(0.28, -0.42), Vector2(0.47, -0.52), 0.05, Color("#4caf50"))
 	_hl(ci, _arc(-0.02, -0.24, 0.20, 0.11, PI * 1.12, PI * 1.42, 7), 0.035, 0.5)
 
@@ -1519,7 +1539,7 @@ static func _saucisson(ci: CanvasItem) -> void:
 	var body := up.duplicate()
 	for i in range(n, -1, -1):
 		body.append(dn[i])
-	BipView.fill(ci, body, Color("#8c3a2e"), Color("#5e231c"))
+	_fill(ci, body, Color("#8c3a2e"), Color("#5e231c"))
 	# la fleur : un voile blanc poudreux, plus dense sur le dessus
 	var veil := up.duplicate()
 	for i in range(n, -1, -1):
@@ -1535,7 +1555,7 @@ static func _saucisson(ci: CanvasItem) -> void:
 	for i in range(2, n - 1, 3):
 		var c: Vector2 = ctr[i]
 		_dot(ci, c + Vector2(0.01, -float(wid[i]) * 0.3), 0.008, Color(1, 1, 1, 0.6))
-	BipView.loop(ci, body, OUTL, W)
+	_loop(ci, body, OUTL, W)
 	var twine := Color("#efe4c8")
 	for t in [0.25, 0.50, 0.75]:  # les tours de ficelle
 		var k := int(t * float(n))
@@ -1584,7 +1604,7 @@ static func _oyster(ci: CanvasItem, c: Vector2, rx: float, ry: float, ang: float
 	_S(ci, _rot(_ruf(c.x, c.y, rx, ry, 0.08, 9), c, ang), Color("#9a9c8e"), 0.14)
 	for k in 2:
 		var f := 0.72 - 0.26 * float(k)
-		BipView.loop(ci, _rot(_ruf(c.x + rx * 0.10 * float(k + 1), c.y, rx * f, ry * f, 0.10, 7, float(k)), c, ang), Color(0.35, 0.36, 0.3, 0.55), maxf(W, 0.014))
+		_loop(ci, _rot(_ruf(c.x + rx * 0.10 * float(k + 1), c.y, rx * f, ry * f, 0.10, 7, float(k)), c, ang), Color(0.35, 0.36, 0.3, 0.55), maxf(W, 0.014))
 	_dot(ci, c + Vector2(-rx * 0.45, -ry * 0.35).rotated(ang), ry * 0.10, Color(1, 1, 1, 0.5))
 
 
@@ -1629,7 +1649,7 @@ static func _sushis(ci: CanvasItem) -> void:
 	_dot(ci, Vector2(mx + 0.015, -0.293), 0.009, Color("#6cbf55"))
 	var lid := _rr(-0.46, -0.40, 0.46, -0.08, 0.06)
 	_F(ci, lid, Color(0.85, 0.93, 1.0, 0.22))
-	BipView.loop(ci, lid, Color(OUTL, 0.75), W)
+	_loop(ci, lid, Color(OUTL, 0.75), W)
 	_hl(ci, PackedVector2Array([Vector2(-0.38, -0.36), Vector2(0.20, -0.36)]), 0.02, 0.7)
 	_S(ci, _rr(0.18, -0.30, 0.40, -0.20, 0.01), Color("#ff8f1f"), 0.06)  # l'étiquette
 	_seg(ci, Vector2(0.21, -0.25), Vector2(0.36, -0.25), Color.WHITE, 0.014)
@@ -1639,7 +1659,7 @@ static func _sushis(ci: CanvasItem) -> void:
 
 static func _cornichons(ci: CanvasItem) -> void:
 	var jar := _rr(-0.22, -0.70, 0.22, 0.0, 0.06)
-	BipView.fill(ci, jar, Color(0.82, 0.90, 0.64, 1.0), Color(0.62, 0.77, 0.45, 1.0))
+	_fill(ci, jar, Color(0.82, 0.90, 0.64, 1.0), Color(0.62, 0.77, 0.45, 1.0))
 	for g in [[-0.11, -0.52], [0.0, -0.56], [0.11, -0.50], [-0.11, -0.20], [0.0, -0.17], [0.11, -0.21]]:
 		var c := Vector2(g[0], g[1])
 		_S(ci, _ruf(c.x, c.y, 0.045, 0.14, 0.06, 10), Color("#5f8f2e"), 0.10)
@@ -1655,7 +1675,7 @@ static func _cornichons(ci: CanvasItem) -> void:
 
 static func _olives(ci: CanvasItem) -> void:
 	var jar := _rr(-0.26, -0.54, 0.26, 0.0, 0.08)
-	BipView.fill(ci, jar, Color("#c9c58a"), Color("#a4a060"))
+	_fill(ci, jar, Color("#c9c58a"), Color("#a4a060"))
 	for row in 3:
 		for i in 4:
 			var x := -0.16 + 0.105 * float(i) + (0.05 if row % 2 else 0.0)
@@ -1690,7 +1710,7 @@ static func _sardines(ci: CanvasItem) -> void:
 	_G(ci, body, Color("#aebdd0"), Color("#eef2f6"))
 	_S(ci, PackedVector2Array([Vector2(x + 0.42, y), Vector2(x + 0.50, y - 0.035), Vector2(x + 0.49, y + 0.035)]), Color("#9fb0c6"), 0.05)
 	_dot(ci, Vector2(x + 0.07, y - 0.006), 0.008, OUTL)
-	BipView.loop(ci, _el(0.36, -0.19, 0.045, 0.03, -0.3, 18), Color("#8d95a3"), maxf(W * 1.8, 0.02))
+	_loop(ci, _el(0.36, -0.19, 0.045, 0.03, -0.3, 18), Color("#8d95a3"), maxf(W * 1.8, 0.02))
 	_S(ci, _rr(-0.42, -0.08, 0.36, 0.0, 0.02), Color("#c4cbd3"), 0.10)
 	_S(ci, PackedVector2Array([Vector2(0.36, 0.0), Vector2(0.44, -0.22), Vector2(0.44, -0.30), Vector2(0.36, -0.08)]), Color("#aab3bd"), 0.06)
 	_seg(ci, Vector2(-0.40, -0.04), Vector2(0.34, -0.04), Color(1, 1, 1, 0.5), maxf(W, 0.012))
@@ -1840,10 +1860,10 @@ static func _papillotes(ci: CanvasItem) -> void:
 
 static func _limonade(ci: CanvasItem) -> void:
 	var b := _bottle(-0.88, 0.06, 0.17, -0.58)
-	BipView.fill(ci, b, Color(0.97, 0.98, 0.82, 0.95), Color(0.86, 0.91, 0.62, 0.95))
+	_fill(ci, b, Color(0.97, 0.98, 0.82, 0.95), Color(0.86, 0.91, 0.62, 0.95))
 	_O(ci, b)
 	for d in [[-0.08, -0.52, 0.018], [0.06, -0.62, 0.014], [0.09, -0.14, 0.02], [-0.10, -0.12, 0.014], [0.0, -0.70, 0.012]]:
-		BipView.loop(ci, _el(d[0], d[1], d[2], d[2], 0.0, 12), Color(1, 1, 1, 0.9), maxf(W * 0.7, 0.01))
+		_loop(ci, _el(d[0], d[1], d[2], d[2], 0.0, 12), Color(1, 1, 1, 0.9), maxf(W * 0.7, 0.01))
 	_S(ci, _rr(-0.17, -0.42, 0.17, -0.20, 0.0), Color("#2f7fd6"), 0.08)
 	_lemon(ci, Vector2(0.0, -0.31), 0.075, 0.05, 0.0, Color("#ffde3a"))
 	_seg(ci, Vector2(-0.06, -0.86), Vector2(-0.075, -0.95), Color("#8d95a3"), maxf(W, 0.016))

@@ -1383,6 +1383,9 @@ func _robot_name(id: String) -> String:
 ## L'entrepôt se centre dans l'espace laissé libre par l'éditeur et par les sorties.
 ## Documentation d'une fonction du robot (dans le magasin, regarder() voit des clients).
 func _api_doc(f: String) -> String:
+	var od: Dictionary = levels[cur].get("api_doc", {})  # (un niveau peut décrire autrement son matériel)
+	if od.has(f):
+		return String(od[f])
 	if Interp.ACQUIS.has(f):
 		return Interp.ACQUIS[f].doc
 	if String(levels[cur].get("theme", "")) == "magasin" and World.API_DOC_MAGASIN.has(f):

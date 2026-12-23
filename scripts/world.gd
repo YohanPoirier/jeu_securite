@@ -25,6 +25,7 @@ const API_ARITY := {
 	"nettoyer": 0, "sol": 0, "ligne": 0, "colonne": 0,
 	"ordre": 0, "reception_ordre": 0, "voir": 2, "envoyer": 1,
 	"scan_termine": 0, "liste_prix": 0, "liste_produits": 0, "tarifs": 0, "reprendre": 1, "encaisser": 1,
+	"remplacer": 0,
 }
 
 const API_DOC := {
@@ -43,6 +44,7 @@ const API_DOC := {
 	"liste_prix": "liste_prix() : la liste des prix des articles scannés, en pyastres, par exemple [4, 2, 7] (instantané)",
 	"liste_produits": "liste_produits() : la liste des noms des articles scannés, par exemple [\"Lait\", \"Pain\"] (instantané)",
 	"tarifs": "tarifs() : le dictionnaire des prix du magasin, en pyastres : tarifs()[\"Lait\"] vaut 3 (instantané)",
+	"remplacer": "remplacer() : le drone remplace les fruits ou les légumes du cageot sous lui par des frais : une pince remonte ceux du cageot, une autre descend les nouveaux (3 ticks). Sur un cageot frais : du temps perdu.",
 	"reprendre": "reprendre(produit) : reprend au client un objet qui n'est pas à vendre (une déco du magasin) (1 tick)",
 	"encaisser": "encaisser(somme) : demande la somme au client, en pyastres ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
@@ -68,6 +70,16 @@ var annonce := {}  # dernière chute annoncée par la vigie : {"case", "tick"} (
 var orders: Array = []  # taches annoncées par la vigie et pas encore reçues par le robot (les plus anciennes d'abord)
 var stain_born: Dictionary = {}  # tache tombée pendant la journée -> tick de sa chute
 var chutes: Array = []  # chutes à venir dans la zone : [tick, case], triées par tick
+# Coin fruits et légumes (clé "etals" du niveau) : une grille de cageots, un par case (l'allée passe devant,
+# sur la même case). Des cageots pourrissent pendant la journée ; un cageot pourri trop longtemps gâte ses voisins.
+var etals: Dictionary = {}  # case -> nom du fruit ou du légume
+var rotten: Dictionary = {}  # cageots pourris : case -> tick où ils ont pourri
+var rot_plan: Array = []  # pourritures à venir : [tick, case], triées par tick
+var rot_contagion := 0  # au bout de combien de ticks un cageot pourri gâte ses voisins (0 : jamais)
+var rot_never: Array = []  # ce qui ne pourrit pas (noms)
+var remplaces := 0  # cageots pourris remplacés par le drone
+var fresh_t: Dictionary = {}  # cageot -> tick où le drone l'a remplacé (des produits tout frais ne pourrissent pas tout de suite)
+const FRAIS_MIN := 20
 var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
 var cells: Dictionary = {}  # Vector2i -> "couloir" | "sol" | "seuil" | "porte" | "etagere" | "mur" | "fenetre"
 var doors: Dictionary = {}  # portes des salles : case -> {state : fermee | crochetage | ouverte}
@@ -106,9 +118,9 @@ const CATALOGUE := {
 	"Savon": 2, "Dentifrice": 3, "Papier toilette": 6, "Bougies": 5, "Piles": 6}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
-const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir", "etal"]  # les clients passent aussi les bandes jaunes
 var _reserved: Dictionary = {}
-const WALK := ["couloir", "sol", "seuil"]  # cases où l'on marche (robots et voleurs)
+const WALK := ["couloir", "sol", "seuil", "etal"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
 const START_OUT := 4
 const COR_B := 6  # décalage vertical du second couloir (niveaux avec "couloir2")
@@ -214,6 +226,11 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		vm.api = spec.get("api", level.get("api", []))  # un robot peut avoir son propre matériel
 		rb["camera"] = spec.get("camera", false)
 		rb["caissier"] = spec.get("caissier", false)
+		rb["drone"] = spec.get("drone", false)
+		rb["remplace_t"] = -99
+		rb["remplace_c"] = Vector2i(-999, -999)
+		rb["remplace_pourri"] = false
+		rb["remplace_nom"] = ""
 		rb["dit_t"] = -99
 		rb["look"] = Vector2i(-999, -999)
 		rb["look_t"] = -99
@@ -224,6 +241,78 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 	store = level.get("theme", "") == "magasin"
 	if store:
 		_init_store()
+
+
+## Les fruits et légumes du coin des étals, ligne par ligne (si le niveau n'en donne pas la liste).
+const ETAL_PRODUITS := ["Pommes", "Salade", "Bananes", "Tomates", "Raisin", "Carottes", "Citrons", "Brocoli",
+	"Fraises", "Aubergine", "Kiwis", "Potiron", "Mangue", "Champignons", "Figues", "Radis", "Ananas", "Fenouil",
+	"Grenade", "Avocats", "Litchis", "Artichaut", "Fruit du dragon", "Chou romanesco", "Pastèque", "Asperges",
+	"Framboises", "Noix de coco"]
+
+
+## "etals" : {"zone": [[x0, y0], [x1, y1]], "produits": [noms, ligne par ligne], "pourriture": {"nombre",
+## "debut", "fin"}, "contagion": ticks, "max_pourris": au-delà, on perd, "jamais": [ce qui ne pourrit pas],
+## "odeur": au bout de combien de ticks un cageot pourri dégoûte les clients qui passent devant}
+func _init_etals() -> void:
+	var cfg: Dictionary = level.get("etals", {})
+	if cfg.is_empty():
+		return
+	var z: Array = cfg.zone
+	var names: Array = cfg.get("produits", ETAL_PRODUITS)
+	var k := 0
+	for y in range(int(z[0][1]), int(z[1][1]) + 1):
+		for x in range(int(z[0][0]), int(z[1][0]) + 1):
+			var c := Vector2i(x, y)
+			cells[c] = "etal"
+			etals[c] = String(names[k % names.size()])
+			k += 1
+	rot_contagion = int(cfg.get("contagion", 0))
+	rot_never = Array(cfg.get("jamais", []))
+	var pc: Dictionary = cfg.get("pourriture", {})
+	var crng := RandomNumberGenerator.new()  # tirage à part : ne change pas le reste du magasin
+	crng.seed = rng.seed + 4241
+	var cand: Array = []
+	for c in etals:
+		if not rot_never.has(etals[c]):
+			cand.append(c)
+	for _k in int(pc.get("nombre", 0)):
+		var t := crng.randi_range(int(pc.get("debut", 5)), int(pc.get("fin", int(level.get("duree", 60)) - 10)))
+		rot_plan.append([t, cand[crng.randi_range(0, cand.size() - 1)]])
+	rot_plan.sort_custom(func(a, b): return a[0] < b[0])
+
+
+## Un cageot pourrit (s'il n'est pas déjà pourri) : la vigie l'annonce.
+func _rot(c: Vector2i) -> void:
+	if rotten.has(c) or not etals.has(c) or rot_never.has(etals[c]):
+		return
+	if tick_n - int(fresh_t.get(c, -9999)) < FRAIS_MIN:
+		return  # (tout juste remplacé : encore bien frais)
+	rotten[c] = tick_n
+	if level.get("ordres", false):
+		orders.append(c)
+		annonce = {"case": c, "tick": tick_n}
+
+
+## Pourritures prévues, puis contagion : un cageot pourri depuis rot_contagion ticks (et à chaque fois
+## qu'il en passe autant) gâte ses quatre voisins.
+func _tick_etals() -> void:
+	if etals.is_empty():
+		return
+	while not rot_plan.is_empty() and int(rot_plan[0][0]) <= tick_n:
+		_rot(rot_plan.pop_front()[1])
+	if rot_contagion <= 0:
+		return
+	var spread: Array = []
+	for c in rotten:
+		var age := tick_n - int(rotten[c])
+		if age > 0 and age % rot_contagion == 0:
+			spread.append(c)
+	for c in spread:
+		for dv in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			var nb: Vector2i = c + dv
+			if etals.has(nb) and not rotten.has(nb) and not rot_never.has(etals[nb]):
+				_rot(nb)
+				events_info.append("La pourriture s'étend : %s (ligne %d, colonne %d) se gâte à côté d'un cageot pourri." % [String(etals[nb]).to_lower(), nb.y, nb.x])
 
 
 ## Le magasin : taches de départ (dans le plan ou tirées au hasard au lancement) et clients.
@@ -288,6 +377,7 @@ func _init_store() -> void:
 			var c := Vector2i(crng.randi_range(int(z[0][0]), int(z[1][0])), crng.randi_range(int(z[0][1]), int(z[1][1])))
 			chutes.append([t, c])
 		chutes.sort_custom(func(a, b): return a[0] < b[0])
+	_init_etals()
 	var ccfg: Dictionary = level.get("clients", {})
 	var n := int(ccfg.get("nombre", 0))
 	# allées du robot (cases « . »), rangée par rangée : un client entre par la porte, parcourt une allée
@@ -725,6 +815,10 @@ func _client_step_on(cl: Dictionary) -> void:
 		cl.salis[here] = true
 		mecontentement += 1
 		cl.fache_until = tick_n + 8
+	if rotten.has(here) and tick_n - int(rotten[here]) >= int(level.etals.get("odeur", 8)) and not cl.get("beurk", false):
+		cl["beurk"] = true  # il passe devant un cageot qui pourrit depuis un moment (ça sent) : beurk (une fois par client)
+		mecontentement += 1
+		cl.fache_until = tick_n + 8
 
 
 func _client_arrive(cl: Dictionary) -> void:
@@ -853,7 +947,7 @@ func _client_on(cl: Dictionary, p: Vector2i) -> Dictionary:
 
 func _robot_on(p: Vector2i) -> bool:
 	for rb in robots:
-		if Vector2i(rb.pos, rb.ry) == p:
+		if Vector2i(rb.pos, rb.ry) == p and not rb.get("drone", false):  # (le drone vole : on passe dessous)
 			return true
 	return false
 
@@ -901,6 +995,8 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				return PyOps.err("voir(%d, %d) : cette case est hors du champ de la caméra (lignes %d à %d, colonnes %d à %d)." % [c.y, c.x, int(champ[0][1]), int(champ[1][1]), int(champ[0][0]), int(champ[1][0])])
 			rb.look = c
 			rb.look_t = tick_n
+			if not etals.is_empty():
+				return {"value": "pourri" if rotten.has(c) else "frais", "cost": 1}
 			return {"value": "sale" if stains.has(c) else "propre", "cost": 1}
 		"envoyer":
 			var l = args[0]
@@ -1015,6 +1111,20 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			return {"value": null, "cost": 1}
 		"sol":
 			return {"value": "sale" if stains.has(Vector2i(rb.pos, rb.ry)) else "propre", "cost": 0}
+		"remplacer":
+			var here2 := Vector2i(rb.pos, rb.ry)
+			if not etals.has(here2):
+				return PyOps.err("remplacer() : il n'y a pas de cageot sous le drone (ligne %d, colonne %d)." % [here2.y, here2.x])
+			rb.remplace_t = tick_n
+			rb.remplace_c = here2
+			rb.remplace_pourri = rotten.has(here2)
+			rb.remplace_nom = String(etals[here2])
+			fresh_t[here2] = tick_n
+			if rotten.has(here2):
+				rotten.erase(here2)
+				orders.erase(here2)
+				remplaces += 1
+			return {"value": null, "cost": 3}
 		"assommer":
 			var front := Vector2i(rb.pos + rb.dir.x, rb.ry + rb.dir.y)
 			var someone := false
@@ -1217,8 +1327,8 @@ func has_b() -> bool:
 
 ## Un pas du robot vers une case voisine ; faux s'il y a un obstacle (le robot ne bouge pas).
 func _go_to(rb: Dictionary, to: Vector2i) -> bool:
-	if not walkable(to.x, to.y):
-		return false
+	if not walkable(to.x, to.y) and not (rb.get("drone", false) and cells.has(to) and not ["mur", "fenetre", "porte", "trottoir", "entree"].has(cells[to])):
+		return false  # (le drone vole : il passe au-dessus des rayons, des caisses et de la chaise de la vigie, pas à travers les murs)
 	var dv := to - Vector2i(rb.pos, rb.ry)
 	rb.dir = dv
 	if dv.x != 0:
@@ -1402,6 +1512,11 @@ func _end_store() -> void:
 		status = "defaite"
 		message = "Trop de clients mécontents : le patron n'est pas content !"
 		return
+	var maxp := int(level.get("etals", {}).get("max_pourris", 0))
+	if maxp > 0 and rotten.size() >= maxp:
+		status = "defaite"
+		message = "%d cageots pourris en même temps : le coin fruits et légumes sent trop mauvais, Otto le ferme !" % rotten.size()
+		return
 	var dmax := int(level.get("taches", {}).get("chutes", {}).get("delai_max", 0))
 	if dmax > 0:
 		for c in stain_born:
@@ -1481,6 +1596,7 @@ func tick() -> void:
 				return
 	if store:
 		_tick_chutes()
+		_tick_etals()
 		_tick_clients()
 		_end_store()
 		return
