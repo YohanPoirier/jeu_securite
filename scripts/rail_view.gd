@@ -4724,27 +4724,74 @@ const TRI_CW := 0.86  # largeur d'une caisse
 const TRI_PH := {"monte": 0.45, "prise": 0.75, "sort": 1.20, "croise": 1.95, "rentre": 2.40, "fin": 2.85}
 
 
-## L'affiche par défaut : une étoile de promo rouge avec un grand « % », sur fond jaune. En unités
-## « largeur de l'affiche = 1 » (la hauteur vaut TRI_PH_H) ; chaque caisse en montre une bande.
+## L'affiche par défaut (en unités « largeur de l'affiche = 1 », hauteur _tri_h()) ; chaque caisse en montre une
+## bande. Tous les motifs passent d'une caisse à l'autre (rayons de soleil, ruban en arc, macaron, « -50 % »,
+## pièces) : une caisse à la mauvaise place casse le dessin.
+var _tri_aff: Array = []
+var _tri_aff_n := -1
+
+
 func _tri_affiche() -> Array:
+	if _tri_aff_n == world.tri_pile.size():
+		return _tri_aff
 	var H := _tri_h()
 	var out: Array = []
+	var ctr := Vector2(0.5, H * 0.5)
 	out.append([PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, H), Vector2(0, H)]), Color("#ffd23f")])
-	out.append([PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, H * 0.15), Vector2(0, H * 0.15)]), Color("#2f6fc0")])
-	for k in 3:  # trois étoiles blanches dans le bandeau du haut
-		out.append([_tri_star(Vector2(0.22 + 0.28 * float(k), H * 0.075), 0.07, 0.03, 5), Color.WHITE])
-	out.append([_tri_star(Vector2(0.5, H * 0.50), 0.50, 0.38, 16), Color("#e8363f")])  # l'étoile de promo
-	out.append([_tri_circle(Vector2(0.33, H * 0.38), 0.10), Color.WHITE])  # le « % »
-	out.append([_tri_circle(Vector2(0.33, H * 0.38), 0.045), Color("#e8363f")])
-	out.append([_tri_circle(Vector2(0.67, H * 0.62), 0.10), Color.WHITE])
-	out.append([_tri_circle(Vector2(0.67, H * 0.62), 0.045), Color("#e8363f")])
-	var a := Vector2(0.70, H * 0.30)
-	var b := Vector2(0.30, H * 0.70)
-	var nrm := (b - a).normalized().orthogonal() * 0.045
-	out.append([PackedVector2Array([a + nrm, b + nrm, b - nrm, a - nrm]), Color.WHITE])
-	out.append([PackedVector2Array([Vector2(0, H * 0.86), Vector2(1, H * 0.86), Vector2(1, H), Vector2(0, H)]), Color("#3aa66b")])
-	for k in 5:  # des pièces (des pyastres) en bas
-		out.append([_tri_circle(Vector2(0.12 + 0.19 * float(k), H * 0.93), 0.045), Color("#f6c21a")])
+	for k in 9:  # les rayons de soleil, depuis le centre du macaron
+		var a0 := TAU * (float(k) + 0.25) / 9.0
+		var a1 := TAU * (float(k) + 0.75) / 9.0
+		out.append([PackedVector2Array([ctr, ctr + Vector2(cos(a0), sin(a0)) * 3.0, ctr + Vector2(cos(a1), sin(a1)) * 3.0]), Color("#ffad2e")])
+	# le ruban bleu en arc au-dessus du macaron, semé d'étoiles
+	var arc := PackedVector2Array()
+	for k in 25:
+		var th := PI * (1.0 - float(k) / 24.0)
+		arc.append(Vector2(0.5 + 0.43 * cos(th), H * 0.40 - 0.56 * sin(th)))
+	for pg in Geometry2D.offset_polyline(arc, 0.065, Geometry2D.JOIN_ROUND, Geometry2D.END_SQUARE):
+		out.append([pg, Color("#1f3f7a")])
+	for pg in Geometry2D.offset_polyline(arc, 0.050, Geometry2D.JOIN_ROUND, Geometry2D.END_SQUARE):
+		out.append([pg, Color("#2f6fc0")])
+	for k in 5:
+		out.append([_tri_star(arc[2 + 5 * k], 0.045, 0.019, 5), Color.WHITE])
+	# le macaron de promo, bord festonné
+	out.append([_tri_star(ctr, 0.47, 0.43, 22), Color.WHITE])
+	out.append([_tri_star(ctr, 0.44, 0.40, 22), Color("#e8363f")])
+	out.append([_tri_circle(ctr, 0.355), Color("#d22a33")])
+	# « -50 % » en blanc, sur deux caisses
+	var g := 0.14  # demi-hauteur des chiffres
+	var y0 := ctr.y - g
+	var y1 := ctr.y + g
+	var w := 0.026  # demi-épaisseur du trait
+	out.append([PackedVector2Array([Vector2(0.16, ctr.y - w), Vector2(0.235, ctr.y - w), Vector2(0.235, ctr.y + w), Vector2(0.16, ctr.y + w)]), Color.WHITE])
+	var cinq := PackedVector2Array([Vector2(0.40, y0), Vector2(0.285, y0), Vector2(0.275, ctr.y - 0.005)])
+	for k in 13:  # la panse du 5
+		var th := -PI * 0.70 + PI * 1.38 * float(k) / 12.0
+		cinq.append(Vector2(0.33 + 0.06 * cos(th), ctr.y + 0.065 + 0.075 * sin(th)))
+	for pg in Geometry2D.offset_polyline(cinq, w, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND):
+		out.append([pg, Color.WHITE])
+	var zero := PackedVector2Array()
+	var zi := PackedVector2Array()
+	for k in 24:
+		var th := TAU * float(k) / 24.0
+		zero.append(Vector2(0.534, ctr.y) + Vector2(cos(th) * (0.058 + w), sin(th) * (g + w)))
+		zi.append(Vector2(0.534, ctr.y) + Vector2(cos(th) * (0.058 - w), sin(th) * (g - w)))
+	out.append([zero, Color.WHITE])
+	out.append([zi, Color("#d22a33")])
+	var pa := Vector2(0.81, y0 + 0.01)
+	var pb := Vector2(0.665, y1 - 0.01)
+	var nrm := (pb - pa).normalized().orthogonal() * w
+	out.append([PackedVector2Array([pa + nrm, pb + nrm, pb - nrm, pa - nrm]), Color.WHITE])
+	for c in [Vector2(0.687, y0 + 0.05), Vector2(0.79, y1 - 0.05)]:
+		out.append([_tri_circle(c, 0.044), Color.WHITE])
+		out.append([_tri_circle(c, 0.019), Color("#d22a33")])
+	# trois grosses pièces (des pyastres) en bas, à cheval sur les deux dernières caisses
+	for c in [Vector2(0.21, H * 0.87), Vector2(0.79, H * 0.87), Vector2(0.50, H * 0.905)]:
+		out.append([_tri_circle(c, 0.15), Color("#b98400")])
+		out.append([_tri_circle(c, 0.125), Color("#f6c21a")])
+		out.append([_tri_circle(c, 0.085), Color("#e3ad0c")])
+		out.append([_tri_star(c, 0.055, 0.022, 4), Color("#fff3b0")])
+	_tri_aff = out
+	_tri_aff_n = world.tri_pile.size()
 	return out
 
 
@@ -4768,7 +4815,6 @@ func _tri_circle(c: Vector2, r: float) -> PackedVector2Array:
 	return p
 
 
-## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
 ## Une ventouse vue de profil, collée par son bord large (en xf) sur le côté gauche d'une caisse.
 func _tri_cup(xf: float, y: float, s: float, ch: float, col: Color) -> void:
 	var L := s * 0.09
@@ -4782,6 +4828,7 @@ func _tri_cup(xf: float, y: float, s: float, ch: float, col: Color) -> void:
 	_ci.draw_line(Vector2(x0 + L * 0.25, y - h0 * 0.35), Vector2(xf - L * 0.25, y - h1 * 0.36), Color(1, 1, 1, 0.35), maxf(1.0, s * 0.012))
 
 
+## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
 func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
 	var lw := maxf(1.0, s * 0.02)
 	_box(r, Color("#b5803f"), s * 0.03, true, lw)
