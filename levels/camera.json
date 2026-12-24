@@ -154,7 +154,8 @@
   },
   "contagion": 75,
   "max_pourris": 8,
-  "odeur": 30
+  "odeur": 30,
+  "clients": 0.35
  },
  "api_doc": {
   "ordre": "ordre() : True si un cageot pourri t'a été signalé (par la vigie ou la caméra) et que tu ne l'as pas encore reçu, False sinon (instantané)",

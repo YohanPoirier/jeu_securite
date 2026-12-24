@@ -129,7 +129,9 @@ const CATALOGUE := {
 	"Brosse à dents": 3}
 ## Ce que des clients prennent par erreur dans les rayons : les décorations du magasin (pas dans les tarifs).
 const DECOS := ["Plante verte", "Guirlande", "Ballon", "Panneau promo", "Étoile dorée", "Pancarte"]
-const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir"]  # les clients passent aussi les bandes jaunes ; jamais sur les cageots (on y accède de côté)
+const CLIENT_WALK := ["couloir", "sol", "seuil", "limite", "entree", "trottoir", "etal"]  # les clients passent aussi les bandes jaunes
+## (une case « étal » : le cageot au fond, l'allée devant ; on n'y entre et on n'en sort que par les côtés,
+## est ou ouest : un pas vers le nord ou le sud traverserait un cageot)
 var _reserved: Dictionary = {}
 const WALK := ["couloir", "sol", "seuil", "etal"]  # cases où l'on marche (robots et voleurs)
 const DIRS := {"nord": Vector2i(0, -1), "sud": Vector2i(0, 1), "est": Vector2i(1, 0), "ouest": Vector2i(-1, 0)}
@@ -586,6 +588,20 @@ func _client_stage(cl: Dictionary) -> bool:
 	var here := Vector2i(cl.x, cl.ry)
 	match String(cl.stage):
 		"courses":
+			if not etals.is_empty() and not cl.get("fruits_fait", false):
+				cl["fruits_fait"] = true
+				var keys: Array = etals.keys()
+				keys.sort()
+				var fr := RandomNumberGenerator.new()  # (tirage à part : ne change pas le reste de la journée)
+				fr.seed = hash(String(level.get("id", "")) + ":fruits") + 7919 * int(cl.id) + 104729 * int(rng.seed % 1000003)
+				if fr.randf() < float(level.etals.get("clients", 0.0)):  # il passe prendre des fruits ou des légumes
+					var target: Vector2i = keys[fr.randi_range(0, keys.size() - 1)]
+					var pth := _client_path(here, target)
+					if not pth.is_empty():
+						cl["fruit_case"] = target
+						cl.stage = "fruits"
+						cl.path = pth
+						return true
 			var best := 0
 			for i in lanes.size():
 				var load_i: int = lanes[i].queue.size() + (1 if int(lanes[i].occupant) >= 0 else 0)
@@ -595,6 +611,24 @@ func _client_stage(cl: Dictionary) -> bool:
 			cl.lane = best
 			lanes[best].queue.append(int(cl.id))
 			cl.stage = "file"
+			return _client_stage(cl)
+		"fruits":  # devant son cageot : il se sert (si c'est pourri : beurk, il repart sans rien)
+			if not cl.get("fruit_pris", false):
+				cl["fruit_pris"] = true
+				var fc: Vector2i = cl.fruit_case
+				if rotten.has(fc):
+					if not cl.get("beurk", false):
+						cl["beurk"] = true
+						mecontentement += 1
+					cl.fache_until = tick_n + 8
+				else:
+					cl["items"] = int(cl.get("items", 0)) + 1
+					cl["fruit"] = String(etals.get(fc, ""))
+				cl.phase = "regarde"
+				cl.face = 1 if posmod(int(cl.id), 2) == 0 else -1
+				_pause(cl, 2)
+				return false
+			cl.stage = "courses"
 			return _client_stage(cl)
 		"file":
 			var ln: Dictionary = lanes[int(cl.lane)]
@@ -791,7 +825,8 @@ func _client_path(from: Vector2i, to: Vector2i, forbid: Dictionary = {}) -> Arra
 			break
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var nb: Vector2i = c + d
-			if not dist.has(nb) and CLIENT_WALK.has(cells.get(nb, "")) and (not forbid.has(nb) or nb == to):
+			var by_side: bool = d.y == 0 or (cells.get(c, "") != "etal" and cells.get(nb, "") != "etal")
+			if not dist.has(nb) and by_side and CLIENT_WALK.has(cells.get(nb, "")) and (not forbid.has(nb) or nb == to):
 				dist[nb] = dist[c] + 1
 				prev[nb] = c
 				queue.append(nb)
@@ -827,14 +862,10 @@ func _client_step_on(cl: Dictionary) -> void:
 		cl.salis[here] = true
 		mecontentement += 1
 		cl.fache_until = tick_n + 8
-	if not rotten.is_empty() and not cl.get("beurk", false):
-		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var nb := here + d
-			if rotten.has(nb) and tick_n - int(rotten[nb]) >= int(level.etals.get("odeur", 8)):
-				cl["beurk"] = true  # il passe à côté d'un cageot qui pourrit depuis un moment (ça sent) : beurk (une fois par client)
-				mecontentement += 1
-				cl.fache_until = tick_n + 8
-				break
+	if rotten.has(here) and tick_n - int(rotten[here]) >= int(level.etals.get("odeur", 8)) and not cl.get("beurk", false):
+		cl["beurk"] = true  # il passe devant un cageot qui pourrit depuis un moment (ça sent) : beurk (une fois par client)
+		mecontentement += 1
+		cl.fache_until = tick_n + 8
 
 
 func _client_arrive(cl: Dictionary) -> void:
