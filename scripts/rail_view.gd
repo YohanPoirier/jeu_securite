@@ -4770,7 +4770,23 @@ func _tri_circle(c: Vector2, r: float) -> PackedVector2Array:
 
 ## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
 func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
-	_box(r, Color("#b5803f"), s * 0.03, true, maxf(1.0, s * 0.02))
+	# un peu de profondeur : le dessus (plus clair) et le flanc droit (plus foncé), vus de biais ; le dessus
+	# des caisses du dessous est caché par la caisse posée dessus (dessinée après)
+	var d := Vector2(s * 0.10, -s * 0.07)
+	var lw := maxf(1.0, s * 0.02)
+	var tl := r.position
+	var tr := Vector2(r.end.x, r.position.y)
+	var br := r.end
+	var topf := PackedVector2Array([tl, tr, tr + d, tl + d])
+	_ci.draw_colored_polygon(topf, Color("#d6a463"))
+	_ci.draw_polyline(PackedVector2Array([tl, tl + d, tr + d, tr]), OUTL, lw)
+	for k in 3:  # les planches du dessus
+		var f := (float(k) + 1.0) / 4.0
+		_ci.draw_line(tl.lerp(tr, f), tl.lerp(tr, f) + d, Color(0.45, 0.28, 0.10, 0.5), maxf(1.0, s * 0.01))
+	var side := PackedVector2Array([tr, tr + d, br + d, br])
+	_ci.draw_colored_polygon(side, Color("#8a5a28"))
+	_ci.draw_polyline(PackedVector2Array([tr + d, br + d, br]), OUTL, lw)
+	_box(r, Color("#b5803f"), s * 0.03, true, lw)
 	var pan := Rect2(r.position + Vector2(r.size.x * 0.07, r.size.y * 0.10), Vector2(r.size.x * 0.86, r.size.y * 0.80))
 	var H := _tri_h()
 	var v0 := H * float(n - num) / float(n)
