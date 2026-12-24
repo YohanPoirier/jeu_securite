@@ -18,6 +18,8 @@ var syntaxe: Array = []
 var api: Array = []
 var builtins: Array = []
 var errs: Array = []
+var defs: Array = []  # fonctions écrites par le joueur dans ce programme
+var connues: Array = []  # toutes les fonctions de robot du jeu (même celles d'autres niveaux)
 
 
 ## Retourne une liste d'erreurs {"line", "msg"} (vide si tout est autorisé).
@@ -26,9 +28,21 @@ func check(ast: Array, p_syntaxe: Array, p_api: Array, p_builtins: Array) -> Arr
 	api = p_api
 	builtins = p_builtins
 	errs = []
+	defs = []
+	_collect_defs(ast)
 	_block(ast)
 	errs.sort_custom(func(a, b): return a.line < b.line)
 	return errs
+
+
+func _collect_defs(stmts: Array) -> void:
+	for st in stmts:
+		if st is Dictionary:
+			if st.k == "def":
+				defs.append(st.name)
+			for key in ["body", "orelse"]:
+				if st.has(key) and st[key] is Array:
+					_collect_defs(st[key])
 
 
 func _need(feature: String, label: String, line: int) -> void:
@@ -109,7 +123,10 @@ func _expr(e: Dictionary) -> void:
 		"num", "str", "const":
 			pass
 		"name":
-			_need("variables", "La variable « %s »" % e.id, e.line)
+			# un nom de fonction sans parenthèses (« avancer ») : ce n'est pas une variable ; l'erreur
+			# (parenthèses oubliées) est signalée à l'exécution de la ligne
+			if not (api.has(e.id) or builtins.has(e.id) or defs.has(e.id) or connues.has(e.id)):
+				_need("variables", "La variable « %s »" % e.id, e.line)
 		"call":
 			pass  # une fonction inconnue n'est signalée qu'à l'exécution de la ligne (NameError), comme en Python
 			for a in e.args:

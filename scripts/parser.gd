@@ -79,6 +79,42 @@ func _fail_unexpected() -> void:
 	_fail("Syntaxe incorrecte près de %s." % _desc(tk), tk.line)
 
 
+## Une instruction finie, mais la ligne continue. Cas fréquent : un nom de fonction suivi directement de
+## ce qu'on voulait lui donner (« attendre 3 », « deplacer est », « print sol() ») : on le dit clairement.
+func _fail_after(st) -> void:
+	var tk := _peek()
+	var e = null
+	if st is Dictionary and (st.k == "expr" or st.k == "assign"):
+		e = st.value
+	var colle: bool = tk.t == "NUM" or tk.t == "STR" or (tk.t == "NAME" and not _is_kw(String(tk.v)))
+	if e is Dictionary and e.k == "name" and colle:
+		_fail("Syntaxe incorrecte près de %s : pour donner quelque chose à la fonction « %s », il faut des parenthèses. Écris %s(%s)." % [
+			_desc(tk), e.id, e.id, _rest_text()], tk.line)
+		return
+	_fail_unexpected()
+
+
+## Le texte des jetons qui restent sur la ligne (pour proposer la correction).
+func _rest_text() -> String:
+	var out := ""
+	var prev := ""
+	var k := p
+	while k < toks.size() and toks[k].t != "NEWLINE" and toks[k].t != "EOF":
+		var tk: Dictionary = toks[k]
+		var txt := "\"%s\"" % tk.v if tk.t == "STR" else str(tk.v)
+		var colle_g := txt in [")", "]", ",", ".", ":", "("] and not (txt == "(" and prev in [",", "=", "+", "-", "*", "/"])
+		var colle_d := prev in ["(", "[", "."]
+		if out != "" and not colle_g and not colle_d:
+			out += " "
+		if txt == "," :
+			out += ","
+		else:
+			out += txt
+		prev = txt
+		k += 1
+	return out.replace(",", ", ").replace(",  ", ", ")
+
+
 func _is_kw(v: String) -> bool:
 	return UNSUPPORTED.has(v) or RESERVED.has(v)
 
@@ -125,7 +161,7 @@ func _statement():
 	if s == null:
 		return null
 	if not _at("NEWLINE"):
-		_fail_unexpected()
+		_fail_after(s)
 		return null
 	_next()
 	return s
@@ -234,7 +270,7 @@ func _block() -> Array:
 	if s2 == null:
 		return body
 	if not _at("NEWLINE"):
-		_fail_unexpected()
+		_fail_after(s2)
 		return body
 	_next()
 	body.append(s2)

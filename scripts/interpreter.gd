@@ -29,6 +29,9 @@ static func compile(src: String, syntaxe: Array, api: Array, builtins: Array) ->
 	if not pr.ok:
 		return pr
 	var g := Gating.new()
+	var W = load("res://scripts/world.gd")  # toutes les fonctions de robot connues (pour un nom sans parenthèses)
+	if W != null:
+		g.connues = W.API_ARITY.keys()
 	var errs := g.check(pr.ast, syntaxe, api, builtins)
 	if errs.size() > 0:
 		return {"ok": false, "line": errs[0].line, "msg": errs[0].msg}

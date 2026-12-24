@@ -31,6 +31,22 @@ var last_line := 0
 var robot_ref = null  # le robot (dictionnaire du monde) qui exécute cette VM
 
 
+## Un nom de fonction utilisé sans parenthèses (« avancer », « x = lire_pile », « print(len) »).
+func _paren_msg(nm: String) -> String:
+	var sans_arg := false
+	var exemple := "%s(…)" % nm
+	if funcs.has(nm):
+		var params: Array = funcs[nm].get("params", [])
+		sans_arg = params.is_empty()
+		exemple = "%s(%s)" % [nm, ", ".join(params)]
+	elif api.has(nm) and host != null and "API_ARITY" in host:
+		sans_arg = int(host.API_ARITY.get(nm, 1)) == 0
+	if sans_arg:
+		exemple = "%s()" % nm
+	return "Syntaxe incorrecte : il manque les parenthèses après « %s ». C'est une fonction : pour l'appeler, écris %s%s." % [
+		nm, exemple, "" if sans_arg or funcs.has(nm) else ", avec entre les parenthèses ce que tu lui donnes"]
+
+
 func _init(p_code: Array, p_host, p_builtins: Array) -> void:
 	code = p_code
 	host = p_host
@@ -66,6 +82,12 @@ func step() -> void:
 				stack.push_back(vars[ins[1]])
 			elif not frames.is_empty() and globals_.has(ins[1]):  # dans une fonction : lecture d'une variable globale
 				stack.push_back(globals_[ins[1]])
+			elif funcs.has(ins[1]) or api.has(ins[1]) or builtins.has(ins[1]):
+				_fail(_paren_msg(ins[1]))
+				return
+			elif host != null and host.has_api(ins[1]):
+				_fail("NameError : la fonction « %s » n'est pas disponible dans cette mission." % ins[1])
+				return
 			else:
 				_fail("NameError : la variable « %s » n'est pas définie (elle doit avoir reçu une valeur avant d'être utilisée)." % ins[1])
 				return
