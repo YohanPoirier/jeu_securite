@@ -715,7 +715,7 @@ func _draw_hud() -> void:
 		var c: Vector2 = _robot_pos(lay, rb, slots)
 		var broken: bool = rb.hs
 		if rb.get("trieuse", false):  # la tour est haute : son cerveau et son étiquette sont tout en haut
-			c = Vector2(c.x, c.y + cell * 0.68 - float(world.tri_pile.size()) * TRI_CH * cell)
+			c = Vector2(c.x, c.y + cell * 0.40 - float(world.tri_pile.size()) * TRI_CH * cell - cell * 0.30)
 		if rb.vm.thinking and not broken:
 			_draw_thinking(Rect2(c + Vector2(cell * 0.10, -cell * (0.75 + 0.4 * sl.sc)), Vector2(cell * 0.9, cell * 0.9) * sl.sc))
 		var label := String(rb.nom) + (" (HS)" if broken else "")
@@ -4769,23 +4769,33 @@ func _tri_circle(c: Vector2, r: float) -> PackedVector2Array:
 
 
 ## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
-func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
-	# un peu de profondeur : le dessus (plus clair) et le flanc droit (plus foncé), vus de biais ; le dessus
-	# des caisses du dessous est caché par la caisse posée dessus (dessinée après)
-	var d := Vector2(s * 0.10, -s * 0.07)
+## Le dessus d'une caisse (vu de face, un peu d'en haut) : dessiné AVANT toutes les caisses, il n'est visible
+## que là où aucune caisse n'est posée dessus (la caisse du sommet, ou une caisse tirée hors de la pile).
+func _tri_crate_top(r: Rect2, s: float) -> void:
+	var th := s * 0.075
 	var lw := maxf(1.0, s * 0.02)
-	var tl := r.position
-	var tr := Vector2(r.end.x, r.position.y)
-	var br := r.end
-	var topf := PackedVector2Array([tl, tr, tr + d, tl + d])
-	_ci.draw_colored_polygon(topf, Color("#d6a463"))
-	_ci.draw_polyline(PackedVector2Array([tl, tl + d, tr + d, tr]), OUTL, lw)
+	var tp := Rect2(r.position.x, r.position.y - th, r.size.x, th + lw)
+	_box(tp, Color("#d9a865"), s * 0.02, true, lw)
 	for k in 3:  # les planches du dessus
-		var f := (float(k) + 1.0) / 4.0
-		_ci.draw_line(tl.lerp(tr, f), tl.lerp(tr, f) + d, Color(0.45, 0.28, 0.10, 0.5), maxf(1.0, s * 0.01))
-	var side := PackedVector2Array([tr, tr + d, br + d, br])
-	_ci.draw_colored_polygon(side, Color("#8a5a28"))
-	_ci.draw_polyline(PackedVector2Array([tr + d, br + d, br]), OUTL, lw)
+		var x := tp.position.x + tp.size.x * (float(k) + 1.0) / 4.0
+		_ci.draw_line(Vector2(x, tp.position.y + lw), Vector2(x, r.position.y), Color(0.45, 0.28, 0.10, 0.45), maxf(1.0, s * 0.01))
+
+
+## Une ventouse vue de profil, collée par son bord large (en xf) sur le côté gauche d'une caisse.
+func _tri_cup(xf: float, y: float, s: float, ch: float, col: Color) -> void:
+	var L := s * 0.09
+	var h0 := ch * 0.24  # côté tige
+	var h1 := ch * 0.78  # côté caisse : le bord qui colle
+	var x0 := xf - L
+	var pts := PackedVector2Array([Vector2(x0, y - h0 * 0.5), Vector2(xf - L * 0.18, y - h1 * 0.5), Vector2(xf, y - h1 * 0.5),
+		Vector2(xf, y + h1 * 0.5), Vector2(xf - L * 0.18, y + h1 * 0.5), Vector2(x0, y + h0 * 0.5)])
+	_ci.draw_colored_polygon(pts, col)
+	_ci.draw_polyline(pts + PackedVector2Array([pts[0]]), OUTL, maxf(1.0, s * 0.015))
+	_ci.draw_line(Vector2(x0 + L * 0.25, y - h0 * 0.35), Vector2(xf - L * 0.25, y - h1 * 0.36), Color(1, 1, 1, 0.35), maxf(1.0, s * 0.012))
+
+
+func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
+	var lw := maxf(1.0, s * 0.02)
 	_box(r, Color("#b5803f"), s * 0.03, true, lw)
 	var pan := Rect2(r.position + Vector2(r.size.x * 0.07, r.size.y * 0.10), Vector2(r.size.x * 0.86, r.size.y * 0.80))
 	var H := _tri_h()
@@ -4862,7 +4872,7 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		elif ph >= D.rentre:
 			cross = 1.0
 	# --- la tour : un mât, un petit boîtier (le tout petit processeur) en haut, le chariot
-	var mx := rt.end.x - s * 0.34  # le mât, du côté de la pile
+	var mx := rt.end.x - s * 0.52  # le mât, au milieu de sa case : on voit les bras
 	var top := y0 - float(n) * ch - s * 0.30
 	_ci.draw_colored_polygon(_rr_pts(Rect2(rt.position.x + s * 0.08, rt.end.y - s * 0.16, s * 0.84, s * 0.12), s * 0.03), Color("#5b6372"))
 	_box(Rect2(mx - s * 0.07, top, s * 0.14, y0 - top + s * 0.02), Color("#9aa6b8"), s * 0.02, true, maxf(1.0, s * 0.02))
@@ -4882,47 +4892,51 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	var car := Rect2(mx - s * 0.10, cy - ch * 1.05, s * 0.26, ch * 2.1)
 	_box(car, Color("#f2b233"), s * 0.03, true, maxf(1.0, s * 0.02))
 	_ci.draw_rect(Rect2(car.position.x + s * 0.03, car.position.y + s * 0.03, s * 0.04, car.size.y - s * 0.06), Color(1, 1, 1, 0.35))
-	# les ventouses (deux bras) et la pince au-dessus
-	var reach := px - cw * 0.5 - car.end.x  # distance jusqu'au bord gauche de la pile
-	var pull := out * s * 0.38  # de combien les caisses sont tirées
-	var cups: Array = []  # les ventouses, dessinées après les caisses (on les voit tenir les caisses)
+	# deux bras à ventouse rouge (les deux caisses échangées) et un bras à ventouse noire (la caisse du dessus,
+	# retenue pendant l'échange) ; les ventouses restent collées sur le côté gauche des caisses
+	var rest_l := px - cw * 0.5  # bord gauche de la pile au repos
+	var pull := out * s * 0.22  # de combien les deux caisses sont tirées hors de la pile
+	var swing := s * 0.12 * sin(PI * cross)  # la caisse du bas repart un peu vers la pile pour croiser l'autre
+	var retr := car.end.x + s * 0.11  # bord d'une ventouse rentrée
+	var aw := maxf(3.0, s * 0.06)
+	var cups: Array = []  # [x du bord qui colle, y, couleur]
 	for k in 2:
 		var yk := y0 - (lvl + 0.5 + float(k)) * ch
-		if anim and grip > 0.0:
-			var kk := k
-			if cross > 0.0:  # pendant le croisement, chaque ventouse suit sa caisse
-				yk = y0 - (lvl + 0.5 + lerpf(float(kk), float(1 - kk), cross)) * ch
-		var ex := car.end.x + maxf(0.0, (reach + s * 0.02) * grip - pull)
-		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), OUTL, maxf(3.0, s * 0.07))
-		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), Color("#c9d2de"), maxf(2.0, s * 0.045))
-		cups.append(Vector2(ex, yk))
-	if lvl + 2.0 < float(n) or (anim and j + 2 < n):  # la pince qui retient la caisse du dessus
+		if anim and grip > 0.0 and cross > 0.0:  # pendant le croisement, chaque ventouse suit sa caisse
+			yk = y0 - (lvl + 0.5 + lerpf(float(k), float(1 - k), cross)) * ch
+		var xf := retr
+		if anim:
+			xf = lerpf(retr, rest_l - pull + (swing if k == 0 else 0.0), grip)
+		_ci.draw_line(Vector2(car.end.x, yk), Vector2(xf - s * 0.08, yk), OUTL, aw)
+		_ci.draw_line(Vector2(car.end.x, yk), Vector2(xf - s * 0.08, yk), Color("#c9d2de"), aw - 2.0)
+		cups.append([xf, yk, Color("#e8363f"), j + k if anim else n])
+	if lvl + 2.0 < float(n) or (anim and j + 2 < n):  # le bras qui retient la caisse du dessus
 		var yc := y0 - (float(j) + 2.5) * ch if anim else cy - ch * 1.5
 		var cx0 := car.end.x - s * 0.04
-		var ex2 := car.end.x + (reach + s * 0.03) * grip
-		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), OUTL, maxf(3.0, s * 0.06))
-		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), Color("#f2b233"), maxf(2.0, s * 0.035))
-		_ci.draw_line(Vector2(cx0, yc), Vector2(ex2, yc), OUTL, maxf(3.0, s * 0.06))
-		_ci.draw_line(Vector2(cx0, yc), Vector2(ex2, yc), Color("#f2b233"), maxf(2.0, s * 0.035))
-		var jaw := ch * (0.75 - 0.25 * grip)  # la mâchoire se referme sur la caisse
-		_ci.draw_line(Vector2(ex2, yc - jaw * 0.5), Vector2(ex2 + s * 0.06, yc - jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
-		_ci.draw_line(Vector2(ex2, yc + jaw * 0.5), Vector2(ex2 + s * 0.06, yc + jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
-		_ci.draw_line(Vector2(ex2, yc - jaw * 0.5), Vector2(ex2, yc + jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
-	# --- la pile
+		var xf2 := lerpf(retr, rest_l, grip) if anim else retr
+		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), OUTL, aw)
+		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), Color("#f2b233"), aw - 2.0)
+		_ci.draw_line(Vector2(cx0 - aw * 0.4, yc), Vector2(xf2 - s * 0.08, yc), OUTL, aw)
+		_ci.draw_line(Vector2(cx0 - aw * 0.4 + 1.0, yc), Vector2(xf2 - s * 0.08, yc), Color("#f2b233"), aw - 2.0)
+		cups.append([xf2, yc, Color("#262a33"), j + 2 if anim else n])
+	# --- la pile : d'abord tous les dessus, puis les caisses (une caisse posée cache le dessus de celle du dessous)
+	var rects: Array = []
 	for k in n:
 		var dy := 0.0
 		var dx := 0.0
 		if anim and (k == j or k == j + 1):
-			dx = -pull
+			dx = -pull + (swing if k == j else 0.0)
 			var up := 1.0 if k == j else -1.0  # celle du bas monte, celle du haut descend
 			dy = -up * cross * ch
-			dx -= (s * 0.10 if k == j else -s * 0.02) * sin(PI * cross)  # elles se croisent sans se toucher
-		var r := Rect2(px - cw * 0.5 + dx, y0 - float(k + 1) * ch + dy, cw, ch * 0.96)
-		_tri_crate(r, int(order[k]), n, s)
-	for cp: Vector2 in cups:  # de petites ventouses noires à bord rouge, posées sur la caisse
-		var cr := Rect2(cp.x - s * 0.012, cp.y - ch * 0.20, s * 0.034, ch * 0.40)
-		_box(cr, Color("#1d2028"), s * 0.012, true, maxf(1.0, s * 0.012))
-		_ci.draw_rect(Rect2(cr.end.x - s * 0.012, cr.position.y + ch * 0.03, s * 0.009, cr.size.y - ch * 0.06), Color("#e8363f"))
+		rects.append(Rect2(px - cw * 0.5 + dx, y0 - float(k + 1) * ch + dy, cw, ch * 0.96))
+	for r: Rect2 in rects:
+		_tri_crate_top(r, s)
+	for k in n + 1:  # chaque ventouse juste après sa caisse : une caisse qui passe devant la cache
+		if k < n:
+			_tri_crate(rects[k], int(order[k]), n, s)
+		for cp: Array in cups:
+			if int(cp[3]) == k or (k == n and int(cp[3]) > n):
+				_tri_cup(cp[0], cp[1], s, ch, cp[2])
 	if world.tri_trie_t >= 0 and t - float(world.tri_trie_t) < 6.0:  # elle est triée : quelques étincelles
 		var age := t - float(world.tri_trie_t)
 		for k in 6:
