@@ -310,6 +310,13 @@ func _update_clock() -> void:
 		clock_label.visible = false
 		return
 	clock_label.visible = true
+	if world.evac:  # le test incendie, un samedi, magasin fermé : le chrono de l'évacuation
+		if world.evac_alarme_t < 0:
+			clock_label.text = "🕗 Samedi · magasin fermé"
+		else:
+			var sec := clampi(world.tick_n - world.evac_alarme_t, 0, world.evac_limite)
+			clock_label.text = "🚨 Évacuation : %d s / %d s" % [sec, world.evac_limite]
+		return
 	var h: float = world.heure(maxf(0.0, float(world.tick_n - 1) + view.alpha))
 	var hh := int(floor(h))
 	var mm := int(floor((h - hh) * 60.0 / 5.0)) * 5  # par pas de 5 minutes
@@ -1522,7 +1529,7 @@ func _on_run() -> void:
 func _update_run_label(started: bool) -> void:
 	var store_open := int(levels[cur].get("clients", {}).get("nombre", 0)) > 0
 	var icon := "↻" if started else "▶"
-	btn_run.text = "%s  %s" % [icon, "Ouverture" if store_open else "Lancer"]
+	btn_run.text = "%s  %s" % [icon, levels[cur].get("bouton", "Ouverture" if store_open else "Lancer")]
 
 
 func _set_running(r: bool) -> void:

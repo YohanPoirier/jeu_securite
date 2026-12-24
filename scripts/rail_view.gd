@@ -165,7 +165,7 @@ func _interior_bounds() -> Rect2i:
 	var r := Rect2i()
 	for p in world.cells:
 		var kind: String = world.cells[p]
-		if kind == "mur" or kind == "entree" or kind == "trottoir":
+		if kind == "mur" or kind == "entree" or kind == "trottoir" or kind == "secours":
 			continue
 		if first:
 			r = Rect2i(p, Vector2i.ONE)
@@ -556,6 +556,8 @@ func _draw_main() -> void:
 		for cl in cls:
 			if _thief_visual(cl).y < door_row:
 				_draw_client(lay, cl)
+		if world.evac:
+			_draw_evac(lay)
 		_draw_door_openings(lay)
 		_draw_sidewalk(lay, true, false)  # le sol du trottoir d'abord : les pieds de ceux qui passent la porte y restent
 		for cl in cls:
@@ -606,12 +608,16 @@ func _draw_robots_fg() -> void:
 			_draw_drone(lay, world.robots[i], i == hover)
 		elif world.store and world.robots[i].get("trieuse", false):
 			_draw_trieuse(lay, world.robots[i], i == hover)
+		elif world.store and world.robots[i].get("centrale", false):
+			_draw_centrale(lay, world.robots[i], i == hover)
 		elif world.store:
 			_draw_cleaner(lay, world.robots[i], i == hover)
 		else:
 			_draw_robot(lay, world.robots[i], i == hover, _slot(slots, "r" + str(world.robots[i].id)))
 	if world.store and curios != null:
 		curios.draw(lay, "robots")
+	if world.store and world.evac and world.evac_alarme_t >= 0:
+		_draw_gyrophare(lay)
 	_ci = self
 
 
@@ -619,7 +625,7 @@ func _draw_robots_fg() -> void:
 ## Les niveaux où le robot a les capteurs ligne() et colonne() affichent les numéros de lignes (à gauche) et de colonnes (en haut),
 ## comme les indices de t[i][j] : origine en haut à gauche, les murs comptent.
 func _coords_on() -> bool:
-	return world != null and world.store and Array(world.level.get("api", [])).has("ligne")
+	return world != null and world.store and (Array(world.level.get("api", [])).has("ligne") or Array(world.level.get("api", [])).has("voisins"))
 
 
 func _draw_coords(lay: Dictionary, font: Font) -> void:
@@ -1783,6 +1789,8 @@ func _draw_store_door(lay: Dictionary, col: int, top: float, light: Color) -> vo
 		var up := clampf((door_c.y + 1.0 - vq.y) / 0.3, 0.0, 1.0)  # depuis le trottoir
 		var down := clampf((vq.y - (door_c.y - 1.0)) / 0.4, 0.0, 1.0)  # depuis l'intérieur
 		op = maxf(op, minf(up, down))
+	if world.evac and world.evac_alarme_t >= 0:  # alarme : les portes automatiques restent ouvertes
+		op = clampf((_t_now() - float(world.evac_alarme_t - 1)) / 0.6, 0.0, 1.0)
 	op = op * op * (3.0 - 2.0 * op)
 	var pw := dr.size.x / 2.0 * (1.0 - 0.85 * op)
 	for side in [0, 1]:
@@ -1805,6 +1813,8 @@ func _draw_store_door(lay: Dictionary, col: int, top: float, light: Color) -> vo
 	var g := 1.0
 	if not world.clients.is_empty() and world.tick_n > 0:
 		g = clampf(1.0 - _t_now() / 1.5, 0.0, 1.0)
+	elif world.evac and world.evac_alarme_t >= 0:  # le test incendie : la grille remonte
+		g = clampf(1.0 - (_t_now() - float(world.evac_alarme_t - 1)) / 0.8, 0.0, 1.0)
 	if g > 0.0:
 		var gh := dr.size.y * g
 		draw_rect(Rect2(dr.position, Vector2(dr.size.x, gh)), Color("#b9bec8") * light)
@@ -2374,7 +2384,7 @@ func _sync_static(lay: Dictionary) -> void:
 ## Case à l'intérieur du magasin (sol ou meuble) : ni mur, ni entrée, ni dehors.
 func _interior(p: Vector2i) -> bool:
 	var kind: String = world.cells.get(p, "")
-	return kind != "" and kind != "mur" and kind != "entree" and kind != "trottoir"
+	return kind != "" and kind != "mur" and kind != "entree" and kind != "trottoir" and kind != "secours"
 
 
 ## Rectangle (en cases de la grille) qui englobe l'intérieur du magasin.
@@ -2888,8 +2898,8 @@ func _draw_store_shell(lay: Dictionary) -> void:
 				var y := rc.end.y if d.y > 0 else rc.position.y
 				a = Vector2(rc.position.x, y)
 				b = Vector2(rc.end.x, y)
-			var door: bool = world.cells.get(q, "") == "entree"
-			segs.append([a, b, door, Vector2(d)])
+			var door: bool = world.cells.get(q, "") == "entree" or world.cells.get(q, "") == "secours"
+			segs.append([a, b, door, Vector2(d), world.cells.get(q, "")])
 			if door:
 				signs.append([_cell_rect(lay, lay.ox + q.x, lay.oy + q.y), Vector2(d)])
 	for sg in segs:  # contour sombre, puis le mur (les coins se recouvrent proprement)
@@ -2898,7 +2908,9 @@ func _draw_store_shell(lay: Dictionary) -> void:
 			draw_line(sg[0] - dir * t / 2.0, sg[1] + dir * t / 2.0, OUTL, t + 2.0)
 	for sg in segs:
 		var dir2: Vector2 = (sg[1] - sg[0]).normalized()
-		if sg[2]:
+		if sg[2] and sg[4] == "secours":
+			_draw_evac_exit(sg[0], sg[1], sg[3], t, cell)
+		elif sg[2]:
 			draw_line(sg[0], sg[1], OUTL, t * 0.7 + 2.0)
 			draw_line(sg[0], sg[1], Color("#a6d8f2"), t * 0.7)
 			var mid: Vector2 = (sg[0] + sg[1]) / 2.0
@@ -4978,3 +4990,337 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 			_ci.draw_colored_polygon(_tri_star(Vector2.ZERO, s * 0.05, s * 0.02, 4) * Transform2D(0.0, sp), Color(1, 0.95, 0.4, clampf(1.0 - age / 6.0, 0.0, 1.0)))
 	if hovered:
 		_ci.draw_rect(Rect2(rt.position.x, top - s * 0.2, rp.end.x - rt.position.x, y0 - top + s * 0.3), Color(0.45, 0.85, 1.0, 0.8), false, 2.0)
+
+
+# ---------- le test incendie (niveau d'évacuation) ----------
+
+const EVAC_VERT := Color("#1f9d4c")
+
+
+## Sortie de secours dans un mur (calque fixe) : l'ouverture ; le battant et le pictogramme sont
+## dessinés à chaque image (_draw_evac_doors), car ils s'animent pendant l'alarme.
+func _draw_evac_exit(a: Vector2, b: Vector2, _d: Vector2, t: float, _cell: float) -> void:
+	draw_line(a, b, OUTL, t + 2.0)
+	draw_line(a, b, Color("#3b4250"), t)
+
+
+## Les sorties de secours : un battant vert à barre anti-panique (il s'ouvre vers dehors quand
+## l'alarme sonne) et, au-dessus, le pictogramme vert, qui s'éclaire pendant l'alarme.
+func _draw_evac_doors(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var t := maxf(5.0, cell * 0.16)
+	var on: bool = world.evac_alarme_t >= 0
+	var op := 0.0
+	if on:
+		op = clampf((_t_now() - float(world.evac_alarme_t - 1)) / 0.6, 0.0, 1.0)
+		op = op * op * (3.0 - 2.0 * op)
+	for q in world.evac_sorties:
+		if world.cells.get(q, "") != "secours":
+			continue
+		for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var p: Vector2i = q - dd
+			if not _interior(p):
+				continue
+			var d := Vector2(dd)
+			var rc := _cell_rect(lay, lay.ox + p.x, lay.oy + p.y)
+			var a: Vector2
+			var b: Vector2
+			if dd.x != 0:
+				var x := rc.end.x if dd.x > 0 else rc.position.x
+				a = Vector2(x, rc.position.y)
+				b = Vector2(x, rc.end.y)
+			else:
+				var y := rc.end.y if dd.y > 0 else rc.position.y
+				a = Vector2(rc.position.x, y)
+				b = Vector2(rc.end.x, y)
+			var dir := (b - a).normalized()
+			var ln := (b - a).length()
+			var leaf := (dir * cos(op * 1.35) + d * sin(op * 1.35)) * ln * 0.96
+			draw_line(a, a + leaf, OUTL, t * 0.55 + 2.0)
+			draw_line(a, a + leaf, EVAC_VERT, t * 0.55)
+			if op < 0.05:  # la barre anti-panique, côté magasin
+				var inn := -d * t * 0.45
+				draw_line(a + leaf * 0.18 + inn, a + leaf * 0.82 + inn, Color("#e9ecef"), maxf(1.5, t * 0.22))
+			# pictogramme « sortie de secours », accroché au-dessus, côté magasin
+			var mid := (a + b) / 2.0
+			var sz := Vector2(cell * 0.62, cell * 0.28)
+			var ctr := mid - d * cell * 0.36 + Vector2(0, -cell * 0.40)
+			if dd.x == 0:
+				ctr = mid - d * cell * 0.30
+			var sr := Rect2(ctr - sz / 2.0, sz)
+			if on:
+				var gl := 0.55 + 0.25 * sin(_t_now() * 6.0)
+				draw_texture_rect(_glow(), sr.grow(cell * 0.22), false, Color(0.3, 1.0, 0.5, gl))
+			_box(sr, Color("#2fbf5f") if on else EVAC_VERT, cell * 0.04, true, 1.0)
+			var u := sz.y
+			var o := sr.position
+			var w := Color.WHITE
+			var lw := maxf(1.0, u * 0.09)
+			# le bonhomme qui court (à gauche) et la porte (à droite)
+			draw_circle(o + Vector2(u * 0.55, u * 0.24), u * 0.10, w)
+			draw_line(o + Vector2(u * 0.50, u * 0.36), o + Vector2(u * 0.40, u * 0.62), w, lw)
+			draw_line(o + Vector2(u * 0.40, u * 0.62), o + Vector2(u * 0.62, u * 0.84), w, lw)
+			draw_line(o + Vector2(u * 0.40, u * 0.62), o + Vector2(u * 0.22, u * 0.80), w, lw)
+			draw_line(o + Vector2(u * 0.48, u * 0.42), o + Vector2(u * 0.70, u * 0.48), w, lw)
+			draw_line(o + Vector2(u * 0.48, u * 0.42), o + Vector2(u * 0.28, u * 0.38), w, lw)
+			draw_rect(Rect2(o + Vector2(sz.x - u * 0.62, u * 0.16), Vector2(u * 0.36, u * 0.70)), w, false, lw)
+			draw_line(o + Vector2(u * 0.86, u * 0.52), o + Vector2(sz.x - u * 0.70, u * 0.52), w, lw)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(sz.x - u * 0.70, u * 0.40), o + Vector2(sz.x - u * 0.58, u * 0.52), o + Vector2(sz.x - u * 0.70, u * 0.64)]), w)
+
+
+## Les flèches au sol (elles s'allument une à une, dans l'ordre où la centrale les pose ; pendant
+## l'alarme, elles brillent), puis les pompiers.
+func _draw_evac(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var tn := _t_now()
+	var on: bool = world.evac_alarme_t >= 0
+	var glow := 0.0
+	if on:
+		glow = clampf((tn - float(world.evac_alarme_t - 1)) / 0.5, 0.0, 1.0) * (0.75 + 0.25 * sin(tn * 5.0))
+	for c in world.evac_fleches:
+		var k := clampf((tn - float(int(world.evac_fleche_t[c]) - 1)) / 0.35, 0.0, 1.0)
+		if k <= 0.0:
+			continue
+		var rc := _cell_rect(lay, lay.ox + c.x, lay.oy + c.y)
+		var dv := Vector2(world.evac_fleches[c] - c)
+		if k < 1.0:  # un petit éclair quand elle s'allume
+			draw_circle(rc.get_center(), cell * (0.15 + 0.35 * k), Color(0.6, 1.0, 0.7, 0.45 * (1.0 - k)))
+		if glow > 0.0:
+			draw_texture_rect(_glow(), rc.grow(-cell * 0.05), false, Color(0.25, 1.0, 0.45, 0.45 * glow))
+		_evac_arrow(rc.get_center(), dv, cell * (0.55 + 0.45 * k), Color("#2fd36a") if on else EVAC_VERT, k)
+	_draw_evac_doors(lay)
+	var pfs: Array = world.evac_pompiers.duplicate()
+	pfs.sort_custom(func(p1, p2): return _evac_vp(p1).y < _evac_vp(p2).y)
+	for pf in pfs:
+		_draw_pompier(lay, pf)
+
+
+## Une flèche peinte au sol, centrée en c, pointant vers dv, de longueur s (environ une case).
+func _evac_arrow(c: Vector2, dv: Vector2, s: float, col: Color, a: float) -> void:
+	var f := dv.normalized()
+	var n := f.orthogonal()
+	var pts := PackedVector2Array([c - f * s * 0.30 + n * s * 0.09, c + f * s * 0.04 + n * s * 0.09, c + f * s * 0.04 + n * s * 0.22,
+		c + f * s * 0.34, c + f * s * 0.04 - n * s * 0.22, c + f * s * 0.04 - n * s * 0.09, c - f * s * 0.30 - n * s * 0.09])
+	draw_colored_polygon(pts, Color(col, 0.92 * a))
+	var loop := pts.duplicate()
+	loop.append(pts[0])
+	draw_polyline(loop, Color(1, 1, 1, 0.85 * a), maxf(1.0, s * 0.035))
+
+
+## Position affichée (en cases) d'un pompier : il marche en continu vers sa case suivante.
+func _evac_vp(pf: Dictionary) -> Vector2:
+	var ph := clampf(_t_now() - float(int(pf.t) - 1), 0.0, 1.0)
+	if pf.etat == "marche":
+		return Vector2(pf.prev).lerp(Vector2(pf.pos), ph)
+	if pf.etat == "sorti":
+		var ph2 := clampf(_t_now() - float(int(pf.t) - 1), 0.0, 2.0)
+		return Vector2(pf.pos) + Vector2(pf.sortie - pf.pos) * ph2
+	return Vector2(pf.pos)
+
+
+## Un robot de test déguisé en pompier : veste bleu marine à bandes jaunes, casque rouge ; tête de
+## robot (visière, yeux bleus). Vu de profil, de face (il descend, ou il attend) ou de dos (il monte).
+func _draw_pompier(lay: Dictionary, pf: Dictionary) -> void:
+	var u: float = lay.cell
+	var vp := _evac_vp(pf)
+	var tn := _t_now()
+	var fade := 1.0
+	var dv := Vector2i.ZERO
+	var moving := false
+	var ph := clampf(tn - float(int(pf.t) - 1), 0.0, 2.0)
+	if pf.etat == "marche":
+		dv = pf.pos - pf.prev
+		moving = true
+	elif pf.etat == "sorti":
+		dv = pf.sortie - pf.pos
+		moving = ph < 2.0
+		fade = clampf(1.6 - ph, 0.0, 1.0)
+		if fade <= 0.0:
+			return
+	var c := Vector2(lay.x0 + (lay.ox + vp.x + 0.5) * u, lay.y0 + (lay.oy + vp.y + 0.5) * u)
+	var vert := 1 if dv == Vector2i.ZERO else (signi(dv.y) if dv.x == 0 else 0)
+	var face := 1.0 if dv.x >= 0 else -1.0
+	var feet := c + Vector2(0, u * 0.36)
+	var tt := tn
+	var b := -absf(sin(tt * PI * 2.0)) * u * 0.025 if moving else 0.0
+	var m := Color(1, 1, 1, fade)
+	var navy := Color("#22305a") * m
+	var navy_d := Color("#18213f") * m
+	var jaune := Color("#f4cf1d") * m
+	var argent := Color("#dfe4ea") * m
+	var rouge := Color("#d7262b") * m
+	var rouge_d := Color("#a51b20") * m
+	var metal := Color("#c3cad5") * m
+	var botte := Color("#15171c") * m
+	var ol := Color(OUTL, fade)
+	draw_set_transform(feet, 0.0, Vector2(1.0, 0.33))
+	draw_circle(Vector2.ZERO, u * 0.22, Color(0, 0, 0, 0.20 * fade))
+	draw_set_transform(feet + Vector2(0, b), 0.0, Vector2((face if vert == 0 else 1.0) * u, u))
+	var w := 0.014
+	var stp := sin(tt * PI * 2.0) if moving else 0.0
+	if vert == 0:
+		# jambes (bottes noires), qui se croisent en marchant
+		var lx1 := -0.04 + stp * 0.07 if moving else -0.07
+		var lx2 := -0.04 - stp * 0.07 if moving else 0.0
+		for lg in [[lx2, navy_d, botte.darkened(0.2)], [lx1, navy, botte]]:
+			_box(Rect2(lg[0], -0.24, 0.085, 0.20), lg[1], 0.03, true, w)
+			_box(Rect2(lg[0] - 0.005, -0.08, 0.11, 0.08), lg[2], 0.025, true, w)
+		# veste, avec ses deux bandes jaunes (et un liseré argent)
+		_box(Rect2(-0.15, -0.57, 0.30, 0.38), navy, 0.12, true, w)
+		for yb in [-0.43, -0.29]:
+			draw_rect(Rect2(-0.148, yb, 0.296, 0.045), jaune)
+			draw_rect(Rect2(-0.148, yb + 0.017, 0.296, 0.011), argent)
+		# bras qui balance
+		var sw := stp * 0.08
+		draw_line(Vector2(0.0, -0.50), Vector2(0.05 + sw, -0.30), ol, 0.085)
+		draw_line(Vector2(0.0, -0.50), Vector2(0.05 + sw, -0.30), navy.lightened(0.08), 0.06)
+		draw_rect(Rect2(0.025 + sw, -0.36, 0.05, 0.02), jaune)
+		draw_circle(Vector2(0.055 + sw, -0.28), 0.03, botte)
+		# tête de robot, visière et œil
+		_box(Rect2(-0.11, -0.77, 0.22, 0.21), metal, 0.06, true, w)
+		_box(Rect2(0.01, -0.71, 0.10, 0.08), Color("#1b2230") * m, 0.025, false)
+		draw_circle(Vector2(0.075, -0.67), 0.018, Color("#5fd3ff") * m)
+		draw_rect(Rect2(-0.06, -0.60, 0.12, 0.03), Color("#9aa3b0") * m)  # cou
+		# casque rouge, visière en avant, insigne doré
+		var dome := PackedVector2Array()
+		for k in 13:
+			var an := PI + PI * float(k) / 12.0
+			dome.append(Vector2(0.005 + cos(an) * 0.135, -0.735 + sin(an) * 0.125))
+		draw_colored_polygon(dome, rouge)
+		var dl := dome.duplicate()
+		draw_polyline(dl, ol, w)
+		draw_line(Vector2(-0.14, -0.735), Vector2(0.20, -0.735), ol, 0.05)
+		draw_line(Vector2(-0.135, -0.735), Vector2(0.195, -0.735), rouge_d, 0.03)
+		draw_line(Vector2(-0.02, -0.855), Vector2(-0.02, -0.75), rouge_d, 0.02)  # la crête
+		draw_circle(Vector2(0.07, -0.79), 0.028, Color("#f2c230") * m)
+	else:
+		# de face (vert = 1) ou de dos (vert = -1) : les jambes côte à côte
+		var up1 := maxf(0.0, stp) * 0.03
+		var up2 := maxf(0.0, -stp) * 0.03
+		for lg in [[-0.10, up1], [0.015, up2]]:
+			_box(Rect2(lg[0], -0.24 - lg[1], 0.085, 0.20), navy_d, 0.03, true, w)
+			_box(Rect2(lg[0] - 0.01, -0.08 - lg[1], 0.105, 0.08), botte, 0.025, true, w)
+		_box(Rect2(-0.17, -0.57, 0.34, 0.38), navy, 0.12, true, w)
+		for yb in [-0.43, -0.29]:
+			draw_rect(Rect2(-0.168, yb, 0.336, 0.045), jaune)
+			draw_rect(Rect2(-0.168, yb + 0.017, 0.336, 0.011), argent)
+		if vert < 0:  # dans le dos, une bande en plus et le casque vu de derrière (couvre-nuque)
+			draw_rect(Rect2(-0.10, -0.53, 0.20, 0.04), jaune)
+		for sd in [-1.0, 1.0]:  # les bras, le long du corps
+			draw_line(Vector2(0.15 * sd, -0.50), Vector2(0.19 * sd, -0.30 + sd * stp * 0.02), ol, 0.085)
+			draw_line(Vector2(0.15 * sd, -0.50), Vector2(0.19 * sd, -0.30 + sd * stp * 0.02), navy.lightened(0.08), 0.06)
+			draw_circle(Vector2(0.19 * sd, -0.28 + sd * stp * 0.02), 0.03, botte)
+		_box(Rect2(-0.12, -0.77, 0.24, 0.21), metal, 0.06, true, w)
+		draw_rect(Rect2(-0.06, -0.60, 0.12, 0.03), Color("#9aa3b0") * m)
+		if vert > 0:  # la visière et les deux yeux
+			_box(Rect2(-0.09, -0.71, 0.18, 0.08), Color("#1b2230") * m, 0.03, false)
+			for ex in [-0.042, 0.042]:
+				draw_circle(Vector2(ex, -0.67), 0.018, Color("#5fd3ff") * m)
+		var dome2 := PackedVector2Array()
+		for k in 13:
+			var an2 := PI + PI * float(k) / 12.0
+			dome2.append(Vector2(cos(an2) * 0.145, -0.735 + sin(an2) * 0.13))
+		if vert < 0:  # couvre-nuque
+			_box(Rect2(-0.13, -0.745, 0.26, 0.09), rouge_d, 0.03, true, w)
+		draw_colored_polygon(dome2, rouge)
+		draw_polyline(dome2, ol, w)
+		draw_line(Vector2(-0.16, -0.735), Vector2(0.16, -0.735), ol, 0.05)
+		draw_line(Vector2(-0.155, -0.735), Vector2(0.155, -0.735), rouge_d, 0.03)
+		draw_line(Vector2(0, -0.865), Vector2(0, -0.75), rouge_d, 0.02)
+		if vert > 0:
+			draw_circle(Vector2(0, -0.80), 0.03, Color("#f2c230") * m)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## La centrale incendie : une armoire rouge sur pied, avec son écran, ses voyants et le gyrophare.
+func _draw_centrale(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var cell: float = lay.cell
+	var rc := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+	var tn := _t_now()
+	var on: bool = world.evac_alarme_t >= 0
+	var cx := rc.get_center().x
+	_ci.draw_set_transform(Vector2(cx, rc.end.y - cell * 0.12), 0.0, Vector2(1.0, 0.33))
+	_ci.draw_circle(Vector2.ZERO, cell * 0.34, Color(0, 0, 0, 0.20))
+	_ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_box(Rect2(Vector2(cx - cell * 0.05, rc.end.y - cell * 0.30), Vector2(cell * 0.10, cell * 0.18)), Color("#7d8594"), 1.0, true, 1.0)
+	_box(Rect2(Vector2(cx - cell * 0.22, rc.end.y - cell * 0.15), Vector2(cell * 0.44, cell * 0.06)), Color("#5d6573"), cell * 0.02, true, 1.0)
+	var cab := Rect2(Vector2(cx - cell * 0.32, rc.position.y + cell * 0.06), Vector2(cell * 0.64, cell * 0.60))
+	_box(cab, Color("#c62828") if not rb.hs else Color("#7a5555"), cell * 0.06, true, 1.4)
+	_box(Rect2(cab.position + Vector2(cell * 0.03, cell * 0.03), Vector2(cab.size.x - cell * 0.06, cell * 0.06)), Color("#e05151"), cell * 0.03, false)
+	# l'écran : le nombre de flèches allumées (ou « ALARME » pendant le test)
+	var scr := Rect2(cab.position + Vector2(cell * 0.08, cell * 0.12), Vector2(cab.size.x - cell * 0.16, cell * 0.20))
+	_box(scr, Color("#10261a"), cell * 0.02, true, 1.0)
+	var fs := cell * 0.12
+	if fs >= 5.0:
+		var txt := ("ALARME" if fmod(tn, 0.8) < 0.55 else "") if on else str(world.evac_fleches.size())
+		_ci.draw_string(_font(true), Vector2(scr.position.x, scr.get_center().y + fs * 0.36), txt, HORIZONTAL_ALIGNMENT_CENTER, scr.size.x, int(fs), Color("#ff6a5a") if on else Color("#5df08c"))
+	# trois voyants : sous tension, calcul en cours, alarme
+	var busy: bool = not rb.hs and not rb.vm.done and not on
+	var leds := [Color("#3ddc6a"), Color("#ffb22e") if busy and fmod(tn * 2.0, 1.0) < 0.5 else Color("#6b4a1c"),
+		Color("#ff3b30") if on and fmod(tn * 2.5, 1.0) < 0.5 else Color("#5c1c1c")]
+	for k in 3:
+		var lc := Vector2(cab.position.x + cell * (0.16 + 0.16 * k), cab.end.y - cell * 0.12)
+		_ci.draw_circle(lc, cell * 0.04, OUTL)
+		_ci.draw_circle(lc, cell * 0.03, leds[k])
+	# le gyrophare, sur le dessus
+	var bc := Vector2(cx, cab.position.y - cell * 0.02)
+	if on:
+		_ci.draw_texture_rect(_glow(), Rect2(bc - Vector2(cell * 0.45, cell * 0.45), Vector2(cell * 0.9, cell * 0.9)), false, Color(1.0, 0.15, 0.1, 0.55 + 0.35 * sin(tn * 9.0)))
+	_box(Rect2(bc + Vector2(-cell * 0.12, -cell * 0.02), Vector2(cell * 0.24, cell * 0.05)), Color("#3a3f4a"), cell * 0.01, true, 1.0)
+	var dome := PackedVector2Array()
+	for k in 11:
+		var an := PI + PI * float(k) / 10.0
+		dome.append(bc + Vector2(cos(an) * cell * 0.10, sin(an) * cell * 0.12))
+	_ci.draw_colored_polygon(dome, Color("#ff4a3d") if on and fmod(tn * 2.0, 0.5) < 0.3 else Color("#b8322c"))
+	_ci.draw_polyline(dome, OUTL, 1.0)
+	_ci.draw_line(bc + Vector2(-cell * 0.05, -cell * 0.08), bc + Vector2(-cell * 0.02, -cell * 0.03), Color(1, 1, 1, 0.6), maxf(1.0, cell * 0.02))
+	if hovered:
+		_ci.draw_rect(rc.grow(-2.0), Color(1, 1, 1, 0.55), false, 2.0)
+
+
+## L'éclairage d'alarme : la lumière baisse, et deux gyrophares (sur la centrale et près de la porte)
+## balaient le magasin de leurs faisceaux rouges.
+func _draw_gyrophare(lay: Dictionary) -> void:
+	var cell: float = lay.cell
+	var bb := _interior_bounds()
+	var r0 := _cell_rect(lay, lay.ox + bb.position.x, lay.oy + bb.position.y)
+	var r1 := _cell_rect(lay, lay.ox + bb.end.x - 1, lay.oy + bb.end.y - 1)
+	var area := Rect2(r0.position, r1.end - r0.position)
+	var since := _t_now() - float(world.evac_alarme_t - 1)
+	var on := clampf(since / 0.5, 0.0, 1.0)
+	var rt := Time.get_ticks_msec() / 1000.0
+	_ci.draw_rect(area, Color(0.30, 0.0, 0.03, 0.18 * on))
+	var beacons: Array = []
+	for rb in world.robots:
+		if rb.get("centrale", false):
+			var rc := _cell_rect(lay, lay.ox + rb.pos, lay.oy + rb.ry)
+			beacons.append(Vector2(rc.get_center().x, rc.position.y + cell * 0.0))
+	for e in world.evac_sorties:  # (au-dessus de la porte d'entrée, côté magasin)
+		if world.cells.get(e, "") == "entree":
+			var re := _cell_rect(lay, lay.ox + e.x, lay.oy + e.y - 1)
+			beacons.append(Vector2(re.get_center().x, re.end.y - cell * 0.05))
+	var flash := 0.0
+	for bi in beacons.size():
+		var bc: Vector2 = beacons[bi]
+		var ang := rt * TAU * 0.6 + float(bi) * 1.9
+		for beam in 2:
+			var a0 := ang + PI * float(beam)
+			var pts := PackedVector2Array([bc])
+			var cols := PackedColorArray([Color(1.0, 0.12, 0.08, 0.34 * on)])
+			for k in 17:
+				var a := a0 - 0.32 + 0.64 * float(k) / 16.0
+				var dv := Vector2(cos(a), sin(a))
+				var ln := 1e6
+				if dv.x > 0.0001:
+					ln = minf(ln, (area.end.x - bc.x) / dv.x)
+				elif dv.x < -0.0001:
+					ln = minf(ln, (area.position.x - bc.x) / dv.x)
+				if dv.y > 0.0001:
+					ln = minf(ln, (area.end.y - bc.y) / dv.y)
+				elif dv.y < -0.0001:
+					ln = minf(ln, (area.position.y - bc.y) / dv.y)
+				pts.append(bc + dv * maxf(0.0, ln))
+				cols.append(Color(1.0, 0.12, 0.08, 0.04 * on))
+			_ci.draw_polygon(pts, cols)
+		flash = maxf(flash, pow(maxf(0.0, cos(ang - PI * 0.75)), 8.0))
+	_ci.draw_rect(area, Color(1.0, 0.1, 0.05, 0.08 * flash * on))

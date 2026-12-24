@@ -27,6 +27,7 @@ const API_ARITY := {
 	"scan_termine": 0, "liste_prix": 0, "liste_produits": 0, "tarifs": 0, "reprendre": 1, "encaisser": 1,
 	"remplacer": 0,
 	"lire_pile": 0, "echanger": 1,
+	"sorties": 0, "voisins": 1, "fleche": 2,
 }
 
 const API_DOC := {
@@ -48,6 +49,9 @@ const API_DOC := {
 	"remplacer": "remplacer() : le drone remplace les fruits ou les légumes du cageot sous lui par des frais : sa pince remonte ceux du cageot, puis redescend avec les nouveaux (3 ticks). Sur un cageot frais : du temps perdu.",
 	"lire_pile": "lire_pile() : la liste des numéros des caisses de la pile, de bas en haut, par exemple [4, 1, 6, 2, 5, 3] (instantané)",
 	"echanger": "echanger(j) : la tour échange la caisse n° j de la pile (en partant de 0, en bas) et celle juste au-dessus, j + 1 (3 ticks). La pile, elle, ne se met pas à jour toute seule dans ta liste !",
+	"sorties": "sorties() : la liste des sorties du magasin, sous forme de cases (ligne, colonne) (instantané)",
+	"voisins": "voisins(case) : la liste des cases (ligne, colonne) du sol voisines de case, au nord, à l'est, au sud et à l'ouest ; les rayons, les murs et les caisses n'y sont pas (instantané)",
+	"fleche": "fleche(case, vers) : allume sur la case (ligne, colonne) une flèche au sol qui pointe vers vers : une direction (nord, sud, est, ouest) ou la case voisine visée (instantané)",
 	"reprendre": "reprendre(produit) : reprend au client un objet qui n'est pas à vendre (une déco du magasin) (1 tick)",
 	"encaisser": "encaisser(somme) : demande la somme au client, en pyastres ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
@@ -88,6 +92,16 @@ var tri_cell := Vector2i(-999, -999)  # case de la pile
 var tri_tour := Vector2i(-999, -999)  # case de la tour
 var tri_trie_t := -1  # tick où la pile est devenue triée (-1 : pas triée)
 var tri_echanges := 0
+# niveau d'évacuation (clé "evacuation") : la centrale incendie allume des flèches au sol, puis l'alarme
+# sonne et des robots de test déguisés en pompiers suivent les flèches jusqu'à une sortie
+var evac := false
+var evac_sorties: Array = []  # cases de sortie (porte d'entrée, sorties de secours)
+var evac_fleches: Dictionary = {}  # case -> case visée par sa flèche
+var evac_fleche_t: Dictionary = {}  # case -> tick où sa flèche s'est allumée (pour le dessin)
+var evac_alarme_t := -1  # tick du déclenchement de l'alarme (-1 : pas encore)
+var evac_pompiers: Array = []  # {pos, prev, etat ("attend", "marche", "arret", "sorti"), t (tick du dernier pas), sortie}
+var evac_limite := 16  # secondes (ticks) pour sortir
+var evac_loin: Array = []  # cases les plus éloignées d'une sortie
 var fresh_t: Dictionary = {}  # cageot -> tick où le drone l'a remplacé (des produits tout frais ne pourrissent pas tout de suite)
 const FRAIS_MIN := 20
 var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
@@ -251,6 +265,7 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		rb["caissier"] = spec.get("caissier", false)
 		rb["drone"] = spec.get("drone", false)
 		rb["trieuse"] = spec.get("trieuse", false)
+		rb["centrale"] = spec.get("centrale", false)
 		rb["ech_t"] = -99  # dernier échange de la tour de tri (pour le dessin)
 		rb["ech_j"] = 0
 		rb["ech_avant"] = []
@@ -390,6 +405,165 @@ func _tri_inversions() -> int:
 	return c
 
 
+## Le sol où l'on marche pendant l'évacuation (les bandes jaunes comprises).
+func _evac_sol(p: Vector2i) -> bool:
+	return ["couloir", "sol", "seuil", "limite"].has(cells.get(p, ""))
+
+
+func _init_evac() -> void:
+	evac = true
+	var cfg: Dictionary = level.evacuation
+	evac_limite = int(cfg.get("secondes", 16))
+	for rb in robots:
+		if rb.centrale:
+			cells[Vector2i(rb.pos, rb.ry)] = "machine"
+	for p in cells:
+		if cells[p] == "entree" or cells[p] == "secours":
+			evac_sorties.append(p)
+	evac_sorties.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	# distances à la sortie la plus proche (en pas) : pour placer un pompier tout au fond
+	var dist := {}
+	var file: Array = []
+	for e in evac_sorties:
+		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			if _evac_sol(e + d) and not dist.has(e + d):
+				dist[e + d] = 1
+				file.append(e + d)
+	var k := 0
+	while k < file.size():
+		var c: Vector2i = file[k]
+		k += 1
+		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			if _evac_sol(c + d) and not dist.has(c + d):
+				dist[c + d] = int(dist[c]) + 1
+				file.append(c + d)
+	var dmax := 0
+	for c in dist:
+		dmax = maxi(dmax, int(dist[c]))
+	evac_loin = []
+	for c in file:
+		if int(dist[c]) == dmax:
+			evac_loin.append(c)
+	var erng := RandomNumberGenerator.new()  # tirage à part
+	erng.seed = rng.seed + 4421
+	var places: Array = [evac_loin[erng.randi_range(0, evac_loin.size() - 1)]]
+	# et, pour chaque sortie, un pompier qui n'arriverait pas à temps par une autre : oublier une
+	# sortie fait toujours perdre
+	for e in evac_sorties:
+		var autres: Array = evac_sorties.duplicate()
+		autres.erase(e)
+		if autres.is_empty():
+			continue
+		var da := _evac_dist(autres)
+		var cand: Array = []
+		for c in file:
+			if int(da.get(c, 9999)) > evac_limite and not places.has(c) and int(dist[c]) >= int(cfg.get("distance_min", 4)):
+				cand.append(c)
+		if not cand.is_empty():
+			places.append(cand[erng.randi_range(0, cand.size() - 1)])
+	var libres: Array = []
+	for c in file:
+		if not places.has(c) and int(dist[c]) >= int(cfg.get("distance_min", 4)):
+			libres.append(c)
+	var nb := int(cfg.get("pompiers", 6))
+	while places.size() < nb and not libres.is_empty():
+		var c: Vector2i = libres[erng.randi_range(0, libres.size() - 1)]
+		libres.erase(c)
+		var proche := false  # pas deux pompiers côte à côte
+		for q in places:
+			if absi(q.x - c.x) + absi(q.y - c.y) < 3:
+				proche = true
+		if not proche:
+			places.append(c)
+	for c in places:
+		evac_pompiers.append({"pos": c, "prev": c, "etat": "attend", "t": -99, "sortie": Vector2i(-999, -999), "look": erng.randi_range(0, 99)})
+
+
+## Distances (en pas, la sortie comprise) depuis une liste de sorties.
+func _evac_dist(srcs: Array) -> Dictionary:
+	var dist := {}
+	var file: Array = []
+	for e in srcs:
+		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			if _evac_sol(e + d) and not dist.has(e + d):
+				dist[e + d] = 1
+				file.append(e + d)
+	var k := 0
+	while k < file.size():
+		var c: Vector2i = file[k]
+		k += 1
+		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			if _evac_sol(c + d) and not dist.has(c + d):
+				dist[c + d] = int(dist[c]) + 1
+				file.append(c + d)
+	return dist
+
+
+## Case (ligne, colonne) donnée par le programme -> Vector2i(colonne, ligne), ou null si ce n'est pas une case.
+func _evac_case(v):
+	if v is PyOps.PyList:
+		v = v.items
+	if not (v is Array) or v.size() != 2 or typeof(v[0]) != TYPE_INT or typeof(v[1]) != TYPE_INT:
+		return null
+	return Vector2i(int(v[1]), int(v[0]))
+
+
+## Tick de l'évacuation : l'alarme sonne quand la centrale a fini (ou au bout du temps de balisage),
+## puis chaque pompier fait un pas par seconde en suivant la flèche de sa case.
+func _tick_evac() -> void:
+	if evac_alarme_t < 0:
+		var fini := true
+		for rb in robots:
+			if rb.centrale and not rb.hs and not rb.vm.done:
+				fini = false
+		if fini or tick_n >= int(level.evacuation.get("balisage_max", 120)):
+			evac_alarme_t = tick_n
+			for rb in robots:
+				if rb.centrale:
+					rb.vm.done = true  # le test commence : la centrale ne pose plus de flèches
+			events_info.append("L'alarme sonne : test incendie !")
+		return
+	for pf in evac_pompiers:
+		pf.prev = pf.pos
+		if pf.etat == "attend" or pf.etat == "marche":
+			var vise = evac_fleches.get(pf.pos, null)
+			if vise == null or not (evac_sorties.has(vise) or _evac_sol(vise)):
+				pf.etat = "arret"
+				pf.t = tick_n
+				pf["pourquoi"] = "sans" if vise == null else "mur"
+			elif evac_sorties.has(vise):
+				pf.etat = "sorti"
+				pf.sortie = vise
+				pf.t = tick_n
+			else:
+				pf.etat = "marche"
+				pf.pos = vise
+				pf.t = tick_n
+	var dehors := 0
+	var bouge := 0
+	for pf in evac_pompiers:
+		if pf.etat == "sorti":
+			dehors += 1
+		elif pf.etat == "marche":
+			bouge += 1
+	var sec := tick_n - evac_alarme_t
+	if dehors == evac_pompiers.size():
+		status = "victoire"
+		message = "Tous les pompiers sont sortis en %d secondes : le test incendie est réussi !" % sec
+	elif sec >= evac_limite or bouge == 0:
+		status = "defaite"
+		var arrete := {}
+		for pf in evac_pompiers:
+			if pf.etat == "arret":
+				arrete = pf
+				break
+		if not arrete.is_empty():
+			var c: Vector2i = arrete.pos
+			message = ("Un pompier s'est arrêté (ligne %d, colonne %d) : il n'y a pas de flèche sur sa case." if arrete.get("pourquoi", "") == "sans" else "Un pompier s'est arrêté (ligne %d, colonne %d) : sa flèche pointe vers un mur ou un rayon.") % [c.y, c.x]
+		else:
+			message = "Au bout de %d secondes, un pompier est encore dans le magasin : les flèches lui font faire un détour." % evac_limite
+
+
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
 	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
@@ -440,6 +614,8 @@ func _init_store() -> void:
 		vigie = Vector2i(int(level.vigie[0]), int(level.vigie[1]))
 	if level.has("tri"):
 		_init_tri()
+	if level.has("evacuation"):
+		_init_evac()
 	var ch: Dictionary = tcfg.get("chutes", {})
 	if not ch.is_empty():
 		var crng := RandomNumberGenerator.new()  # tirage à part : ne change pas le reste du magasin
@@ -582,7 +758,7 @@ func _init_store() -> void:
 	# les caisses : chacune a sa file d'attente et au plus un client en train de passer
 	# caissiers et caissières (humains, pour l'instant) : un par caisse qui a une place pour payer
 	for c in cells:
-		if cells[c] == "caisse" and not _same_left(c, "caisse") and _robot_cashier(c).is_empty():
+		if cells[c] == "caisse" and not _same_left(c, "caisse") and _robot_cashier(c).is_empty() and not evac:  # (le week-end, magasin fermé : personne)
 			cashiers.append({"pos": c, "look": rng.randi_range(0, 99)})
 	_assign_outfits()
 
@@ -1185,6 +1361,39 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			return {"value": null, "cost": 1}
 		"lire_pile":
 			return {"value": PyOps.PyList.new(tri_pile.duplicate()), "cost": 0}
+		"sorties":
+			var lst: Array = []
+			for e in evac_sorties:
+				lst.append([e.y, e.x])
+			return {"value": PyOps.PyList.new(lst), "cost": 0}
+		"voisins":
+			var c0 = _evac_case(args[0])
+			if c0 == null:
+				return PyOps.err("TypeError : voisins(case) attend une case (ligne, colonne), par exemple voisins((3, 5)), pas %s." % PyOps.py_str(args[0]))
+			var lst2: Array = []
+			for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+				if _evac_sol(c0 + d):
+					lst2.append([c0.y + d.y, c0.x + d.x])
+			return {"value": PyOps.PyList.new(lst2), "cost": 0}
+		"fleche":
+			var c1 = _evac_case(args[0])
+			if c1 == null:
+				return PyOps.err("TypeError : fleche(case, vers) attend d'abord une case (ligne, colonne), pas %s." % PyOps.py_str(args[0]))
+			if not _evac_sol(c1):
+				return PyOps.err("fleche((%d, %d), …) : cette case n'est pas du sol du magasin (un mur, un rayon, une caisse ou une sortie) : on ne peut pas y peindre de flèche." % [c1.y, c1.x])
+			var vise: Vector2i
+			if typeof(args[1]) == TYPE_STRING and DIRS.has(args[1]):
+				vise = c1 + DIRS[args[1]]
+			else:
+				var c2 = _evac_case(args[1])
+				if c2 == null:
+					return PyOps.err("TypeError : fleche(case, vers) : vers est une direction (nord, sud, est, ouest) ou une case voisine (ligne, colonne), pas %s." % PyOps.py_str(args[1]))
+				if absi(c2.x - c1.x) + absi(c2.y - c1.y) != 1:
+					return PyOps.err("fleche((%d, %d), (%d, %d)) : la flèche ne peut viser qu'une case voisine (juste au nord, au sud, à l'est ou à l'ouest)." % [c1.y, c1.x, c2.y, c2.x])
+				vise = c2
+			evac_fleches[c1] = vise
+			evac_fleche_t[c1] = tick_n
+			return {"value": null, "cost": 0}
 		"echanger":
 			if typeof(args[0]) != TYPE_INT:
 				return PyOps.err("TypeError : echanger(j) attend un numéro de place entier, pas %s." % PyOps.py_str(args[0]))
@@ -1328,7 +1537,7 @@ func _build_straight() -> void:
 ## (espace) dehors
 func _build_from_plan(rows: Array) -> void:
 	var kinds := {"#": "mur", ".": "couloir", ",": "sol", "_": "seuil", "E": "etagere", "F": "fenetre", "P": "porte",
-		"R": "rayon", "G": "frigo", "K": "caisse", "L": "limite", "s": "couloir", "O": "entree"}
+		"R": "rayon", "G": "frigo", "K": "caisse", "L": "limite", "s": "couloir", "O": "entree", "S": "secours"}
 	length = 0
 	for y in rows.size():
 		var row: String = rows[y]
@@ -1733,6 +1942,9 @@ func tick() -> void:
 				message = "Ton robot est tombé en panne : regarde l'erreur dans les sorties."
 				return
 	if store:
+		if evac:
+			_tick_evac()
+			return
 		_tick_chutes()
 		_tick_etals()
 		_tick_clients()

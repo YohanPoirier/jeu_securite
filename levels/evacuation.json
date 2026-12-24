@@ -1,0 +1,84 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "duree": 200,
+ "objectif": "evacuation",
+ "heures": [
+  7.0,
+  8.0
+ ],
+ "bouton": "Test incendie",
+ "id": "evacuation",
+ "titre": "Le test incendie",
+ "enonce": "Ce samedi, le magasin est fermé : Otto en profite pour faire l'exercice d'évacuation exigé par les pompiers. Au sol, des flèches lumineuses doivent guider chacun vers la sortie la plus proche : la porte d'entrée, en bas à gauche, ou la sortie de secours, à droite.\n\nC'est la centrale incendie qui les allume, avec fleche(case, vers) : la flèche de la case pointe vers une direction (nord, sud, est, ouest) ou vers la case voisine où il faut aller. sorties() donne la liste des sorties et voisins(case) les cases du sol autour d'une case (les rayons, les murs et les caisses n'y sont pas). Les cases s'écrivent (ligne, colonne).\n\nQuand ton programme est fini, l'alarme sonne : six robots de test, déguisés en pompiers, suivent les flèches, un pas par seconde. Chacun doit être dehors en 16 secondes au plus. Sur une case sans flèche, ou devant une flèche qui pointe vers un mur, un pompier s'arrête.\n\nAstuce : pars des sorties. Les cases voisines d'une sortie pointent vers elle ; puis leurs voisines pointent vers elles, et ainsi de suite, en traitant les cases dans l'ordre où tu les as atteintes (une file d'attente).",
+ "evacuation": {
+  "secondes": 16,
+  "pompiers": 6,
+  "balisage_max": 150,
+  "distance_min": 4
+ },
+ "plan": [
+  "##################",
+  "#GGGGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,............,,#",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,............,,S",
+  "#,,RRRRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKKK,,,,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKKK,,,,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#,,KKKKKKKKK,,,,,#",
+  "#,,,,,,,,,,,,,,,,#",
+  "#O################"
+ ],
+ "robots": [
+  {
+   "id": "centrale",
+   "nom": "Centrale incendie",
+   "depart": [
+    16,
+    14
+   ],
+   "orientation": "ouest",
+   "centrale": true,
+   "reflexion": 250,
+   "api": [
+    "sorties",
+    "voisins",
+    "fleche",
+    "attendre"
+   ],
+   "code_initial": ""
+  }
+ ],
+ "api": [
+  "sorties",
+  "voisins",
+  "fleche",
+  "attendre"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "fonctions",
+  "listes"
+ ],
+ "builtins": [
+  "range",
+  "len",
+  "print"
+ ],
+ "memoire": 600,
+ "code_initial": "",
+ "solutions": {
+  "centrale": "file = sorties()\nvus = sorties()\nwhile len(file) > 0:\n    c = file.pop(0)\n    for v in voisins(c):\n        if v not in vus:\n            vus.append(v)\n            fleche(v, c)\n            file.append(v)\n"
+ }
+}
