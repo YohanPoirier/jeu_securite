@@ -715,7 +715,7 @@ func _draw_hud() -> void:
 		var c: Vector2 = _robot_pos(lay, rb, slots)
 		var broken: bool = rb.hs
 		if rb.get("trieuse", false):  # la tour est haute : son cerveau et son étiquette sont tout en haut
-			c = Vector2(c.x, c.y + cell * 0.40 - float(world.tri_pile.size()) * TRI_CH * cell - cell * 0.30)
+			c = Vector2(c.x, c.y + cell * 0.68 - float(world.tri_pile.size()) * TRI_CH * cell)
 		if rb.vm.thinking and not broken:
 			_draw_thinking(Rect2(c + Vector2(cell * 0.10, -cell * (0.75 + 0.4 * sl.sc)), Vector2(cell * 0.9, cell * 0.9) * sl.sc))
 		var label := String(rb.nom) + (" (HS)" if broken else "")
@@ -4800,8 +4800,8 @@ func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
 			if q.size() >= 3:
 				_ci.draw_colored_polygon(q, e[1])
 	_ci.draw_rect(pan, OUTL, false, maxf(1.0, s * 0.012))
-	# le numéro, sur une pastille blanche au coin du cadre
-	var c := Vector2(r.position.x + r.size.x * 0.035, r.position.y + r.size.y * 0.5)
+	# le numéro, sur une pastille blanche au bord droit du cadre
+	var c := Vector2(r.end.x - r.size.x * 0.035, r.position.y + r.size.y * 0.5)  # (à droite : à gauche, ce sont les ventouses)
 	var rad := r.size.y * 0.30
 	_ci.draw_colored_polygon(_circle_pts(c, rad + maxf(1.0, s * 0.012)), OUTL)
 	_ci.draw_colored_polygon(_circle_pts(c, rad), Color.WHITE)
@@ -4885,6 +4885,7 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 	# les ventouses (deux bras) et la pince au-dessus
 	var reach := px - cw * 0.5 - car.end.x  # distance jusqu'au bord gauche de la pile
 	var pull := out * s * 0.38  # de combien les caisses sont tirées
+	var cups: Array = []  # les ventouses, dessinées après les caisses (on les voit tenir les caisses)
 	for k in 2:
 		var yk := y0 - (lvl + 0.5 + float(k)) * ch
 		if anim and grip > 0.0:
@@ -4894,7 +4895,7 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		var ex := car.end.x + maxf(0.0, (reach + s * 0.02) * grip - pull)
 		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), OUTL, maxf(3.0, s * 0.07))
 		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), Color("#c9d2de"), maxf(2.0, s * 0.045))
-		_box(Rect2(ex - s * 0.035, yk - ch * 0.36, s * 0.05, ch * 0.72), Color("#e8363f"), s * 0.02, true, maxf(1.0, s * 0.015))  # la ventouse
+		cups.append(Vector2(ex, yk))
 	if lvl + 2.0 < float(n) or (anim and j + 2 < n):  # la pince qui retient la caisse du dessus
 		var yc := y0 - (float(j) + 2.5) * ch if anim else cy - ch * 1.5
 		var cx0 := car.end.x - s * 0.04
@@ -4918,6 +4919,10 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 			dx -= (s * 0.10 if k == j else -s * 0.02) * sin(PI * cross)  # elles se croisent sans se toucher
 		var r := Rect2(px - cw * 0.5 + dx, y0 - float(k + 1) * ch + dy, cw, ch * 0.96)
 		_tri_crate(r, int(order[k]), n, s)
+	for cp: Vector2 in cups:  # de petites ventouses noires à bord rouge, posées sur la caisse
+		var cr := Rect2(cp.x - s * 0.012, cp.y - ch * 0.20, s * 0.034, ch * 0.40)
+		_box(cr, Color("#1d2028"), s * 0.012, true, maxf(1.0, s * 0.012))
+		_ci.draw_rect(Rect2(cr.end.x - s * 0.012, cr.position.y + ch * 0.03, s * 0.009, cr.size.y - ch * 0.06), Color("#e8363f"))
 	if world.tri_trie_t >= 0 and t - float(world.tri_trie_t) < 6.0:  # elle est triée : quelques étincelles
 		var age := t - float(world.tri_trie_t)
 		for k in 6:
