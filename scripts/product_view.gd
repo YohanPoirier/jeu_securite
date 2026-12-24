@@ -21,7 +21,7 @@ const RAYONS := [
 		"Homard", "Caviar", "Crevettes", "Foie gras"]],
 	["Épicerie", ["Riz", "Pâtes", "Farine", "Sucre", "Huile", "Ketchup", "Cornichons", "Olives", "Sardines", "Confiture",
 		"Miel", "Sirop d'érable", "Chocolat", "Biscuits", "Céréales", "Chips", "Guimauves", "Calissons", "Café", "Thé",
-		"Moutarde", "Nouilles", "Lentilles", "Sauce soja", "Truffe", "Safran"]],
+		"Moutarde", "Nouilles", "Sauce soja", "Truffe", "Safran"]],
 	["Fêtes", ["Bûche de Noël", "Galette des rois", "Papillotes", "Œuf en chocolat", "Marrons glacés"]],
 	["Surgelés", ["Frites", "Glace", "Glaçons", "Poisson pané"]],
 	["Boissons", ["Jus d'orange", "Eau", "Limonade", "Sirop de menthe"]],
@@ -156,7 +156,6 @@ static func draw_xf(ci: CanvasItem, xf: Transform2D, nm: String, restore := Tran
 		"Foie gras": _foie_gras(ci)
 		"Moutarde": _moutarde(ci)
 		"Nouilles": _nouilles(ci)
-		"Lentilles": _lentilles(ci)
 		"Sauce soja": _sauce_soja(ci)
 		"Truffe": _truffe(ci)
 		"Safran": _safran(ci)
@@ -2492,7 +2491,7 @@ static func _caviar(ci: CanvasItem) -> void:
 ## une crevette cuite, de profil, en C : un corps épais d'un seul tenant (les anneaux sont juste marqués),
 ## la tête en haut à gauche (rostre, œil, antennes), la queue repliée en bas avec son éventail.
 ## c : centre de la courbure, R : rayon moyen, flip : 1 tête à gauche, -1 à droite
-static func _shrimp(ci: CanvasItem, c: Vector2, R: float, flip: float) -> void:
+static func _shrimp(ci: CanvasItem, c: Vector2, R: float, flip: float, ant := 1.0) -> void:
 	var a0 := deg_to_rad(-160.0)  # la tête
 	var a1 := deg_to_rad(115.0)  # le bout de la queue
 	var P := func(a: float, rr: float) -> Vector2: return c + Vector2(cos(a) * flip, sin(a)) * rr
@@ -2502,7 +2501,7 @@ static func _shrimp(ci: CanvasItem, c: Vector2, R: float, flip: float) -> void:
 	# les antennes, derrière
 	var hd: Vector2 = P.call(a0, R + R * 0.25)
 	for k in 2:
-		var an := _smooth_pts([hd, hd + Vector2((-0.05 - 0.02 * float(k)) * flip, -0.05), hd + Vector2(0.03 * flip, -0.11 - 0.02 * float(k)), hd + Vector2((0.18 + 0.03 * float(k)) * flip, -0.12 + 0.03 * float(k))], 5)
+		var an := _smooth_pts([hd, hd + Vector2((-0.05 - 0.02 * float(k)) * flip, -0.05) * ant, hd + Vector2(0.03 * flip, -0.11 - 0.02 * float(k)) * ant, hd + Vector2((0.18 + 0.03 * float(k)) * flip, -0.12 + 0.03 * float(k)) * ant], 5)
 		_thin(ci, an, maxf(W * 1.2, 0.010), Color("#d0502f"))
 	# l'éventail de la queue, qui dépasse vers l'extérieur
 	var tc: Vector2 = P.call(a1, R)
@@ -2563,18 +2562,20 @@ static func _shrimp(ci: CanvasItem, c: Vector2, R: float, flip: float) -> void:
 
 
 static func _crevettes(ci: CanvasItem) -> void:
-	# une barquette noire sous film, trois crevettes roses bien en vue
-	var top := PackedVector2Array([Vector2(-0.42, -0.10), Vector2(0.36, -0.10), Vector2(0.45, -0.20), Vector2(-0.33, -0.20)])
+	# une barquette noire sous film, vue un peu de dessus : quatre crevettes roses couchées à plat dedans
+	var top := PackedVector2Array([Vector2(-0.42, -0.10), Vector2(0.36, -0.10), Vector2(0.46, -0.36), Vector2(-0.32, -0.36)])
 	_S(ci, top, Color("#30343c"), 0.05)
-	_shrimp(ci, Vector2(-0.23, -0.245), 0.080, 1.0)
-	_shrimp(ci, Vector2(0.03, -0.255), 0.080, 1.0)
-	_shrimp(ci, Vector2(0.29, -0.245), 0.080, 1.0)
+	_F(ci, PackedVector2Array([Vector2(-0.39, -0.115), Vector2(0.34, -0.115), Vector2(0.43, -0.345), Vector2(-0.30, -0.345)]), Color("#3a3f49"))
+	for e in [[Vector2(-0.14, -0.285), 1.0, 0.10], [Vector2(0.17, -0.29), -1.0, -0.12], [Vector2(-0.20, -0.195), -1.0, -0.08], [Vector2(0.10, -0.19), 1.0, 0.14]]:
+		var flat := Transform2D(0.0, Vector2(1.0, 0.52), 0.0, e[0]) * Transform2D(float(e[2]), Vector2.ZERO)  # couchée : vue de biais, écrasée
+		ci.draw_set_transform_matrix(XF * flat)
+		_shrimp(ci, Vector2.ZERO, 0.082, e[1], 0.45)
+		_pop(ci)
 	_S(ci, _rr(-0.42, -0.10, 0.36, 0.0, 0.0), Color("#24272e"), 0.05)  # le bord de devant
-	_S(ci, PackedVector2Array([Vector2(0.36, 0.0), Vector2(0.45, -0.10), Vector2(0.45, -0.20), Vector2(0.36, -0.10)]), Color("#1a1c21"), 0.05)
-	var film := PackedVector2Array([Vector2(-0.43, -0.10), Vector2(-0.41, -0.44), Vector2(0.43, -0.44), Vector2(0.46, -0.20), Vector2(0.36, -0.10)])
-	_F(ci, film, Color(0.90, 0.95, 1.0, 0.10))
-	_L(ci, PackedVector2Array([Vector2(-0.37, -0.40), Vector2(0.38, -0.41)]), Color(1, 1, 1, 0.55), maxf(W, 0.012))
-	_L(ci, PackedVector2Array([Vector2(-0.38, -0.36), Vector2(-0.39, -0.14)]), Color(1, 1, 1, 0.45), maxf(W, 0.012))
+	_S(ci, PackedVector2Array([Vector2(0.36, 0.0), Vector2(0.46, -0.26), Vector2(0.46, -0.36), Vector2(0.36, -0.10)]), Color("#1a1c21"), 0.05)
+	_F(ci, top, Color(0.90, 0.95, 1.0, 0.10))  # le film
+	_L(ci, PackedVector2Array([Vector2(-0.26, -0.33), Vector2(0.38, -0.33)]), Color(1, 1, 1, 0.55), maxf(W, 0.012))
+	_L(ci, PackedVector2Array([Vector2(-0.36, -0.14), Vector2(-0.28, -0.32)]), Color(1, 1, 1, 0.45), maxf(W, 0.012))
 	_S(ci, _rr(-0.12, -0.085, 0.12, -0.02, 0.008), Color("#f4f7fa"), 0.03)  # l'étiquette
 	_seg(ci, Vector2(-0.10, -0.045), Vector2(0.10, -0.045), Color("#2f7fd6"), 0.016)
 
@@ -2629,44 +2630,6 @@ static func _nouilles(ci: CanvasItem) -> void:
 	_seg(ci, Vector2(0.07, -0.45), Vector2(0.17, -0.31), Color("#9b6b3d"), 0.014)
 	_S(ci, _rr(-0.27, -0.67, 0.27, -0.61, 0.02), Color("#d5dbe2"), 0.08)
 	_S(ci, PackedVector2Array([Vector2(0.27, -0.66), Vector2(0.35, -0.69), Vector2(0.34, -0.63), Vector2(0.27, -0.62)]), Color("#d5dbe2"), 0.06)
-
-
-static func _lentilles(ci: CanvasItem) -> void:
-	# un sachet transparent de lentilles vertes, soudé en haut (crantage), une étiquette ovale au milieu
-	var bag := PackedVector2Array()
-	for i in 13:  # côté gauche, un peu bombé
-		var t := float(i) / 12.0
-		bag.append(Vector2(-0.215 - 0.025 * sin(PI * t), lerpf(-0.62, -0.02, t)))
-	bag.append_array(_arc(0.0, -0.02, 0.215, 0.025, PI, 0.0, 10))
-	for i in 13:
-		var t := 1.0 - float(i) / 12.0
-		bag.append(Vector2(0.215 + 0.025 * sin(PI * t), lerpf(-0.62, -0.02, t)))
-	_fill(ci, bag, Color("#7d7c3c"), Color("#5b5a28"))
-	var cols := [Color("#6e6d32"), Color("#8b8440"), Color("#5d6a2f"), Color("#7a6a34")]
-	for row in 15:  # les lentilles, bien tassées
-		for i in 7:
-			var x := -0.19 + 0.063 * float(i) + (0.031 if row % 2 else 0.0)
-			var y := -0.585 + 0.039 * float(row)
-			if absf(x) > 0.215:
-				continue
-			var a := 0.5 * float((i * 3 + row * 5) % 7) - 1.5
-			_F(ci, _el(x, y, 0.026, 0.017, a, 12), cols[(i + row * 2) % 4])
-			_seg(ci, Vector2(x, y) + Vector2(-0.012, -0.006).rotated(a), Vector2(x, y) + Vector2(0.006, -0.010).rotated(a), Color(1, 1, 0.85, 0.45), maxf(W * 0.6, 0.006))
-	_O(ci, bag)
-	_hl(ci, PackedVector2Array([Vector2(-0.17, -0.56), Vector2(-0.18, -0.08)]), 0.03, 0.45)
-	_S(ci, _rr(-0.215, -0.70, 0.215, -0.615, 0.008), Color("#2f6b3a"), 0.08)  # la soudure du haut
-	for k in 13:
-		var x := -0.20 + 0.0333 * float(k)
-		_seg(ci, Vector2(x, -0.69), Vector2(x, -0.625), Color(0.12, 0.30, 0.16, 0.7), maxf(W * 0.6, 0.008))
-	_F(ci, _el(0.0, -0.675, 0.022, 0.014, 0.0, 12), Color("#f4f1e8"))  # le trou pour l'accrocher
-	_loop(ci, _el(0.0, -0.675, 0.022, 0.014, 0.0, 12), OUTL, W * 0.8)
-	var lab := _rr(-0.14, -0.45, 0.14, -0.25, 0.03)  # l'étiquette
-	_S(ci, lab, Color("#f6efd8"), 0.04)
-	_loop(ci, _rr(-0.125, -0.435, 0.125, -0.265, 0.022), Color("#2f6b3a"), maxf(W, 0.010))
-	for k in 3:
-		var c := Vector2(-0.055 + 0.055 * float(k), -0.375)
-		_S(ci, _el(c.x, c.y, 0.024, 0.016, -0.25 + 0.25 * float(k), 14), Color("#6e7a34"), 0.12)
-	_S(ci, _rr(-0.10, -0.32, 0.10, -0.29, 0.008), Color("#2f6b3a"), 0.06)
 
 
 static func _sauce_soja(ci: CanvasItem) -> void:
@@ -2925,16 +2888,16 @@ static func _claw_big(ci: CanvasItem, base: Vector2, u: Vector2, L: float, w: fl
 
 ## un trait fin et net (antennes, moustaches) : un ruban rempli, effilé au bout, sans contour
 static func _thin(ci: CanvasItem, pts: PackedVector2Array, w: float, col: Color, taper := true) -> void:
-	var lft := PackedVector2Array()
-	var rgt := PackedVector2Array()
 	var n := pts.size()
-	for i in n:
-		var a: Vector2 = pts[maxi(i - 1, 0)]
-		var b: Vector2 = pts[mini(i + 1, n - 1)]
+	for i in n - 1:  # un trapèze par segment (toujours convexe : pas d'erreur de triangulation)
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		if a.distance_to(b) < 1e-5:
+			continue
 		var d := (b - a).normalized()
-		var k := 1.0 - 0.7 * float(i) / float(n - 1) if taper else 1.0
-		var nn := Vector2(-d.y, d.x) * w * 0.5 * k
-		lft.append(pts[i] + nn)
-		rgt.append(pts[i] - nn)
-	for i in n - 1:
-		_F(ci, PackedVector2Array([lft[i], lft[i + 1], rgt[i + 1], rgt[i]]), col)
+		var nn := Vector2(-d.y, d.x) * w * 0.5
+		var ka := 1.0 - 0.7 * float(i) / float(n - 1) if taper else 1.0
+		var kb := 1.0 - 0.7 * float(i + 1) / float(n - 1) if taper else 1.0
+		_F(ci, PackedVector2Array([a + nn * ka, b + nn * kb, b - nn * kb, a - nn * ka]), col)
+
+

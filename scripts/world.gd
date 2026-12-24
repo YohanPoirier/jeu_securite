@@ -122,7 +122,7 @@ const CATALOGUE := {
 	"Crème fraîche": 3, "Œufs de caille": 5,
 	"Canelés": 6, "Bretzel": 2, "Pain d'épices": 4,
 	"Homard": 15, "Caviar": 15, "Crevettes": 8, "Foie gras": 14,
-	"Moutarde": 3, "Nouilles": 2, "Lentilles": 3, "Sauce soja": 4, "Truffe": 15, "Safran": 12,
+	"Moutarde": 3, "Nouilles": 2, "Sauce soja": 4, "Truffe": 15, "Safran": 12,
 	"Œuf en chocolat": 6, "Marrons glacés": 11,
 	"Glaçons": 2, "Poisson pané": 4,
 	"Sirop de menthe": 4,
