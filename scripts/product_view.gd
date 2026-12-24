@@ -2280,32 +2280,35 @@ static func _oeufs_caille(ci: CanvasItem) -> void:
 	var xs := []
 	for i in 5:
 		xs.append(-0.18 + 0.09 * float(i))
-	_S(ci, _rr(-0.25, -0.11, 0.25, -0.03, 0.02), Color("#e6edf3"), 0.05)  # le fond de la boîte
+	var edge := Color(0.55, 0.64, 0.74, 0.9)  # le plastique : des traits fins et clairs, pas le contour noir
+	var thin := maxf(W * 0.45, 0.006)
+	_F(ci, _rr(-0.235, -0.10, 0.235, -0.02, 0.015), Color(0.90, 0.94, 0.97, 0.9))  # le fond de la boîte
 	for row in 2:
 		for i in 5:
 			var ry := 0.042 if row == 0 else 0.046
 			_quail_egg(ci, Vector2(float(xs[i]), -0.155 + 0.065 * float(row)), ry * 0.76, ry, i + row * 5)
 	# la coque : des bosses sur les œufs du fond, d'un seul tenant
-	var lid := PackedVector2Array([Vector2(-0.245, -0.035), Vector2(-0.245, -0.150), Vector2(-0.241, -0.164)])
+	var lid := PackedVector2Array([Vector2(-0.232, -0.02), Vector2(-0.232, -0.150), Vector2(-0.229, -0.164)])
 	for k in 41:  # (de creux en creux : les bouts de la coque sont arrondis, pas pointus)
 		var x := lerpf(-0.225, 0.225, float(k) / 40.0)
 		var f := absf(cos(PI * (x + 0.18) / 0.09))
-		lid.append(Vector2(x, -0.172 - 0.040 * pow(f, 0.8)))
-	lid.append(Vector2(0.241, -0.164))
-	lid.append(Vector2(0.245, -0.150))
-	lid.append(Vector2(0.245, -0.035))
+		lid.append(Vector2(x, -0.168 - 0.036 * pow(f, 0.8)))
+	lid.append(Vector2(0.229, -0.164))
+	lid.append(Vector2(0.232, -0.150))
+	lid.append(Vector2(0.232, -0.02))
 	_F(ci, lid, Color(0.88, 0.94, 1.0, 0.22))
 	for i in 5:  # les bosses des œufs de devant, à peine marquées
-		_L(ci, _arc(float(xs[i]), -0.087, 0.040, 0.054, PI * 1.08, PI * 1.92, 8), Color(1, 1, 1, 0.55), maxf(W * 0.7, 0.008))
-	_loop(ci, lid, Color(0.50, 0.60, 0.70, 0.9), maxf(W * 0.8, 0.009))
+		_L(ci, _arc(float(xs[i]), -0.089, 0.038, 0.052, PI * 1.08, PI * 1.92, 8), Color(1, 1, 1, 0.6), thin)
+	_loop(ci, lid, edge, thin)
 	var top := PackedVector2Array()  # le reflet, sur les bosses du haut
 	for k in 21:
 		var x := lerpf(-0.21, 0.21, float(k) / 20.0)
 		var f := absf(cos(PI * (x + 0.18) / 0.09))
-		top.append(Vector2(x - 0.006, -0.172 - 0.040 * pow(f, 0.8) + 0.010))
-	_L(ci, top, Color(1, 1, 1, 0.7), maxf(W * 0.6, 0.007))
-	_S(ci, _rr(-0.27, -0.04, 0.27, 0.0, 0.012), Color("#dfe7ee"), 0.05)  # le rebord plat, devant
-	_hl(ci, PackedVector2Array([Vector2(-0.24, -0.022), Vector2(0.24, -0.022)]), 0.008, 0.8)
+		top.append(Vector2(x - 0.006, -0.168 - 0.036 * pow(f, 0.8) + 0.009))
+	_L(ci, top, Color(1, 1, 1, 0.75), thin)
+	var rim := _rr(-0.248, -0.02, 0.248, 0.0, 0.006)  # le rebord plat, mince
+	_F(ci, rim, Color(0.86, 0.91, 0.95, 0.95))
+	_loop(ci, rim, edge, thin)
 
 
 # ---------- boulangerie, pâtisserie ----------
