@@ -159,17 +159,22 @@ func _simple():
 	if e == null:
 		return null
 	if _at("OP", "="):
-		if e.k == "tuple":  # a, b = ... : chaque variable reçoit une des valeurs
+		if e.k == "tuple":  # a, b = ... : chaque variable (ou case t[k]) reçoit une des valeurs
 			var names: Array = []
+			var with_items := false
 			for it in e.items:
-				if it.k != "name":
-					_fail("À gauche de « = », il faut des noms de variables séparés par des virgules : a, b = ...", t.line)
+				if it.k == "index":
+					with_items = true
+				elif it.k != "name":
+					_fail("À gauche de « = », il faut des noms de variables (ou des cases t[k]) séparés par des virgules : a, b = ...", t.line)
 					return null
-				names.append(it.id)
+				names.append(it.id if it.k == "name" else "t[k]")
 			_next()
 			var vt = _exprlist()
 			if vt == null:
 				return null
+			if with_items:  # par exemple t[j], t[j + 1] = t[j + 1], t[j] (l'échange de deux cases)
+				return {"k": "unpack", "names": names, "targets": e.items, "value": vt, "line": t.line}
 			return {"k": "unpack", "names": names, "value": vt, "line": t.line}
 		if e.k == "index":
 			_next()

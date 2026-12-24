@@ -26,6 +26,7 @@ const API_ARITY := {
 	"ordre": 0, "reception_ordre": 0, "voir": 2, "envoyer": 1,
 	"scan_termine": 0, "liste_prix": 0, "liste_produits": 0, "tarifs": 0, "reprendre": 1, "encaisser": 1,
 	"remplacer": 0,
+	"lire_pile": 0, "echanger": 1,
 }
 
 const API_DOC := {
@@ -44,7 +45,9 @@ const API_DOC := {
 	"liste_prix": "liste_prix() : la liste des prix des articles scannés, en pyastres, par exemple [4, 2, 7] (instantané)",
 	"liste_produits": "liste_produits() : la liste des noms des articles scannés, par exemple [\"Lait\", \"Pain\"] (instantané)",
 	"tarifs": "tarifs() : le dictionnaire des prix du magasin, en pyastres : tarifs()[\"Lait\"] vaut 3 (instantané)",
-	"remplacer": "remplacer() : le drone remplace les fruits ou les légumes du cageot sous lui par des frais : une pince remonte ceux du cageot, une autre descend les nouveaux (3 ticks). Sur un cageot frais : du temps perdu.",
+	"remplacer": "remplacer() : le drone remplace les fruits ou les légumes du cageot sous lui par des frais : sa pince remonte ceux du cageot, puis redescend avec les nouveaux (3 ticks). Sur un cageot frais : du temps perdu.",
+	"lire_pile": "lire_pile() : la liste des numéros des caisses de la pile, de bas en haut, par exemple [4, 1, 6, 2, 5, 3] (instantané)",
+	"echanger": "echanger(j) : la tour échange la caisse n° j de la pile (en partant de 0, en bas) et celle juste au-dessus, j + 1 (3 ticks). La pile, elle, ne se met pas à jour toute seule dans ta liste !",
 	"reprendre": "reprendre(produit) : reprend au client un objet qui n'est pas à vendre (une déco du magasin) (1 tick)",
 	"encaisser": "encaisser(somme) : demande la somme au client, en pyastres ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
@@ -78,6 +81,13 @@ var rot_plan: Array = []  # pourritures à venir : [tick, case], triées par tic
 var rot_contagion := 0  # au bout de combien de ticks un cageot pourri gâte ses voisins (0 : jamais)
 var rot_never: Array = []  # ce qui ne pourrit pas (noms)
 var remplaces := 0  # cageots pourris remplacés par le drone
+# niveau de tri (clé "tri" du niveau) : une pile de caisses numérotées, triée par une tour qui ne sait
+# qu'échanger deux caisses voisines ; tant qu'elle n'est pas triée, l'affiche de la promo est mélangée
+var tri_pile: Array = []  # numéros des caisses, de bas en haut
+var tri_cell := Vector2i(-999, -999)  # case de la pile
+var tri_tour := Vector2i(-999, -999)  # case de la tour
+var tri_trie_t := -1  # tick où la pile est devenue triée (-1 : pas triée)
+var tri_echanges := 0
 var fresh_t: Dictionary = {}  # cageot -> tick où le drone l'a remplacé (des produits tout frais ne pourrissent pas tout de suite)
 const FRAIS_MIN := 20
 var taken: Dictionary = {}  # étagères déjà vidées : case de l'étagère -> true
@@ -235,11 +245,17 @@ func _init(p_level: Dictionary, codes: Dictionary, p_seed: int) -> void:
 		var rb := {"id": spec.id, "nom": spec.get("nom", spec.id), "pos": start, "prev": start, "ry": ry0, "pry": ry0, "dir": face, "vm": null, "hs": code == null, "facing": -1 if face.x < 0 else 1, "stun": false}
 		var vm := VM.new(code if code != null else [], self, level.get("builtins", []))
 		vm.robot_ref = rb
-		vm.budget = int(level.get("reflexion", 200))
+		vm.budget = int(spec.get("reflexion", level.get("reflexion", 200)))  # (une machine peut réfléchir plus lentement)
 		vm.api = spec.get("api", level.get("api", []))  # un robot peut avoir son propre matériel
 		rb["camera"] = spec.get("camera", false)
 		rb["caissier"] = spec.get("caissier", false)
 		rb["drone"] = spec.get("drone", false)
+		rb["trieuse"] = spec.get("trieuse", false)
+		rb["ech_t"] = -99  # dernier échange de la tour de tri (pour le dessin)
+		rb["ech_j"] = 0
+		rb["ech_avant"] = []
+		rb["niveau"] = 0  # hauteur du chariot de la tour (la paire de caisses devant laquelle il est)
+		rb["niveau_avant"] = 0
 		rb["remplace_t"] = -99
 		rb["remplace_c"] = Vector2i(-999, -999)
 		rb["remplace_pourri"] = false
@@ -333,6 +349,47 @@ func _tick_etals() -> void:
 ## "taches" : {"cases": [[x, y]…], "alea": [nombre, [x0, y0], [x1, y1]] (rectangle où les tirer)}
 ## "clients" : {"nombre", "apparition": [min, max], "ecart", "periode", "renverse" (probabilité de
 ## renverser quelque chose en route), "pause" (probabilité de s'arrêter un instant devant un rayon)}
+func _init_tri() -> void:
+	var cfg: Dictionary = level.tri
+	tri_cell = Vector2i(int(cfg.pile[0]), int(cfg.pile[1]))
+	tri_tour = Vector2i(int(cfg.tour[0]), int(cfg.tour[1]))
+	cells[tri_cell] = "machine"  # on n'y marche pas
+	cells[tri_tour] = "machine"
+	var n := int(cfg.get("nombre", 6))
+	var trng := RandomNumberGenerator.new()  # tirage à part
+	trng.seed = rng.seed + 3301
+	if cfg.has("ordre"):
+		tri_pile = Array(cfg.ordre).duplicate()
+	else:
+		while true:
+			tri_pile = []
+			for k in n:
+				tri_pile.append(k + 1)
+			for k in range(n - 1, 0, -1):  # mélange (Fisher-Yates)
+				var r := trng.randi_range(0, k)
+				var tmp = tri_pile[k]
+				tri_pile[k] = tri_pile[r]
+				tri_pile[r] = tmp
+			if not _tri_ok() and _tri_inversions() >= int(cfg.get("desordre_min", 6)):
+				break
+
+
+func _tri_ok() -> bool:
+	for k in tri_pile.size() - 1:
+		if int(tri_pile[k]) > int(tri_pile[k + 1]):
+			return false
+	return true
+
+
+func _tri_inversions() -> int:
+	var c := 0
+	for a in tri_pile.size():
+		for b in range(a + 1, tri_pile.size()):
+			if int(tri_pile[a]) > int(tri_pile[b]):
+				c += 1
+	return c
+
+
 func _init_store() -> void:
 	mec_max = int(level.get("mecontentement_max", 0))
 	# le trottoir, devant l'entrée, déborde de quelques cases de chaque côté du magasin
@@ -381,6 +438,8 @@ func _init_store() -> void:
 	# "debut", "fin" (ticks), "delai_max" (au-delà, une tache qui traîne fait perdre)}
 	if level.has("vigie"):
 		vigie = Vector2i(int(level.vigie[0]), int(level.vigie[1]))
+	if level.has("tri"):
+		_init_tri()
 	var ch: Dictionary = tcfg.get("chutes", {})
 	if not ch.is_empty():
 		var crng := RandomNumberGenerator.new()  # tirage à part : ne change pas le reste du magasin
@@ -858,6 +917,10 @@ func _tick_clients() -> void:
 
 func _client_step_on(cl: Dictionary) -> void:
 	var here := Vector2i(cl.x, cl.ry)
+	if tri_cell.x > -999 and tri_trie_t < 0 and not cl.get("vu_affiche", false) and absi(here.x - tri_cell.x) + absi(here.y - tri_cell.y) == 1:
+		cl["vu_affiche"] = true  # il passe devant l'affiche de la promo, toute mélangée : pas content
+		mecontentement += 1
+		cl.fache_until = tick_n + 8
 	if stains.has(here) and not cl.salis.has(here):
 		cl.salis[here] = true
 		mecontentement += 1
@@ -1120,6 +1183,30 @@ func call_api(name: String, args: Array, rb: Dictionary):
 				cle.fache_until = tick_n + 10
 				events_info.append("Le client a payé %d pyastres au lieu de %d." % [int(args[0]), du])
 			return {"value": null, "cost": 1}
+		"lire_pile":
+			return {"value": PyOps.PyList.new(tri_pile.duplicate()), "cost": 0}
+		"echanger":
+			if typeof(args[0]) != TYPE_INT:
+				return PyOps.err("TypeError : echanger(j) attend un numéro de place entier, pas %s." % PyOps.py_str(args[0]))
+			var j := int(args[0])
+			if j < 0 or j >= tri_pile.size() - 1:
+				return PyOps.err("echanger(%d) : la pile a %d caisses, numérotées de 0 (en bas) à %d ; on échange la caisse j et la caisse j + 1, donc j va de 0 à %d." % [j, tri_pile.size(), tri_pile.size() - 1, tri_pile.size() - 2])
+			rb.ech_avant = tri_pile.duplicate()
+			rb.niveau_avant = rb.niveau
+			rb.niveau = j
+			rb.ech_t = tick_n
+			rb.ech_j = j
+			var tmp2 = tri_pile[j]
+			tri_pile[j] = tri_pile[j + 1]
+			tri_pile[j + 1] = tmp2
+			tri_echanges += 1
+			if _tri_ok():
+				if tri_trie_t < 0:
+					tri_trie_t = tick_n
+					events_info.append("La pile est triée : l'affiche de la promo est en place !")
+			else:
+				tri_trie_t = -1
+			return {"value": null, "cost": 3}
 		"reception_ordre":
 			if orders.is_empty():
 				return PyOps.err("reception_ordre() : la vigie n'a annoncé aucune tache en ce moment. Vérifie d'abord avec ordre().")
@@ -1560,6 +1647,8 @@ func _end_store() -> void:
 	if mec_max > 0 and mecontentement >= mec_max:
 		status = "defaite"
 		message = "Trop de clients mécontents : le patron n'est pas content !"
+		if tri_cell.x > -999 and tri_trie_t < 0:
+			message = "Trop de clients mécontents : l'affiche de la promo est toute mélangée !"
 		return
 	var maxp := int(level.get("etals", {}).get("max_pourris", 0))
 	if maxp > 0 and rotten.size() >= maxp:

@@ -604,6 +604,8 @@ func _draw_robots_fg() -> void:
 			_draw_camera(lay, world.robots[i], i == hover)
 		elif world.store and world.robots[i].get("drone", false):
 			_draw_drone(lay, world.robots[i], i == hover)
+		elif world.store and world.robots[i].get("trieuse", false):
+			_draw_trieuse(lay, world.robots[i], i == hover)
 		elif world.store:
 			_draw_cleaner(lay, world.robots[i], i == hover)
 		else:
@@ -712,6 +714,8 @@ func _draw_hud() -> void:
 		var sl: Dictionary = _slot(slots, "r" + str(rb.id))
 		var c: Vector2 = _robot_pos(lay, rb, slots)
 		var broken: bool = rb.hs
+		if rb.get("trieuse", false):  # la tour est haute : son cerveau et son étiquette sont tout en haut
+			c = Vector2(c.x, c.y + cell * 0.40 - float(world.tri_pile.size()) * TRI_CH * cell - cell * 0.30)
 		if rb.vm.thinking and not broken:
 			_draw_thinking(Rect2(c + Vector2(cell * 0.10, -cell * (0.75 + 0.4 * sl.sc)), Vector2(cell * 0.9, cell * 0.9) * sl.sc))
 		var label := String(rb.nom) + (" (HS)" if broken else "")
@@ -4710,3 +4714,199 @@ func _drone_flies(c: Vector2, s: float, t: float, n: int, born: int) -> void:
 		_ci.draw_colored_polygon(BipView.ell(fp + Vector2(-s * 0.012, -s * 0.010), wr, wr, 10), Color(1, 1, 1, 0.75))
 		_ci.draw_colored_polygon(BipView.ell(fp + Vector2(s * 0.012, -s * 0.010), wr, wr, 10), Color(1, 1, 1, 0.75))
 		_ci.draw_colored_polygon(BipView.ell(fp, maxf(1.0, s * 0.015), maxf(1.0, s * 0.012), 10), Color(0.08, 0.08, 0.1))
+
+
+# ---------- le niveau de tri : la tour qui échange les caisses, et la pile à l'affiche mélangée ----------
+
+const TRI_CH := 0.27  # hauteur d'une caisse (en cases)
+const TRI_CW := 0.86  # largeur d'une caisse
+## Minutage d'un échange (ph, en ticks depuis le début de echanger(), qui en dure 3)
+const TRI_PH := {"monte": 0.45, "prise": 0.75, "sort": 1.20, "croise": 1.95, "rentre": 2.40, "fin": 2.85}
+
+
+## L'affiche par défaut : une étoile de promo rouge avec un grand « % », sur fond jaune. En unités
+## « largeur de l'affiche = 1 » (la hauteur vaut TRI_PH_H) ; chaque caisse en montre une bande.
+func _tri_affiche() -> Array:
+	var H := _tri_h()
+	var out: Array = []
+	out.append([PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, H), Vector2(0, H)]), Color("#ffd23f")])
+	out.append([PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, H * 0.15), Vector2(0, H * 0.15)]), Color("#2f6fc0")])
+	for k in 3:  # trois étoiles blanches dans le bandeau du haut
+		out.append([_tri_star(Vector2(0.22 + 0.28 * float(k), H * 0.075), 0.07, 0.03, 5), Color.WHITE])
+	out.append([_tri_star(Vector2(0.5, H * 0.50), 0.50, 0.38, 16), Color("#e8363f")])  # l'étoile de promo
+	out.append([_tri_circle(Vector2(0.33, H * 0.38), 0.10), Color.WHITE])  # le « % »
+	out.append([_tri_circle(Vector2(0.33, H * 0.38), 0.045), Color("#e8363f")])
+	out.append([_tri_circle(Vector2(0.67, H * 0.62), 0.10), Color.WHITE])
+	out.append([_tri_circle(Vector2(0.67, H * 0.62), 0.045), Color("#e8363f")])
+	var a := Vector2(0.70, H * 0.30)
+	var b := Vector2(0.30, H * 0.70)
+	var nrm := (b - a).normalized().orthogonal() * 0.045
+	out.append([PackedVector2Array([a + nrm, b + nrm, b - nrm, a - nrm]), Color.WHITE])
+	out.append([PackedVector2Array([Vector2(0, H * 0.86), Vector2(1, H * 0.86), Vector2(1, H), Vector2(0, H)]), Color("#3aa66b")])
+	for k in 5:  # des pièces (des pyastres) en bas
+		out.append([_tri_circle(Vector2(0.12 + 0.19 * float(k), H * 0.93), 0.045), Color("#f6c21a")])
+	return out
+
+
+func _tri_h() -> float:
+	return float(world.tri_pile.size()) * TRI_CH * 0.80 / (TRI_CW * 0.86)
+
+
+func _tri_star(c: Vector2, r0: float, r1: float, n: int) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for k in 2 * n:
+		var a := -PI / 2.0 + PI * float(k) / float(n)
+		p.append(c + Vector2(cos(a), sin(a)) * (r0 if k % 2 == 0 else r1))
+	return p
+
+
+func _tri_circle(c: Vector2, r: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for k in 24:
+		var a := TAU * float(k) / 24.0
+		p.append(c + Vector2(cos(a), sin(a)) * r)
+	return p
+
+
+## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
+func _tri_crate(r: Rect2, num: int, n: int, s: float) -> void:
+	_box(r, Color("#b5803f"), s * 0.03, true, maxf(1.0, s * 0.02))
+	var pan := Rect2(r.position + Vector2(r.size.x * 0.07, r.size.y * 0.10), Vector2(r.size.x * 0.86, r.size.y * 0.80))
+	var H := _tri_h()
+	var v0 := H * float(n - num) / float(n)
+	var v1 := H * float(n - num + 1) / float(n)
+	var band := PackedVector2Array([Vector2(0, v0), Vector2(1, v0), Vector2(1, v1), Vector2(0, v1)])
+	for e in _tri_affiche():
+		for cl in Geometry2D.intersect_polygons(e[0], band):
+			var q := PackedVector2Array()
+			for v in cl:
+				q.append(pan.position + Vector2(v.x * pan.size.x, (v.y - v0) / (v1 - v0) * pan.size.y))
+			if q.size() >= 3:
+				_ci.draw_colored_polygon(q, e[1])
+	_ci.draw_rect(pan, OUTL, false, maxf(1.0, s * 0.012))
+	# le numéro, sur une pastille blanche au coin du cadre
+	var c := Vector2(r.position.x + r.size.x * 0.035, r.position.y + r.size.y * 0.5)
+	var rad := r.size.y * 0.30
+	_ci.draw_colored_polygon(_circle_pts(c, rad + maxf(1.0, s * 0.012)), OUTL)
+	_ci.draw_colored_polygon(_circle_pts(c, rad), Color.WHITE)
+	var fs := int(maxf(7.0, rad * 1.5))
+	var font := _font(true)
+	var txt := str(num)
+	var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_ci.draw_string(font, c + Vector2(-tw / 2.0, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, OUTL)
+
+
+func _circle_pts(c: Vector2, r: float, n := 20) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for k in n:
+		var a := TAU * float(k) / float(n)
+		p.append(c + Vector2(cos(a), sin(a)) * r)
+	return p
+
+
+func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
+	var s: float = lay.cell
+	var rp := _cell_rect(lay, lay.ox + world.tri_cell.x, lay.oy + world.tri_cell.y)
+	var rt := _cell_rect(lay, lay.ox + world.tri_tour.x, lay.oy + world.tri_tour.y)
+	var n: int = world.tri_pile.size()
+	var ch := TRI_CH * s
+	var cw := TRI_CW * s
+	var y0 := rp.end.y - s * 0.10  # bas de la pile
+	var px := rp.get_center().x
+	var t := _t_now()
+	var ph := t - float(rb.ech_t) + 1.0
+	var D := TRI_PH
+	var anim: bool = ph >= 0.0 and ph < 3.0 and not (rb.ech_avant as Array).is_empty()
+	var order: Array = rb.ech_avant if anim else world.tri_pile
+	var j: int = rb.ech_j
+	# niveau du chariot (entre la caisse j et j + 1)
+	var lvl := float(rb.niveau)
+	if anim and ph < D.monte:
+		lvl = lerpf(float(rb.niveau_avant), float(j), BipView.sm(ph / D.monte))
+	var out := 0.0  # les deux caisses tirées hors de la pile (vers la tour)
+	var cross := 0.0  # 0 : à leur place ; 1 : échangées
+	var grip := 0.0  # pince et ventouses : 0 rentrées, 1 en prise
+	if anim:
+		if ph < D.monte:
+			grip = 0.0
+		elif ph < D.prise:
+			grip = (ph - D.monte) / (D.prise - D.monte)
+		elif ph < D.rentre + 0.2:
+			grip = 1.0
+		else:
+			grip = clampf(1.0 - (ph - D.rentre - 0.2) / (D.fin - D.rentre - 0.2), 0.0, 1.0)
+		if ph >= D.prise and ph < D.sort:
+			out = BipView.sm((ph - D.prise) / (D.sort - D.prise))
+		elif ph >= D.sort and ph < D.croise:
+			out = 1.0
+			cross = BipView.sm((ph - D.sort) / (D.croise - D.sort))
+		elif ph >= D.croise and ph < D.rentre:
+			out = 1.0 - BipView.sm((ph - D.croise) / (D.rentre - D.croise))
+			cross = 1.0
+		elif ph >= D.rentre:
+			cross = 1.0
+	# --- la tour : un mât, un petit boîtier (le tout petit processeur) en haut, le chariot
+	var mx := rt.end.x - s * 0.34  # le mât, du côté de la pile
+	var top := y0 - float(n) * ch - s * 0.30
+	_ci.draw_colored_polygon(_rr_pts(Rect2(rt.position.x + s * 0.08, rt.end.y - s * 0.16, s * 0.84, s * 0.12), s * 0.03), Color("#5b6372"))
+	_box(Rect2(mx - s * 0.07, top, s * 0.14, y0 - top + s * 0.02), Color("#9aa6b8"), s * 0.02, true, maxf(1.0, s * 0.02))
+	_ci.draw_rect(Rect2(mx - s * 0.02, top + s * 0.05, s * 0.04, y0 - top - s * 0.06), Color("#c9d2de"))
+	for k in n + 1:  # les crans du mât
+		var yk := y0 - float(k) * ch
+		_ci.draw_line(Vector2(mx - s * 0.07, yk), Vector2(mx - s * 0.03, yk), Color(0.3, 0.33, 0.4, 0.7), maxf(1.0, s * 0.012))
+	var cpu := Rect2(mx - s * 0.16, top - s * 0.16, s * 0.32, s * 0.18)
+	_box(cpu, Color("#3f4656"), s * 0.03, true, maxf(1.0, s * 0.02))
+	var thinking: bool = rb.vm.thinking
+	var led := Color("#ff6b3d") if thinking and fposmod(t * 4.0, 1.0) < 0.5 else (Color("#57d36b") if not anim else Color("#ffd23f"))
+	_ci.draw_colored_polygon(_circle_pts(cpu.get_center() + Vector2(-s * 0.07, 0), s * 0.025), led)
+	for k in 3:  # les petites pattes de la puce
+		_ci.draw_line(Vector2(cpu.position.x + s * (0.12 + 0.06 * float(k)), cpu.end.y), Vector2(cpu.position.x + s * (0.12 + 0.06 * float(k)), cpu.end.y + s * 0.03), Color("#c9d2de"), maxf(1.0, s * 0.012))
+	# le chariot, à hauteur des caisses lvl et lvl + 1
+	var cy := y0 - (lvl + 1.0) * ch
+	var car := Rect2(mx - s * 0.10, cy - ch * 1.05, s * 0.26, ch * 2.1)
+	_box(car, Color("#f2b233"), s * 0.03, true, maxf(1.0, s * 0.02))
+	_ci.draw_rect(Rect2(car.position.x + s * 0.03, car.position.y + s * 0.03, s * 0.04, car.size.y - s * 0.06), Color(1, 1, 1, 0.35))
+	# les ventouses (deux bras) et la pince au-dessus
+	var reach := px - cw * 0.5 - car.end.x  # distance jusqu'au bord gauche de la pile
+	var pull := out * s * 0.38  # de combien les caisses sont tirées
+	for k in 2:
+		var yk := y0 - (lvl + 0.5 + float(k)) * ch
+		if anim and grip > 0.0:
+			var kk := k
+			if cross > 0.0:  # pendant le croisement, chaque ventouse suit sa caisse
+				yk = y0 - (lvl + 0.5 + lerpf(float(kk), float(1 - kk), cross)) * ch
+		var ex := car.end.x + maxf(0.0, (reach + s * 0.02) * grip - pull)
+		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), OUTL, maxf(3.0, s * 0.07))
+		_ci.draw_line(Vector2(car.end.x, yk), Vector2(ex, yk), Color("#c9d2de"), maxf(2.0, s * 0.045))
+		_box(Rect2(ex - s * 0.035, yk - ch * 0.36, s * 0.05, ch * 0.72), Color("#e8363f"), s * 0.02, true, maxf(1.0, s * 0.015))  # la ventouse
+	if lvl + 2.0 < float(n) or (anim and j + 2 < n):  # la pince qui retient la caisse du dessus
+		var yc := y0 - (float(j) + 2.5) * ch if anim else cy - ch * 1.5
+		var cx0 := car.end.x - s * 0.04
+		var ex2 := car.end.x + (reach + s * 0.03) * grip
+		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), OUTL, maxf(3.0, s * 0.06))
+		_ci.draw_line(Vector2(cx0, car.position.y), Vector2(cx0, yc), Color("#f2b233"), maxf(2.0, s * 0.035))
+		_ci.draw_line(Vector2(cx0, yc), Vector2(ex2, yc), OUTL, maxf(3.0, s * 0.06))
+		_ci.draw_line(Vector2(cx0, yc), Vector2(ex2, yc), Color("#f2b233"), maxf(2.0, s * 0.035))
+		var jaw := ch * (0.75 - 0.25 * grip)  # la mâchoire se referme sur la caisse
+		_ci.draw_line(Vector2(ex2, yc - jaw * 0.5), Vector2(ex2 + s * 0.06, yc - jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
+		_ci.draw_line(Vector2(ex2, yc + jaw * 0.5), Vector2(ex2 + s * 0.06, yc + jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
+		_ci.draw_line(Vector2(ex2, yc - jaw * 0.5), Vector2(ex2, yc + jaw * 0.5), OUTL, maxf(3.0, s * 0.05))
+	# --- la pile
+	for k in n:
+		var dy := 0.0
+		var dx := 0.0
+		if anim and (k == j or k == j + 1):
+			dx = -pull
+			var up := 1.0 if k == j else -1.0  # celle du bas monte, celle du haut descend
+			dy = -up * cross * ch
+			dx -= (s * 0.10 if k == j else -s * 0.02) * sin(PI * cross)  # elles se croisent sans se toucher
+		var r := Rect2(px - cw * 0.5 + dx, y0 - float(k + 1) * ch + dy, cw, ch * 0.96)
+		_tri_crate(r, int(order[k]), n, s)
+	if world.tri_trie_t >= 0 and t - float(world.tri_trie_t) < 6.0:  # elle est triée : quelques étincelles
+		var age := t - float(world.tri_trie_t)
+		for k in 6:
+			var a := float(k) * 1.05 + age
+			var sp := Vector2(px, y0 - float(n) * ch * 0.5) + Vector2(cos(a), sin(a) * 1.6) * s * (0.45 + 0.1 * age)
+			_ci.draw_colored_polygon(_tri_star(Vector2.ZERO, s * 0.05, s * 0.02, 4) * Transform2D(0.0, sp), Color(1, 0.95, 0.4, clampf(1.0 - age / 6.0, 0.0, 1.0)))
+	if hovered:
+		_ci.draw_rect(Rect2(rt.position.x, top - s * 0.2, rp.end.x - rt.position.x, y0 - top + s * 0.3), Color(0.45, 0.85, 1.0, 0.8), false, 2.0)

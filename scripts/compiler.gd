@@ -39,8 +39,22 @@ func _stmt(s: Dictionary) -> void:
 		"unpack":
 			_expr(s.value)
 			_emit(UNPACK, s.names.size(), null, s.line)
-			for nm in s.names:
-				_emit(STORE, nm, null, s.line)
+			if s.has("targets"):  # avec des cases t[k] : on range d'abord toutes les valeurs, puis on affecte dans l'ordre
+				for i in s.targets.size():
+					_emit(STORE, "$u%d" % i, null, s.line)
+				for i in s.targets.size():
+					var tg: Dictionary = s.targets[i]
+					if tg.k == "name":
+						_emit(LOAD, "$u%d" % i, null, s.line)
+						_emit(STORE, tg.id, null, s.line)
+					else:
+						_expr(tg.obj)
+						_expr(tg.idx)
+						_emit(LOAD, "$u%d" % i, null, s.line)
+						_emit(SETITEM, null, null, s.line)
+			else:
+				for nm in s.names:
+					_emit(STORE, nm, null, s.line)
 		"setitem":
 			_expr(s.obj)
 			_expr(s.idx)

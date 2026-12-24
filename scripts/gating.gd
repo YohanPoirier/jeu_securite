@@ -53,6 +53,12 @@ func _stmt(s: Dictionary) -> void:
 			_expr(s.value)
 		"unpack":
 			_need("variables", "L'affectation « %s = ... »" % ", ".join(s.names), s.line)
+			if s.has("targets"):
+				_need("listes", "La modification d'un élément « t[k] = ... »", s.line)
+				for tg in s.targets:
+					if tg.k == "index":
+						_expr(tg.obj)
+						_expr(tg.idx)
 			_expr(s.value)
 		"setitem", "augitem":
 			_need("listes", "La modification d'un élément « t[k] = ... »", s.line)

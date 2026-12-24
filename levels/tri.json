@@ -1,0 +1,95 @@
+{
+ "theme": "magasin",
+ "reflexion": 200,
+ "panne_defaite": true,
+ "clients": {
+  "nombre": 10,
+  "apparition": [
+   4,
+   12
+  ],
+  "ecart": 24,
+  "periode": 3,
+  "renverse": 0.0,
+  "pause": 0.15,
+  "sens_unique": true
+ },
+ "duree": 380,
+ "objectif": "tenir",
+ "mecontentement_max": 6,
+ "heures": [
+  8.0,
+  20.0
+ ],
+ "id": "tri",
+ "titre": "L'affiche de la promo",
+ "enonce": "Pour la promo de la semaine, Otto a fait imprimer une grande affiche sur six caisses empilées, à l'entrée du magasin. Seulement, le livreur les a posées dans le désordre : l'affiche est toute mélangée, et chaque client qui passe devant fait la grimace.\n\nLes caisses sont numérotées de 1 à 6 : il faut les remettre dans l'ordre, la 1 en bas. Otto a acheté une tour de tri d'occasion, pas chère. Elle ne sait faire qu'une chose : echanger(j) échange la caisse de la place j (en partant de 0, en bas) avec celle juste au-dessus. lire_pile() donne la liste des numéros, de bas en haut.\n\nAttention : la tour a un tout petit processeur. Elle réfléchit lentement : chaque comparaison lui prend du temps (regarde le petit cerveau). Et elle ne regarde pas la pile pendant le tri : c'est à toi de tenir ta liste à jour quand tu échanges deux caisses.\n\nAstuce : parcours la pile de bas en haut et échange deux voisines quand elles sont dans le mauvais ordre ; recommence tant que tu as fait au moins un échange.",
+ "tri": {
+  "pile": [
+   2,
+   6
+  ],
+  "tour": [
+   1,
+   6
+  ],
+  "nombre": 6,
+  "desordre_min": 6
+ },
+ "robots": [
+  {
+   "id": "tour",
+   "nom": "Tour de tri",
+   "depart": [
+    1,
+    6
+   ],
+   "orientation": "est",
+   "trieuse": true,
+   "reflexion": 12,
+   "api": [
+    "lire_pile",
+    "echanger",
+    "attendre"
+   ],
+   "code_initial": ""
+  }
+ ],
+ "api": [
+  "lire_pile",
+  "echanger",
+  "attendre"
+ ],
+ "syntaxe": [
+  "boucle_while",
+  "conditions",
+  "boucle_for",
+  "variables",
+  "arithmetique",
+  "fonctions",
+  "listes"
+ ],
+ "builtins": [
+  "range",
+  "len",
+  "print"
+ ],
+ "code_initial": "",
+ "solutions": {
+  "tour": "L = lire_pile()\nn = len(L)\nechange = True\nwhile echange:\n    echange = False\n    for j in range(n - 1):\n        if L[j] > L[j + 1]:\n            L[j], L[j + 1] = L[j + 1], L[j]\n            echanger(j)\n            echange = True\n"
+ },
+ "plan": [
+  "#################",
+  "#GGGGGGGGGGGGGGG#",
+  "#,,,,,,,,,,,,,,,#",
+  "#,,,RRRRRRRRRR,,#",
+  "#,,,..........,,#",
+  "#,,,RRRRRRRRRR,,#",
+  "#,,,,,,,,,,,,,,,#",
+  "#,,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,,#",
+  "#,,,KKKKKKKK,,,,#",
+  "#,,,,,,,,,,,,,,,#",
+  "#O###############"
+ ]
+}
