@@ -4769,18 +4769,6 @@ func _tri_circle(c: Vector2, r: float) -> PackedVector2Array:
 
 
 ## Une caisse de la pile : cadre en bois, sa bande de l'affiche, son numéro.
-## Le dessus d'une caisse (vu de face, un peu d'en haut) : dessiné AVANT toutes les caisses, il n'est visible
-## que là où aucune caisse n'est posée dessus (la caisse du sommet, ou une caisse tirée hors de la pile).
-func _tri_crate_top(r: Rect2, s: float) -> void:
-	var th := s * 0.075
-	var lw := maxf(1.0, s * 0.02)
-	var tp := Rect2(r.position.x, r.position.y - th, r.size.x, th + lw)
-	_box(tp, Color("#d9a865"), s * 0.02, true, lw)
-	for k in 3:  # les planches du dessus
-		var x := tp.position.x + tp.size.x * (float(k) + 1.0) / 4.0
-		_ci.draw_line(Vector2(x, tp.position.y + lw), Vector2(x, r.position.y), Color(0.45, 0.28, 0.10, 0.45), maxf(1.0, s * 0.01))
-
-
 ## Une ventouse vue de profil, collée par son bord large (en xf) sur le côté gauche d'une caisse.
 func _tri_cup(xf: float, y: float, s: float, ch: float, col: Color) -> void:
 	var L := s * 0.09
@@ -4919,7 +4907,7 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 		_ci.draw_line(Vector2(cx0 - aw * 0.4, yc), Vector2(xf2 - s * 0.08, yc), OUTL, aw)
 		_ci.draw_line(Vector2(cx0 - aw * 0.4 + 1.0, yc), Vector2(xf2 - s * 0.08, yc), Color("#f2b233"), aw - 2.0)
 		cups.append([xf2, yc, Color("#262a33"), j + 2 if anim else n])
-	# --- la pile : d'abord tous les dessus, puis les caisses (une caisse posée cache le dessus de celle du dessous)
+	# --- la pile (caisses vues de face, sans profondeur pour l'instant)
 	var rects: Array = []
 	for k in n:
 		var dy := 0.0
@@ -4929,8 +4917,6 @@ func _draw_trieuse(lay: Dictionary, rb: Dictionary, hovered: bool) -> void:
 			var up := 1.0 if k == j else -1.0  # celle du bas monte, celle du haut descend
 			dy = -up * cross * ch
 		rects.append(Rect2(px - cw * 0.5 + dx, y0 - float(k + 1) * ch + dy, cw, ch * 0.96))
-	for r: Rect2 in rects:
-		_tri_crate_top(r, s)
 	for k in n + 1:  # chaque ventouse juste après sa caisse : une caisse qui passe devant la cache
 		if k < n:
 			_tri_crate(rects[k], int(order[k]), n, s)
