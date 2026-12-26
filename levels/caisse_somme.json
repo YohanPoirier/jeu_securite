@@ -37,7 +37,7 @@
  ],
  "id": "caisse_somme",
  "titre": "Le robot caissier",
- "enonce": "Otto remplace la caissière de la caisse 1 par un robot : Bip, grand et maigre, avec des lunettes. Les articles se scannent tout seuls ; Bip, lui, doit encaisser.\n\nAu magasin, on paie en ⦶, la monnaie d'Otto, toujours en nombres entiers. Quand scan_termine() renvoie True, liste_prix() donne la liste des prix des articles du client, par exemple [4, 2, 7]. Fais la somme, puis demande-la au client avec encaisser(somme).\n\nAttention : si tu demandes trop, le client est mécontent ; si tu ne demandes pas assez, Otto perd de l'argent et c'est perdu ! Et un client qu'on fait trop attendre s'impatiente. Robo, lui, continue sa patrouille avec ton programme du tuto 8.",
+ "enonce": "Otto remplace la caissière de la caisse 1 par un robot : Bip, grand et maigre, avec des lunettes. Les articles se scannent tout seuls ; Bip, lui, doit encaisser.\n\nAu magasin, les prix sont des nombres entiers d'euros. Quand scan_termine() renvoie True, liste_prix() donne la liste des prix des articles du client, par exemple [4, 2, 7]. Fais la somme, puis demande-la au client avec encaisser(somme).\n\nAttention : si tu demandes trop, le client est mécontent ; si tu ne demandes pas assez, Otto perd de l'argent et c'est perdu ! Et un client qu'on fait trop attendre s'impatiente. Robo, lui, continue sa patrouille avec ton programme du tuto 8.",
  "caisse": {
   "mode": "prix",
   "patience": 30

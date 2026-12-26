@@ -3484,7 +3484,7 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 			continue
 		var k: Vector2i = co.k
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)
-		var txt := ("%d ⦶" % int(co.prix)) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
+		var txt := ("%d €" % int(co.prix)) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
 		var fs := int(clampf(s * 0.18, 10, 16))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if co.get("robot", false):  # le robot caissier : bulle à droite de sa tête (elle ne cache pas son visage)
@@ -4796,7 +4796,7 @@ func _tri_affiche() -> Array:
 	for c in [Vector2(0.687, y0 + 0.05), Vector2(0.79, y1 - 0.05)]:
 		out.append([_tri_circle(c, 0.044), Color.WHITE])
 		out.append([_tri_circle(c, 0.019), Color("#d22a33")])
-	# trois grosses pièces (des pyastres) en bas, à cheval sur les deux dernières caisses
+	# trois grosses pièces en bas, à cheval sur les deux dernières caisses
 	for c in [Vector2(0.21, H * 0.87), Vector2(0.79, H * 0.87), Vector2(0.50, H * 0.905)]:
 		out.append([_tri_circle(c, 0.15), Color("#b98400")])
 		out.append([_tri_circle(c, 0.125), Color("#f6c21a")])
