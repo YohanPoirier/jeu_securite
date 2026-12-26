@@ -100,7 +100,26 @@ var editor_holder: VBoxContainer
 var console: RichTextLabel
 
 
+const FONT_MONNAIE := preload("res://fonts/DejaVuSans-Bold.ttf")  # (le texte de l'interface est assez gras)
+
+
+## Le symbole du pyastre (⦶) n'existe que dans nos polices DejaVu : on les met en secours de la police
+## par défaut de l'interface (énoncés, boîte à outils, sorties), qui ne l'a pas.
+func _symbole_monnaie() -> void:
+	var fonts: Array = [ThemeDB.fallback_font]
+	if ThemeDB.get_default_theme() != null:
+		fonts.append(ThemeDB.get_default_theme().default_font)
+	for df in fonts:
+		if df != null and df is Font:
+			var fb: Array[Font] = []
+			fb.assign(df.fallbacks)
+			if not fb.has(FONT_MONNAIE):
+				fb.push_front(FONT_MONNAIE)
+				df.fallbacks = fb
+
+
 func _ready() -> void:
+	_symbole_monnaie()
 	_load_levels()
 	_load_progress()
 	_build_ui()
@@ -1074,6 +1093,7 @@ func _show_modal(kind: String) -> void:
 			rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var mono := SystemFont.new()
 			mono.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono", "Courier New", "monospace"])
+			mono.fallbacks = [preload("res://fonts/DejaVuSansMono.ttf")]
 			rt.add_theme_font_override("mono_font", mono)
 			rt.add_theme_color_override("default_color", Color(0.88, 0.9, 0.95))
 			rt.text = _help_text(help_tab)

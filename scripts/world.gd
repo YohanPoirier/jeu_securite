@@ -43,9 +43,9 @@ const API_DOC := {
 	"colonne": "colonne() : numéro de la colonne où se trouve le robot (instantané). Les colonnes sont numérotées de gauche à droite, à partir de 0.",
 	"ordre": "ordre() : True si une tache t'a été signalée (par la vigie ou la caméra) et que tu ne l'as pas encore reçue, False sinon (instantané)",
 	"scan_termine": "scan_termine() : True quand tous les articles du client sont passés au scanner, False sinon (instantané)",
-	"liste_prix": "liste_prix() : la liste des prix des articles scannés, en pyastres, par exemple [4, 2, 7] (instantané)",
+	"liste_prix": "liste_prix() : la liste des prix des articles scannés (en ⦶), par exemple [4, 2, 7] (instantané)",
 	"liste_produits": "liste_produits() : la liste des noms des articles scannés, par exemple [\"Lait\", \"Pain\"] (instantané)",
-	"tarifs": "tarifs() : le dictionnaire des prix du magasin, en pyastres : tarifs()[\"Lait\"] vaut 3 (instantané)",
+	"tarifs": "tarifs() : le dictionnaire des prix du magasin (en ⦶) : tarifs()[\"Lait\"] vaut 3 (instantané)",
 	"remplacer": "remplacer() : le drone remplace les fruits ou les légumes du cageot sous lui par des frais : sa pince remonte ceux du cageot, puis redescend avec les nouveaux (3 ticks). Sur un cageot frais : du temps perdu.",
 	"lire_pile": "lire_pile() : la liste des numéros des caisses de la pile, de bas en haut, par exemple [4, 1, 6, 2, 5, 3] (instantané)",
 	"echanger": "echanger(j) : la tour échange la caisse n° j de la pile (en partant de 0, en bas) et celle juste au-dessus, j + 1 (3 ticks). La pile, elle, ne se met pas à jour toute seule dans ta liste !",
@@ -53,7 +53,7 @@ const API_DOC := {
 	"voisins": "voisins(case) : la liste des cases (ligne, colonne) du sol voisines de case, au nord, à l'est, au sud et à l'ouest ; les rayons, les murs et les caisses n'y sont pas (instantané)",
 	"fleche": "fleche(case, vers) : allume sur la case (ligne, colonne) une flèche au sol qui pointe vers vers : une direction (nord, sud, est, ouest) ou la case voisine visée (instantané)",
 	"reprendre": "reprendre(produit) : reprend au client un objet qui n'est pas à vendre (une déco du magasin) (1 tick)",
-	"encaisser": "encaisser(somme) : demande la somme au client, en pyastres ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
+	"encaisser": "encaisser(somme) : demande la somme au client (en ⦶) ; il paie et s'en va. Trop cher : il est très mécontent (2 points) ; pas assez : Otto perd de l'argent ! (1 tick)",
 	"voir": "voir(i, j) : la caméra regarde la case de la ligne i et de la colonne j et renvoie \"sale\" ou \"propre\" (1 tick)",
 	"envoyer": "envoyer(liste) : envoie à Zoé une liste de cases (i, j) à nettoyer ; elle remplace la liste précédente (1 tick)",
 	"reception_ordre": "reception_ordre() : reçoit la plus ancienne tache signalée et renvoie sa position (ligne, colonne), à récupérer avec i, j = reception_ordre() (instantané)",
@@ -127,7 +127,7 @@ var passersby: Array = []  # passants sur le trottoir (décor) : {t0, dir, per, 
 var sidewalk_y := 0  # rangée du trottoir (sous l'entrée)
 var sidewalk_x := Vector2i.ZERO  # première et dernière case du trottoir
 const STAIN_KINDS := ["lait", "jus", "soda", "confiture", "boue"]
-## Les prix du magasin, en pyastres (une monnaie imaginaire, à prix entiers). Les produits en F ont des
+## Les prix du magasin, en pyastres (⦶ : une monnaie imaginaire, à prix entiers). Les produits en F ont des
 ## prix pairs : la fête du F fait moitié prix sans tomber sur des demi-pyastres.
 const CATALOGUE := {
 	"Pommes": 4, "Bananes": 3, "Fraises": 6, "Framboises": 6, "Figues": 8, "Citrons": 3, "Ananas": 5, "Pastèque": 7, "Raisin": 4, "Kiwis": 3, "Mangue": 4, "Litchis": 5, "Grenade": 4, "Fruit du dragon": 8, "Noix de coco": 5,
@@ -1337,7 +1337,7 @@ func call_api(name: String, args: Array, rb: Dictionary):
 			if typeof(args[0]) == TYPE_FLOAT and float(args[0]) == floorf(float(args[0])):
 				args[0] = int(args[0])  # 7.0 (après une division par 2) : c'est bien 7 pyastres
 			if typeof(args[0]) != TYPE_INT:
-				return PyOps.err("TypeError : encaisser(somme) attend un nombre entier de pyastres, pas %s." % PyOps.py_str(args[0]))
+				return PyOps.err("TypeError : encaisser(somme) attend un nombre entier (de ⦶), pas %s." % PyOps.py_str(args[0]))
 			var cle := _robot_client(rb)
 			if cle.is_empty():
 				return PyOps.err("encaisser(somme) : aucun client n'attend de payer. Vérifie d'abord avec scan_termine().")
@@ -1353,11 +1353,11 @@ func call_api(name: String, args: Array, rb: Dictionary):
 					return {"value": null, "cost": 1}
 			if int(args[0]) < du:
 				status = "defaite"
-				message = "Tu as demandé %d pyastres au lieu de %d : Otto perd de l'argent !" % [int(args[0]), du]
+				message = "Tu as demandé %d ⦶ au lieu de %d ⦶ : Otto perd de l'argent !" % [int(args[0]), du]
 			elif int(args[0]) > du:
 				mecontentement += 2  # trop cher : il paie, mais il se sent volé (et il le dit autour de lui)
 				cle.fache_until = tick_n + 10
-				events_info.append("Le client a payé %d pyastres au lieu de %d." % [int(args[0]), du])
+				events_info.append("Le client a payé %d ⦶ au lieu de %d ⦶." % [int(args[0]), du])
 			return {"value": null, "cost": 1}
 		"lire_pile":
 			return {"value": PyOps.PyList.new(tri_pile.duplicate()), "cost": 0}

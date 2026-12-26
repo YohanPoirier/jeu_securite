@@ -37,7 +37,7 @@
  ],
  "id": "caisse_reduc",
  "titre": "Le petit prix",
- "enonce": "Promotion du jour : l'article le moins cher de chaque client est à moitié prix (les prix sont pairs : la moitié tombe toujours juste).\n\nBip doit donc trouver le plus petit prix de la liste, en plus de la somme. Par exemple, pour [6, 2, 8], le client paie 6 + 2 + 8 - 1 = 15 pyastres.",
+ "enonce": "Promotion du jour : l'article le moins cher de chaque client est à moitié prix (les prix sont pairs : la moitié tombe toujours juste).\n\nBip doit donc trouver le plus petit prix de la liste, en plus de la somme. Par exemple, pour [6, 2, 8], le client paie 6 + 2 + 8 - 1 = 15 ⦶.",
  "caisse": {
   "mode": "prix",
   "reduc": "moins_cher",

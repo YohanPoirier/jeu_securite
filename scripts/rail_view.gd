@@ -3484,7 +3484,7 @@ func _draw_price_bubbles(lay: Dictionary) -> void:
 			continue
 		var k: Vector2i = co.k
 		var lr := _cell_rect(lay, lay.ox + k.x, lay.oy + k.y)
-		var txt := ("%d pyastre%s" % [int(co.prix), "s" if int(co.prix) > 1 else ""]) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
+		var txt := ("%d ⦶" % int(co.prix)) if world.level.has("caisse") else ("%.2f €" % float(co.prix)).replace(".", ",")
 		var fs := int(clampf(s * 0.18, 10, 16))
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if co.get("robot", false):  # le robot caissier : bulle à droite de sa tête (elle ne cache pas son visage)

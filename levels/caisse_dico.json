@@ -37,7 +37,7 @@
  ],
  "id": "caisse_dico",
  "titre": "Le dictionnaire des prix",
- "enonce": "Le scanner de la caisse 1 a été changé : il ne donne plus les prix, seulement les noms des articles. liste_produits() renvoie par exemple [\"Lait\", \"Pain\", \"Lait\"].\n\nLes prix sont dans un dictionnaire : t = tarifs() donne le dictionnaire du magasin, et t[\"Lait\"] vaut le prix du lait (3 pyastres).",
+ "enonce": "Le scanner de la caisse 1 a été changé : il ne donne plus les prix, seulement les noms des articles. liste_produits() renvoie par exemple [\"Lait\", \"Pain\", \"Lait\"].\n\nLes prix sont dans un dictionnaire : t = tarifs() donne le dictionnaire du magasin, et t[\"Lait\"] vaut le prix du lait (3 ⦶).",
  "caisse": {
   "mode": "produits",
   "patience": 30
